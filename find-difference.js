@@ -133,7 +133,7 @@ function render() {
   images[1].alt = `Картинка Б: ${level.alt}`;
   win.hidden = true;
   nextButton.hidden = levelIndex >= levels.length - 1;
-  $$('.hotspots').forEach((layer) => {
+  $$$('.hotspots').forEach((layer) => {
     layer.innerHTML = '';
     level.spots.forEach((spot) => {
       const button = document.createElement('button');
@@ -181,7 +181,7 @@ function checkSpot(spot) {
 }
 
 function syncFound() {
-  $$('.hotspots').forEach((layer) => [...layer.children].forEach((button, index) => {
+  $$$('.hotspots').forEach((layer) => [...layer.children].forEach((button, index) => {
     if (levels[levelIndex].spots[index] && found.has(levels[levelIndex].spots[index].id)) {
       button.classList.add('found');
     }
@@ -268,7 +268,7 @@ async function showNextHint() {
   const currentSpots = levels[levelIndex].spots;
   // Подсвечиваем соответствующую точку на ОБЕИХ картинках.
   // $ возвращает массив элементов; одиночный $ здесь использовать нельзя.
-  $('.hotspots').forEach((layer) => {
+  $$('.hotspots').forEach((layer) => {
     [...layer.querySelectorAll('.spot')].forEach((button, index) => {
       if (currentSpots[index]?.id === target.id) {
         button.classList.remove('hint');
@@ -282,7 +282,7 @@ async function showNextHint() {
   status.textContent = prefix + "Подсказка: отличие находится в области «" + target.label + "». Ищи мигающий кружок на любой из картинок.";
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => {
-    $('.spot.hint').forEach((button) => button.classList.remove('hint'));
+    $$('.spot.hint').forEach((button) => button.classList.remove('hint'));
   }, 3000);
 }
 $('#hint-btn').addEventListener('click', showNextHint);
