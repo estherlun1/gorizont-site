@@ -265,13 +265,25 @@ async function showNextHint() {
   }
 
   const target = remaining[0];
-  $('.hotspots .spot').forEach((button, index) => {
-    if (levels[levelIndex].spots[index]?.id === target.id) button.classList.add('hint');
+  const currentSpots = levels[levelIndex].spots;
+  // Подсвечиваем соответствующую точку на ОБЕИХ картинках.
+  // $ возвращает массив элементов; одиночный $ здесь использовать нельзя.
+  $('.hotspots').forEach((layer) => {
+    [...layer.querySelectorAll('.spot')].forEach((button, index) => {
+      if (currentSpots[index]?.id === target.id) {
+        button.classList.remove('hint');
+        // Перезапуск анимации, если пользователь нажал подсказку повторно.
+        void button.offsetWidth;
+        button.classList.add('hint');
+      }
+    });
   });
   const prefix = cost > 0 ? "Списано " + cost + " горизонтиков. " : "";
-  status.textContent = prefix + "Присмотрись к области «" + target.label + "».";
+  status.textContent = prefix + "Подсказка: отличие находится в области «" + target.label + "». Ищи мигающий кружок на любой из картинок.";
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => $('.spot.hint').forEach((button) => button.classList.remove('hint')), 1800);
+  hintTimer = setTimeout(() => {
+    $('.spot.hint').forEach((button) => button.classList.remove('hint'));
+  }, 3000);
 }
 $('#hint-btn').addEventListener('click', showNextHint);
 
