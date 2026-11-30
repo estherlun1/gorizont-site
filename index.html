@@ -2870,7 +2870,7 @@ render();
   }
   if(!horizontalGesture)return;
   // A tiny finger drift must remain a tap, not cancel the anchor's click.
-  if(Math.abs(dx)>12)e.preventDefault();
+  if(Math.abs(dx)>28)e.preventDefault();
   track.style.transform='translateX('+(dragStartOffset+dx)+'px)';
  },{passive:false});
  function finishDrag(e){
