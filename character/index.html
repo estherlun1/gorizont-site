@@ -162,7 +162,26 @@
 #personalityPanel .personality-grid,#personalityPanel .personality-card,#personalityPanel .personality-actions{position:relative;z-index:1;pointer-events:auto!important}
 #personalityPanel input[data-trait]{position:relative!important;z-index:100001!important;display:block!important;visibility:visible!important;pointer-events:auto!important;touch-action:manipulation!important;cursor:pointer!important}
 #personalityPanel button[data-trait]:disabled{opacity:.4;cursor:not-allowed!important}
-</style></head><body><a class="site-back" href="../index.html" aria-label="Вернуться на сайт">← На сайт</a><main class="game-shell">
+</style>
+<style id="ios-character-switch-spacing">
+@media(max-width:700px){
+  /* A later desktop rule resets top/left; explicitly neutralise it on phones. */
+  .hero-column .character-switch{
+    position:relative!important;
+    left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;
+    transform:none!important;
+    width:100%;margin:0 auto 18px!important;
+    padding:0 4px;z-index:4;
+    flex-direction:row;justify-content:center;align-items:center;
+    flex-wrap:nowrap;gap:7px;
+  }
+  .hero-column .character-stage{
+    position:relative;z-index:1;
+    margin-top:0!important;
+  }
+}
+</style>
+</head><body><a class="site-back" href="../index.html" aria-label="Вернуться на сайт">← На сайт</a><main class="game-shell">
 
 <div class="layout" id="game"><section class="hero-column">
 <div class="character-switch" aria-label="Выбор персонажа">
@@ -377,7 +396,17 @@ saveAvatarButton.addEventListener('click', async ()=>{
     // Возвращаем проверенную обрезку из первой рабочей версии (19 ноября):
     // квадратный портрет по плечи, без поиска прозрачных границ и масштабирования всего тела.
     ctx.drawImage(source,0,0,292,292,0,0,256,256);
-    const blob=await new Promise((resolve,reject)=>avatarCanvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось подготовить изображение.')),'image/webp',0.9));
+    // Некоторые версии WKWebView возвращают PNG даже при запросе image/webp.
+    // Bucket participant-avatars разрешает только WebP, поэтому при таком ответе
+    // кодируем пиксели в WebP через WASM, а не отправляем PNG под неверным MIME-типом.
+    let blob=await new Promise((resolve,reject)=>avatarCanvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось подготовить изображение.')),'image/webp',0.9));
+    if(blob.type!=='image/webp'){
+      const {encode}=await import('https://esm.sh/@jsquash/webp@1.5.0');
+      const imageData=avatarCanvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,avatarCanvas.width,avatarCanvas.height);
+      const webpBuffer=await encode(imageData,{quality:90});
+      blob=new Blob([webpBuffer],{type:'image/webp'});
+    }
+    if(blob.type!=='image/webp') throw new Error('Браузер не смог подготовить аватарку. Обнови страницу и попробуй ещё раз.');
     const path=`${session.user.id}/avatar.webp`;
     const {error:uploadError}=await supabase.storage.from('participant-avatars').upload(path,blob,{contentType:'image/webp',upsert:true,cacheControl:'3600'});
     if(uploadError) throw uploadError;
@@ -401,7 +430,10 @@ saveAvatarButton.addEventListener('click', async ()=>{
     window.dispatchEvent(new CustomEvent('gorizont:avatar-updated',{detail:{avatar_url:avatarUrl,avatar_config:avatarConfig}}));
   }catch(error){
     console.error('Не удалось сохранить героя:',error);
-    saveAvatarButton.textContent=error.message||'Не удалось сохранить';
+    const message=String(error?.message||'');
+    saveAvatarButton.textContent=/mime type|unsupported|network|fetch|wasm|webassembly/i.test(message)
+      ?'Не удалось сохранить аватарку. Проверь подключение и попробуй ещё раз.'
+      :(message||'Не удалось сохранить аватарку. Попробуй ещё раз.');
     setTimeout(()=>{saveAvatarButton.textContent=originalLabel;saveAvatarButton.disabled=false},3000);
     return;
   }
