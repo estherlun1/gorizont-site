@@ -2857,10 +2857,50 @@ render();
  let dragStartX=0,dragStartY=0,dragStartOffset=0,dragging=false,horizontalGesture=false,ignoreClickUntil=0;
  viewport.querySelectorAll('img').forEach(img=>{img.draggable=false;img.addEventListener('dragstart',e=>e.preventDefault());});
  viewport.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse'||!e.isPrimary)return;
+  // Keep Pointer Events for a physical mouse only. iOS Safari uses the dedicated
+  // Touch Events path below so its synthesized anchor click cannot be swallowed.
+  if(e.pointerType!=='mouse'||!e.isPrimary)return;
   dragStartX=e.clientX;dragStartY=e.clientY;dragStartOffset=-index*stepWidth();
   dragging=true;horizontalGesture=false;
  });
+ let touchStartX=0,touchStartY=0,touchStartOffset=0,touchDragging=false,touchHorizontal=false;
+ viewport.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1)return;
+  const t=e.touches[0];touchStartX=t.clientX;touchStartY=t.clientY;
+  touchStartOffset=-index*stepWidth();touchDragging=true;touchHorizontal=false;
+ },{passive:true});
+ viewport.addEventListener('touchmove',e=>{
+  if(!touchDragging||e.touches.length!==1)return;
+  const t=e.touches[0],dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;
+  if(!touchHorizontal&&Math.max(Math.abs(dx),Math.abs(dy))>10){
+   if(Math.abs(dx)<=Math.abs(dy)*1.2){touchDragging=false;return;}
+   touchHorizontal=true;viewport.classList.add('is-dragging');
+  }
+  if(!touchHorizontal)return;
+  if(e.cancelable)e.preventDefault();
+  track.style.transform='translateX('+(touchStartOffset+dx)+'px)';
+ },{passive:false});
+ viewport.addEventListener('touchend',e=>{
+  if(!touchDragging&&!touchHorizontal)return;
+  const t=e.changedTouches[0],dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;
+  const wasSwipe=touchHorizontal&&Math.abs(dx)>28;
+  touchDragging=false;touchHorizontal=false;viewport.classList.remove('is-dragging');
+  if(wasSwipe){
+   const steps=Math.max(1,Math.round(Math.abs(dx)/Math.max(1,stepWidth())));
+   index+=dx<0?steps:-steps;ignoreClickUntil=Date.now()+350;render();return;
+  }
+  // iOS fallback: navigate from touchend itself if Safari fails to synthesize click.
+  if(Math.abs(dx)<12&&Math.abs(dy)<12){
+   const target=e.target;
+   const card=target&&target.closest?target.closest('a.game-preview'):null;
+   if(card&&card.href&&!card.hasAttribute('data-game-soon')){
+    e.preventDefault();window.location.assign(card.href);
+   }
+  }
+ },{passive:false});
+ viewport.addEventListener('touchcancel',()=>{
+  touchDragging=false;touchHorizontal=false;viewport.classList.remove('is-dragging');render();
+ },{passive:true});
  window.addEventListener('pointermove',e=>{
   if(!dragging)return;
   const dx=e.clientX-dragStartX,dy=e.clientY-dragStartY;
