@@ -1859,7 +1859,22 @@ main {
 @keyframes letterFrameApproach{0%{opacity:.12;transform:translateY(23vh) scale(.18) rotate(-13deg);filter:blur(4px)}65%{opacity:1;transform:translateY(-5px) scale(1.06) rotate(1deg);filter:blur(0)}100%{opacity:1;transform:none;filter:none}}
 @media(max-width:600px){#mysteryLetterTrigger{width:82px!important;height:82px!important;right:12px!important;bottom:calc(14px + env(safe-area-inset-bottom))!important}}
 @media(prefers-reduced-motion:reduce){.mystery-letter-modal.opening #mysteryLetterVisual{animation:none!important}}
-</style></head>
+</style>
+<style id="ios-games-tap-fix">
+/* Keep the game links as real, touch-friendly anchors on iOS and embedded WebViews. */
+#gamesViewport .game-preview{
+  position:relative;
+  z-index:2;
+  display:flex;
+  pointer-events:auto!important;
+  touch-action:pan-y;
+  -webkit-tap-highlight-color:rgba(237,87,38,.18);
+  cursor:pointer;
+}
+#gamesViewport .game-preview-action{pointer-events:none}
+#gamesViewport .game-preview:focus-visible{outline:3px solid #8a542d;outline-offset:-4px}
+</style>
+</head>
 <body>
 <div id="celebrationLayer" aria-hidden="true"></div>
 
@@ -2839,42 +2854,44 @@ render();
  }
  prev.addEventListener('click',()=>{index--;render()});next.addEventListener('click',()=>{index++;render()});
  window.addEventListener('resize',render,{passive:true});
- let dragStartX=0,dragStartY=0,dragStartOffset=0,dragging=false,dragMoved=false,horizontalGesture=false,ignoreClickUntil=0;
+ let dragStartX=0,dragStartY=0,dragStartOffset=0,dragging=false,horizontalGesture=false,ignoreClickUntil=0;
  viewport.querySelectorAll('img').forEach(img=>{img.draggable=false;img.addEventListener('dragstart',e=>e.preventDefault());});
  viewport.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse')return;
+  if(e.pointerType==='mouse'||!e.isPrimary)return;
   dragStartX=e.clientX;dragStartY=e.clientY;dragStartOffset=-index*stepWidth();
-  dragging=true;dragMoved=false;horizontalGesture=false;
-  // Не захватываем указатель контейнером: иначе браузер может потерять исходную ссылку карточки,
-  // и обычный клик по «Играть» не сработает.
+  dragging=true;horizontalGesture=false;
  });
  window.addEventListener('pointermove',e=>{
   if(!dragging)return;
   const dx=e.clientX-dragStartX,dy=e.clientY-dragStartY;
-  if(!horizontalGesture&&Math.max(Math.abs(dx),Math.abs(dy))>6){
-   if(Math.abs(dx)<=Math.abs(dy)*1.15){dragging=false;return;}
+  if(!horizontalGesture&&Math.max(Math.abs(dx),Math.abs(dy))>10){
+   if(Math.abs(dx)<=Math.abs(dy)*1.2){dragging=false;return;}
    horizontalGesture=true;viewport.classList.add('is-dragging');
   }
   if(!horizontalGesture)return;
-  e.preventDefault();
-  dragMoved=true;
+  // A tiny finger drift must remain a tap, not cancel the anchor's click.
+  if(Math.abs(dx)>12)e.preventDefault();
   track.style.transform='translateX('+(dragStartOffset+dx)+'px)';
  },{passive:false});
  function finishDrag(e){
   if(!dragging&&!horizontalGesture)return;
   const dx=e.clientX-dragStartX;
+  const committedSwipe=horizontalGesture&&Math.abs(dx)>28;
   dragging=false;viewport.classList.remove('is-dragging');
-  if(horizontalGesture&&Math.abs(dx)>28){
+  if(committedSwipe){
    const steps=Math.max(1,Math.round(Math.abs(dx)/Math.max(1,stepWidth())));
    index+=dx<0?steps:-steps;
+   // Suppress only the synthetic click belonging to this completed swipe.
+   ignoreClickUntil=Date.now()+250;
   }
-  render();
-  if(dragMoved){ignoreClickUntil=Date.now()+400;}
   horizontalGesture=false;
+  render();
  }
  window.addEventListener('pointerup',finishDrag);
  window.addEventListener('pointercancel',finishDrag);
- viewport.addEventListener('click',e=>{if(Date.now()<ignoreClickUntil){e.preventDefault();e.stopPropagation()}},true);
+ viewport.addEventListener('click',e=>{
+  if(Date.now()<ignoreClickUntil){e.preventDefault();e.stopPropagation();ignoreClickUntil=0;}
+ },true);
  cards.filter(c=>c.matches('[data-game-soon]')).forEach(card=>card.addEventListener('click',()=>{
   if(Date.now()<ignoreClickUntil)return;
   toast.textContent='«'+card.dataset.gameSoon+'» появится чуть позже!';toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),2200);
