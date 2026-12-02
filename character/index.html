@@ -395,10 +395,10 @@ function drawTo(canvas){
   putImage(ctx,dressNumber===4?c.body.dress04Mask:c.body.dressMask);
   putImage(ctx,c.body.dressAfter(dressNumber));
  }else{
+  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
   if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
   if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
   if(chosen.bottomKind&&c.body.lowerAfterPants)putImage(ctx,c.body.lowerAfterPants);
-  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
   if(chosen.bottomKind&&c.body.lowerAfterPantsAndShoes)putImage(ctx,c.body.lowerAfterPantsAndShoes);
   if(chosen.top!==null)putImage(ctx,getTopFile());
  }
