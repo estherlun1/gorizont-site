@@ -277,8 +277,10 @@ const DATA={
   body:{
    lowerAfterPants:'characters/'+c.id+'/body/lower_after_pants.webp',
    lowerAfterPantsAndShoes:'characters/'+c.id+'/body/lower_after_pants_and_shoes.webp',
-   dress:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_01_after_shoes.webp':c.id==='roza'?'dress_01.webp':'dress_shared_after_shoes.webp'),
-   dress04:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_04_after_shoes.webp':c.id==='roza'?'dress_04.webp':'dress_shared_after_shoes.webp')
+   dressMask:'characters/'+c.id+'/body/'+(c.id==='roza'?'dress_01.webp':'dress_01_to_03.webp'),
+   dress04Mask:'characters/'+c.id+'/body/'+(c.id==='roza'?'dress_04.webp':'dress_04.webp'),
+   dressAfter:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_01_after_shoes.webp':'dress_shared_after_shoes.webp'),
+   dress04After:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_04_after_shoes.webp':'dress_shared_after_shoes.webp')
   }
  } ])),
  tshirts:seq('clothing/tshirts','tshirt',53),
@@ -287,12 +289,10 @@ const DATA={
  pants:seq('clothing/pants','pants',30),
  skirts:seq('clothing/skirts','skirt',20),
  shoes:seq('clothing/shoes','shoes',24),
- dresses:[
-  'clothing/dresses/dress_01_katya_ksyusha_nastya.webp','clothing/dresses/dress_01_mila_roza_cat.webp',
-  'clothing/dresses/dress_02_katya_ksyusha_nastya.webp','clothing/dresses/dress_02_mila_roza_cat.webp',
-  'clothing/dresses/dress_03_katya_ksyusha_nastya.webp','clothing/dresses/dress_03_mila_roza_cat.webp',
-  'clothing/dresses/dress_04_katya_ksyusha_nastya.webp','clothing/dresses/dress_04_mila_roza_cat.webp'
- ]
+ dressesForCharacter(id){
+  const group=['katya','ksyusha','nastya'].includes(id)?'katya_ksyusha_nastya':'mila_roza_cat';
+  return [1,2,3,4].map(n=>'clothing/dresses/dress_'+String(n).padStart(2,'0')+'_'+group+'.webp');
+ }
 };
 const cache={};let selectedCharacter=null,kind='tshirts',chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};
 const PERSONALITY_NAMES={explorer:'Исследователь',creator:'Творец',energizer:'Энерджайзер',social:'Душа компании',guardian:'Хранитель',inventor:'Изобретатель',positive:'Позитивный',dreamy:'Мечтательный',sociable:'Общительный',calm:'Спокойный',shy:'Застенчивый',cheerful:'Весёлый',thoughtful:'Задумчивый',mischievous:'Озорной',determined:'Решительный',curious:'Любопытный'};
@@ -372,7 +372,7 @@ function getTopFile(){
  if(chosen.top===null)return null;
  if(chosen.topKind==='tshirts')return DATA.tshirts[chosen.top];
  if(chosen.topKind==='hoodies')return (selectedCharacter==='bear'?DATA.bearHoodies:DATA.hoodies)[chosen.top];
- if(chosen.topKind==='dresses')return DATA.dresses[chosen.top];
+ if(chosen.topKind==='dresses')return DATA.dressesForCharacter(selectedCharacter)[chosen.top];
  return null;
 }
 function getHeadFile(){
@@ -380,7 +380,7 @@ function getHeadFile(){
  if(chosen.topKind==='tshirts')return c.shirtHead;
  if(chosen.topKind==='hoodies')return c.hoodieHead;
  if(chosen.topKind==='dresses'){
-  const dressNumber=Math.floor(chosen.top/2)+1;
+  const dressNumber=chosen.top+1;
   return c.dressHeads[dressNumber]||c.shirtHead;
  }
  return null;
@@ -389,17 +389,19 @@ function drawTo(canvas){
  if(!canvas||!selectedCharacter)return;
  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,292,724);
  const c=currentCharacter();putImage(ctx,c.base);
- if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
- if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
- if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
  if(chosen.topKind==='dresses'&&chosen.top!==null){
+  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
   putImage(ctx,getTopFile());
-  const dressNumber=Math.floor(chosen.top/2)+1;
-  const overlay=dressNumber===4?c.body.dress04:c.body.dress;
-  putImage(ctx,overlay);
+  const dressNumber=chosen.top+1;
+  putImage(ctx,dressNumber===4?c.body.dress04Mask:c.body.dressMask);
+  putImage(ctx,dressNumber===4?c.body.dress04After:c.body.dressAfter);
  }else{
-  if(chosen.top!==null)putImage(ctx,getTopFile());
+  if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
+  if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
+  if(chosen.bottomKind&&c.body.lowerAfterPants)putImage(ctx,c.body.lowerAfterPants);
+  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
   if(chosen.bottomKind&&c.body.lowerAfterPantsAndShoes)putImage(ctx,c.body.lowerAfterPantsAndShoes);
+  if(chosen.top!==null)putImage(ctx,getTopFile());
  }
  putImage(ctx,getHeadFile());
 }
@@ -426,7 +428,10 @@ function showGame(){
  if(!selectedCharacter)return;
  document.getElementById('characterPicker').classList.add('hidden');
  document.getElementById('game').classList.remove('hidden');
- renderCharacterSwitch();renderItems();draw();
+ renderCharacterOptions();
+    document.querySelectorAll('[data-pick]').forEach(b=>b.classList.toggle('selected',b.dataset.pick===selectedCharacter));
+    document.getElementById('startCharacter').disabled=!selectedCharacter;
+    renderCharacterSwitch();renderItems();draw();
 }
 function updateFinishButton(){
  const topReady=chosen.top!==null;
@@ -446,7 +451,7 @@ function updateFinishButton(){
 function availableItems(){
  if(kind==='tshirts')return DATA.tshirts;
  if(kind==='hoodies')return selectedCharacter==='bear'?DATA.bearHoodies:DATA.hoodies;
- if(kind==='dresses')return FEMALE_IDS.has(selectedCharacter)?DATA.dresses:[];
+ if(kind==='dresses')return FEMALE_IDS.has(selectedCharacter)?DATA.dressesForCharacter(selectedCharacter):[];
  if(kind==='bottom')return FEMALE_IDS.has(selectedCharacter)?[...DATA.pants,...DATA.skirts]:DATA.pants;
  if(kind==='shoes')return DATA.shoes;
  return [];
@@ -487,7 +492,7 @@ document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',(
 document.getElementById('randomLook').onclick=()=>{
  const r=n=>Math.floor(Math.random()*n);
  const useDress=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.2;
- if(useDress){chosen.topKind='dresses';chosen.top=r(DATA.dresses.length);chosen.bottomKind='dress';chosen.bottom=null;kind='shoes';}
+ if(useDress){chosen.topKind='dresses';chosen.top=r(4);chosen.bottomKind='dress';chosen.bottom=null;kind='shoes';}
  else{chosen.topKind=Math.random()<.5?'tshirts':'hoodies';chosen.top=r(30);chosen.bottomKind=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.3?'skirts':'pants';chosen.bottom=r(chosen.bottomKind==='skirts'?DATA.skirts.length:DATA.pants.length);kind='shoes';}
  chosen.shoes=r(DATA.shoes.length);renderItems();draw();window.GorizontAchievements?.track('character_randomized');
 };
