@@ -463,7 +463,17 @@ function renderItems(){
    :kind==='bottom'?chosen.bottom===i&&(chosen.bottomKind==='pants'||chosen.bottomKind==='skirts')
    :chosen.shoes===i;
   if(selected)b.classList.add('selected');
-  const im=document.createElement('img');im.src=ROOT+file;im.alt='Вариант одежды';b.append(im);
+  const im=document.createElement('img');im.src=ROOT+file;im.alt='Вариант одежды';
+  im.onload=()=>{if(im.dataset.cropped)return;im.dataset.cropped='1';try{
+   const source=document.createElement('canvas');source.width=im.naturalWidth;source.height=im.naturalHeight;
+   const sc=source.getContext('2d',{willReadFrequently:true});sc.drawImage(im,0,0);
+   const pixels=sc.getImageData(0,0,source.width,source.height).data;
+   let minX=source.width,minY=source.height,maxX=0,maxY=0;
+   for(let y=0;y<source.height;y+=2)for(let x=0;x<source.width;x+=2){if(pixels[(y*source.width+x)*4+3]>12){if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y;}}
+   if(maxX>minX&&maxY>minY){const pad=8;minX=Math.max(0,minX-pad);minY=Math.max(0,minY-pad);maxX=Math.min(source.width,maxX+pad);maxY=Math.min(source.height,maxY+pad);
+    const thumb=document.createElement('canvas');thumb.width=maxX-minX;thumb.height=maxY-minY;thumb.getContext('2d').drawImage(source,minX,minY,thumb.width,thumb.height,0,0,thumb.width,thumb.height);im.src=thumb.toDataURL('image/webp',.82);}
+  }catch(e){console.debug('Не удалось подготовить миниатюру:',e)}};
+  b.append(im);
   b.addEventListener('click',()=>{
    if(kind==='tshirts'||kind==='hoodies'||kind==='dresses'){
     chosen.top=i;chosen.topKind=kind;
