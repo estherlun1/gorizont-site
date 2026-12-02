@@ -504,7 +504,7 @@ document.getElementById('randomLook').onclick=()=>{
  const r=n=>Math.floor(Math.random()*n);
  const useDress=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.2;
  if(useDress){chosen.topKind='dresses';chosen.top=r(4);chosen.bottomKind='dress';chosen.bottom=null;kind='shoes';}
- else{chosen.topKind=Math.random()<.5?'tshirts':'hoodies';chosen.top=r(30);chosen.bottomKind=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.3?'skirts':'pants';chosen.bottom=r(chosen.bottomKind==='skirts'?DATA.skirts.length:DATA.pants.length);kind='shoes';}
+ else{chosen.topKind=Math.random()<.5?'tshirts':'hoodies';chosen.top=r(chosen.topKind==='tshirts'?DATA.tshirts.length:(selectedCharacter==='bear'?DATA.bearHoodies.length:DATA.hoodies.length));chosen.bottomKind=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.3?'skirts':'pants';chosen.bottom=r(chosen.bottomKind==='skirts'?DATA.skirts.length:DATA.pants.length);kind='shoes';}
  chosen.shoes=r(DATA.shoes.length);renderItems();draw();window.GorizontAchievements?.track('character_randomized');
 };
 document.getElementById('finish').onclick=async()=>{
