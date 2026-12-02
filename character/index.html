@@ -200,7 +200,7 @@
 
 <div class="layout" id="game"><section class="hero-column">
 <div class="character-switch" id="characterSwitch" aria-label="Выбранный персонаж"></div>
-<div class="character-stage"><canvas id="doll" width="292" height="724"></canvas></div>
+<div class="character-stage"><canvas id="doll" width="302" height="706"></canvas></div>
 </section>
 <section class="wardrobe"><div class="wardrobe-heading"><h2>Гардероб</h2><span>Выбери детали образа</span></div>
 <div class="category-tabs" id="categoryTabs">
@@ -211,7 +211,7 @@
 <button class="category-tab" data-kind="shoes"><span class="symbol">👟</span><small>Обувь</small></button>
 </div>
 <div class="items-wrap"><div class="items-grid" id="items"></div></div><div class="wardrobe-footer"><div class="wardrobe-hint" id="hint">Нажимай на вещи, чтобы примерить их на героя.</div><div class="footer-buttons"><button class="wood-button" id="randomLook">Случайный образ</button><button class="wood-button green" id="finish">Готово ✓</button></div></div></section></div>
-<section class="result hidden" id="result"><h2>🌲 Образ готов!</h2><p>Герой готов к новым приключениям.</p><div class="result-stage"><canvas id="finalDoll" width="292" height="724"></canvas></div>
+<section class="result hidden" id="result"><h2>🌲 Образ готов!</h2><p>Герой готов к новым приключениям.</p><div class="result-stage"><canvas id="finalDoll" width="302" height="706"></canvas></div>
 <p id="personalityStatus" class="personality-lock" hidden></p>
 <div class="personality-panel" id="personalityPanel" hidden>
   <h3>Какой характер у твоего героя?</h3>
@@ -366,7 +366,7 @@ window.GorizontPersonality={
  getSelection(){return {traits:[...selectedTraits],...pairFromTraits(selectedTraits)};}
 };
 function image(file){const path=ROOT+file;if(!cache[path]){const im=new Image();im.src=path;cache[path]=im;im.onload=draw}return cache[path]}
-function putImage(ctx,file){if(!file)return;const im=image(file);if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,292,724)}
+function putImage(ctx,file){if(!file)return;const im=image(file);if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,302,706)}
 function currentCharacter(){return DATA.characters[selectedCharacter]}
 function getTopFile(){
  if(chosen.top===null)return null;
@@ -387,7 +387,7 @@ function getHeadFile(){
 }
 function drawTo(canvas){
  if(!canvas||!selectedCharacter)return;
- const ctx=canvas.getContext('2d');ctx.clearRect(0,0,292,724);
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,302,706);
  const c=currentCharacter();putImage(ctx,c.base);
  if(chosen.topKind==='dresses'&&chosen.top!==null){
   if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
@@ -580,7 +580,7 @@ saveAvatarButton.addEventListener('click', async ()=>{
     ctx.clearRect(0,0,256,256);
     // Возвращаем проверенную обрезку из первой рабочей версии (19 ноября):
     // квадратный портрет по плечи, без поиска прозрачных границ и масштабирования всего тела.
-    ctx.drawImage(source,0,0,292,292,0,0,256,256);
+    ctx.drawImage(source,0,0,302,292,0,0,256,256);
     // Некоторые версии WKWebView возвращают PNG даже при запросе image/webp.
     // Bucket participant-avatars разрешает только WebP, поэтому при таком ответе
     // кодируем пиксели в WebP через WASM, а не отправляем PNG под неверным MIME-типом.
