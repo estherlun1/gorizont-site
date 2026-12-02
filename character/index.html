@@ -41,9 +41,10 @@
 .topbar,.game-title,.brand{display:none!important}
 .game-shell{min-height:100vh;padding:0 clamp(10px,1.5vw,26px)}
 .layout{width:min(1600px,100%);min-height:100vh;grid-template-columns:minmax(390px,46%) minmax(560px,54%);gap:clamp(12px,2vw,28px);padding:24px 0;align-items:center}
-.hero-column{transform:translateX(28px)}
+.hero-column{transform:none}
 .character-stage{height:min(84vh,790px);min-height:470px}
 #doll{height:100%;filter:drop-shadow(0 9px 7px #26170f66)}
+#characterSwitch{display:none!important}
 .character-switch{left:0;top:30%;gap:12px}
 .character-chip{width:86px;height:92px;padding:3px 4px 2px;border:2px solid #d9aa70;border-radius:17px;background:rgba(255,239,211,.92);box-shadow:0 4px 12px #29190f55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
 .character-chip canvas{width:74px;height:70px;object-fit:contain}
@@ -65,7 +66,7 @@
 .wood-button{padding:9px 14px}
 @media(max-width:950px){
  .layout{grid-template-columns:minmax(300px,42%) minmax(0,58%);gap:10px}
- .hero-column{transform:translateX(15px)}
+ .hero-column{transform:none}
  .character-stage{height:70vh;min-height:380px}
  .character-switch{left:-4px;top:28%}
  .character-chip{width:72px;height:82px}
