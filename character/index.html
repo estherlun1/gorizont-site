@@ -294,7 +294,7 @@ const DATA={
   return [1,2,3,4].map(n=>'clothing/dresses/dress_'+String(n).padStart(2,'0')+'_'+group+'.webp');
  }
 };
-const cache={};let selectedCharacter=null,kind='tshirts',chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};
+const cache={};let selectedCharacter=null,pickerChoiceMade=false,kind='tshirts',chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};
 const PERSONALITY_NAMES={explorer:'Исследователь',creator:'Творец',energizer:'Энерджайзер',social:'Душа компании',guardian:'Хранитель',inventor:'Изобретатель',positive:'Позитивный',dreamy:'Мечтательный',sociable:'Общительный',calm:'Спокойный',shy:'Застенчивый',cheerful:'Весёлый',thoughtful:'Задумчивый',mischievous:'Озорной',determined:'Решительный',curious:'Любопытный'};
 const TRAIT_ORDER=['explorer','creator','energizer','social','guardian','inventor','positive','dreamy','sociable','calm','shy','cheerful','thoughtful','mischievous','determined','curious'];
 const MAIN_TRAITS=new Set(['explorer','creator','energizer','social','guardian','inventor']);
@@ -414,7 +414,7 @@ function renderCharacterOptions(){
   const b=document.createElement('button');b.type='button';b.className='picker-option';b.dataset.pick=c.id;
   const im=document.createElement('img');im.src=ROOT+c.icon;im.alt='';
   const name=document.createElement('strong');name.textContent=c.name;b.append(im,name);
-  b.addEventListener('click',()=>{selectedCharacter=c.id;grid.querySelectorAll('.picker-option').forEach(x=>x.classList.toggle('selected',x.dataset.pick===c.id));document.getElementById('startCharacter').disabled=false});
+  b.addEventListener('click',()=>{pickerChoiceMade=true;selectedCharacter=c.id;grid.querySelectorAll('.picker-option').forEach(x=>x.classList.toggle('selected',x.dataset.pick===c.id));document.getElementById('startCharacter').disabled=false});
   grid.append(b);
  });
 }
@@ -644,6 +644,7 @@ async function restoreSavedAvatar(){
       selectedTraits=orderedTraits([config.personality.primary,secondary]);
       personality={...pairFromTraits(selectedTraits),changedAt:config.personality_changed_at||null};
     }
+    if(pickerChoiceMade)return;
     if(!DATA.characters[config.character]) return;
     selectedCharacter=config.character;
     chosen={
