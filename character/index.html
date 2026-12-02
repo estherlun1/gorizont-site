@@ -388,23 +388,31 @@ function getHeadFile(){
 function drawTo(canvas){
  if(!canvas||!selectedCharacter)return;
  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,302,706);
- const c=currentCharacter();putImage(ctx,c.base);
- if(chosen.topKind==='dresses'&&chosen.top!==null){
-  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
-  putImage(ctx,getTopFile());
-  const dressNumber=chosen.top+1;
+ const c=currentCharacter();
+ const isDress=chosen.topKind==='dresses'&&chosen.top!==null;
+ const dressNumber=isDress?chosen.top+1:null;
+
+ // Нижние варианты тела — это замена базового тела, а не верхний слой.
+ // Выбираем ровно один подходящий вариант и рисуем его первым.
+ if(isDress){
   putImage(ctx,dressNumber===4?c.body.dress04Mask:c.body.dressMask);
   putImage(ctx,c.body.dressAfter(dressNumber));
+ }else if(chosen.bottomKind==='pants'||chosen.bottomKind==='skirts'){
+  putImage(ctx,chosen.shoes!==null?c.body.lowerAfterPantsAndShoes:c.body.lowerAfterPants);
  }else{
-  if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
+  putImage(ctx,c.base);
+ }
+
+ // Одежда и обувь располагаются поверх базового/замещающего слоя тела.
+ if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
+ if(!isDress){
   if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
   if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
-  if(chosen.bottomKind){
-   if(chosen.shoes!==null)putImage(ctx,c.body.lowerAfterPantsAndShoes);
-   else putImage(ctx,c.body.lowerAfterPants);
-  }
   if(chosen.top!==null)putImage(ctx,getTopFile());
+ }else{
+  putImage(ctx,getTopFile());
  }
+ // Голова и волосы всегда завершают композицию.
  putImage(ctx,getHeadFile());
 }
 function draw(){drawTo(document.getElementById('doll'));if(!document.getElementById('result').classList.contains('hidden'))drawTo(document.getElementById('finalDoll'))}
