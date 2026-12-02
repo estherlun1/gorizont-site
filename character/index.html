@@ -414,7 +414,7 @@ function renderCharacterOptions(){
   const b=document.createElement('button');b.type='button';b.className='picker-option';b.dataset.pick=c.id;
   const im=document.createElement('img');im.src=ROOT+c.icon;im.alt='';
   const name=document.createElement('strong');name.textContent=c.name;b.append(im,name);
-  b.addEventListener('click',()=>{pickerChoiceMade=true;selectedCharacter=c.id;grid.querySelectorAll('.picker-option').forEach(x=>x.classList.toggle('selected',x.dataset.pick===c.id));document.getElementById('startCharacter').disabled=false});
+  b.addEventListener('click',()=>{pickerChoiceMade=true;if(selectedCharacter&&selectedCharacter!==c.id){chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};kind='tshirts';}selectedCharacter=c.id;grid.querySelectorAll('.picker-option').forEach(x=>x.classList.toggle('selected',x.dataset.pick===c.id));document.getElementById('startCharacter').disabled=false});
   grid.append(b);
  });
 }
