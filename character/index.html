@@ -141,6 +141,13 @@
 .personality-summary{margin:12px 0 0;padding:10px;border-radius:11px;background:#e9efd9;color:#405a31;font:12px/1.45 Arial,sans-serif}
 .personality-lock{margin-top:8px;color:#8b6036;font:11px/1.4 Arial,sans-serif}
 @media(max-width:600px){.personality-panel{padding:12px}.personality-card{padding:8px}.personality-card small{min-height:42px}}
+
+/* New character picker and expanded wardrobe */
+.character-picker{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#1d2b20a8;backdrop-filter:blur(5px)}
+.character-picker.hidden{display:none!important}.picker-card{width:min(920px,96vw);max-height:92vh;overflow:auto;padding:22px;background:#fff0d8;border:3px solid #c88d4a;border-radius:25px;box-shadow:0 16px 48px #160f0bcc;text-align:center}.picker-card h2{margin:0 0 5px;font-size:clamp(25px,4vw,36px)}.picker-card>p{margin:0 0 16px;font:14px Arial;color:#805a38}.picker-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}.picker-option{min-width:0;border:2px solid #d69b53;border-radius:15px;background:linear-gradient(#fff7e7,#efd3a1);padding:7px 4px;cursor:pointer;color:#704322;display:flex;flex-direction:column;align-items:center;gap:4px}.picker-option.selected{border-color:#647f40;background:linear-gradient(#f3f8df,#dce8bd);box-shadow:0 0 0 2px #fff3d5}.picker-option img{width:100%;height:92px;object-fit:contain}.picker-option strong{font: bold 14px Georgia,serif}.picker-card #startCharacter{min-width:180px}.character-chip{cursor:default}.character-switch{max-height:68vh;overflow:auto}.character-chip img{height:62px}
+.category-tab:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed;box-shadow:none}.category-tab.locked{opacity:.42;cursor:not-allowed}
+@media(max-width:900px){.picker-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.picker-option img{height:78px}}
+@media(max-width:520px){.character-picker{padding:8px}.picker-card{padding:14px 10px;max-height:95vh}.picker-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.picker-option img{height:72px}.picker-option strong{font-size:12px}}
 </style><link rel="stylesheet" href="../assets/bear-paw-cursor.css">
 <style id="character-interaction-fixes">
 #personalityPanel{position:relative;z-index:20;isolation:isolate;pointer-events:auto}
@@ -181,19 +188,27 @@
   }
 }
 </style>
-</head><body><a class="site-back" href="../index.html" aria-label="Вернуться на сайт">← На сайт</a><main class="game-shell">
+</head><body><a class="site-back" href="../index.html" aria-label="Вернуться на сайт">← На сайт</a><main class="game-shell">\n<section class="character-picker" id="characterPicker" aria-labelledby="pickerTitle">
+  <div class="picker-card">
+    <h2 id="pickerTitle">Выбери своего героя</h2>
+    <p>С кем отправимся в приключение?</p>
+    <div class="picker-grid" id="pickerGrid"></div>
+    <button class="wood-button green" id="startCharacter" type="button" disabled>Начать игру</button>
+  </div>
+</section>
 
 <div class="layout" id="game"><section class="hero-column">
-<div class="character-switch" aria-label="Выбор персонажа">
-<button class="character-chip active" data-switch="mila" title="Мила"><img src="assets/icon_mila.webp" alt=""><span>Мила</span></button>
-<button class="character-chip" data-switch="misha" title="Миша"><img src="assets/icon_misha.webp" alt=""><span>Миша</span></button>
-<button class="character-chip" data-switch="rosa" title="Роза"><img src="assets/icon_rosa.webp" alt=""><span>Роза</span></button>
-<button class="character-chip" data-switch="petya" title="Петя"><img src="assets/icon_petya.webp" alt=""><span>Петя</span></button>
-</div>
+<div class="character-switch" id="characterSwitch" aria-label="Выбранный персонаж"></div>
 <div class="character-stage"><canvas id="doll" width="292" height="724"></canvas></div>
 </section>
 <section class="wardrobe"><div class="wardrobe-heading"><h2>Гардероб</h2><span>Выбери детали образа</span></div>
-<div class="category-tabs"><button class="category-tab active" data-kind="shirts"><span class="symbol">👕</span><small>Футболки</small></button><button class="category-tab" data-kind="hoodies"><span class="symbol">🧥</span><small>Толстовки</small></button><button class="category-tab" data-kind="pants"><span class="symbol">👖</span><small>Брюки</small></button><button class="category-tab" data-kind="shoes"><span class="symbol">👟</span><small>Обувь</small></button></div>
+<div class="category-tabs" id="categoryTabs">
+<button class="category-tab active" data-kind="tshirts"><span class="symbol">👕</span><small>Футболки</small></button>
+<button class="category-tab" data-kind="hoodies"><span class="symbol">🧥</span><small>Толстовки</small></button>
+<button class="category-tab" data-kind="dresses"><span class="symbol">👗</span><small>Платья</small></button>
+<button class="category-tab" data-kind="bottom"><span class="symbol">👖</span><small>Низ</small></button>
+<button class="category-tab" data-kind="shoes"><span class="symbol">👟</span><small>Обувь</small></button>
+</div>
 <div class="items-wrap"><div class="items-grid" id="items"></div></div><div class="wardrobe-footer"><div class="wardrobe-hint" id="hint">Нажимай на вещи, чтобы примерить их на героя.</div><div class="footer-buttons"><button class="wood-button" id="randomLook">Случайный образ</button><button class="wood-button green" id="finish">Готово ✓</button></div></div></section></div>
 <section class="result hidden" id="result"><h2>🌲 Образ готов!</h2><p>Герой готов к новым приключениям.</p><div class="result-stage"><canvas id="finalDoll" width="292" height="724"></canvas></div>
 <p id="personalityStatus" class="personality-lock" hidden></p>
@@ -234,8 +249,52 @@ const supabaseReady = import("https://esm.sh/@supabase/supabase-js@2").then(({cr
   });
   return supabase;
 });
-const DATA={bases:{mila:'base.webp',misha:'misha_base.webp',rosa:'rosa_base.webp',petya:'petya_base.webp'},pants:Array.from({length:6},(_,i)=>'pants_'+(i+1)+'.webp'),shoes:Array.from({length:10},(_,i)=>'shoe_'+(i+1)+'.webp'),shirts:Array.from({length:12},(_,i)=>'shirt_'+(i+1)+'.webp'),hoodies:Array.from({length:12},(_,i)=>'hoodie_'+(i+1)+'.webp'),shirtHeads:{mila:'shirt_head.webp',misha:'misha_shirt_head.webp',rosa:'rosa_shirt_head.webp',petya:'petya_shirt_head.webp'},hoodieHeads:{mila:[...Array.from({length:11},(_,i)=>'hoodie_head_'+(i+1)+'.webp'),'mila_hoodie_head_12.webp'],misha:Array.from({length:12},(_,i)=>'misha_hoodie_head_'+(i+1)+'.webp'),rosa:Array.from({length:12},(_,i)=>'rosa_hoodie_head_'+(i+1)+'.webp'),petya:Array.from({length:12},(_,i)=>'petya_hoodie_head_'+(i+1)+'.webp')}};
-const A='assets/',cache={};let selectedCharacter='mila',kind='shirts',chosen={top:null,topKind:null,pants:null,shoes:null};
+const ROOT='assets/new/';
+const CHARACTER_LIST=[
+ {id:'wolf',name:'Волк',gender:'male',icon:'characters/wolf/icon.webp'},
+ {id:'danya',name:'Даня',gender:'male',icon:'characters/danya/icon.webp'},
+ {id:'katya',name:'Катя',gender:'female',icon:'characters/katya/icon.webp'},
+ {id:'cat',name:'Рыжий кот',gender:'female',icon:'characters/cat/icon.webp'},
+ {id:'ksyusha',name:'Ксюша',gender:'female',icon:'characters/ksyusha/icon.webp'},
+ {id:'mila',name:'Мила',gender:'female',icon:'characters/mila/icon.webp'},
+ {id:'misha',name:'Миша',gender:'male',icon:'characters/misha/icon.webp'},
+ {id:'bear',name:'Мишка',gender:'male',icon:'characters/bear/icon.webp'},
+ {id:'nastya',name:'Настя',gender:'female',icon:'characters/nastya/icon.webp'},
+ {id:'petya',name:'Петя',gender:'male',icon:'characters/petya/icon.webp'},
+ {id:'roza',name:'Роза',gender:'female',icon:'characters/roza/icon.webp'},
+ {id:'sasha',name:'Саша',gender:'male',icon:'characters/sasha/icon.webp'}
+];
+const FEMALE_IDS=new Set(CHARACTER_LIST.filter(c=>c.gender==='female').map(c=>c.id));
+const seq=(folder,prefix,count)=>Array.from({length:count},(_,i)=>folder+'/'+prefix+'_'+String(i+1).padStart(2,'0')+'.webp');
+const DATA={
+ characters:Object.fromEntries(CHARACTER_LIST.map(c=>[c.id,{
+  ...c,base:'characters/'+c.id+'/base.webp',
+  shirtHead:'characters/'+c.id+'/heads/tshirt.webp',
+  hoodieHead:'characters/'+c.id+'/heads/hoodie.webp',
+  dressHeads:c.id==='ksyusha'
+   ?Object.fromEntries([1,2,3,4].map(n=>[n,'characters/ksyusha/heads/dress_'+String(n).padStart(2,'0')+'.webp']))
+   :Object.fromEntries([2,3].map(n=>[n,'characters/'+c.id+'/heads/dress_'+String(n).padStart(2,'0')+'.webp'])),
+  body:{
+   lowerAfterPants:'characters/'+c.id+'/body/lower_after_pants.webp',
+   lowerAfterPantsAndShoes:'characters/'+c.id+'/body/lower_after_pants_and_shoes.webp',
+   dress:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_01_after_shoes.webp':c.id==='roza'?'dress_01.webp':'dress_shared_after_shoes.webp'),
+   dress04:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_04_after_shoes.webp':c.id==='roza'?'dress_04.webp':'dress_shared_after_shoes.webp')
+  }
+ } ])),
+ tshirts:seq('clothing/tshirts','tshirt',53),
+ hoodies:seq('clothing/hoodies','hoodie',30),
+ bearHoodies:seq('clothing/hoodies','bear_hoodie',30),
+ pants:seq('clothing/pants','pants',30),
+ skirts:seq('clothing/skirts','skirt',20),
+ shoes:seq('clothing/shoes','shoes',24),
+ dresses:[
+  'clothing/dresses/dress_01_katya_ksyusha_nastya.webp','clothing/dresses/dress_01_mila_roza_cat.webp',
+  'clothing/dresses/dress_02_katya_ksyusha_nastya.webp','clothing/dresses/dress_02_mila_roza_cat.webp',
+  'clothing/dresses/dress_03_katya_ksyusha_nastya.webp','clothing/dresses/dress_03_mila_roza_cat.webp',
+  'clothing/dresses/dress_04_katya_ksyusha_nastya.webp','clothing/dresses/dress_04_mila_roza_cat.webp'
+ ]
+};
+const cache={};let selectedCharacter=null,kind='tshirts',chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};
 const PERSONALITY_NAMES={explorer:'Исследователь',creator:'Творец',energizer:'Энерджайзер',social:'Душа компании',guardian:'Хранитель',inventor:'Изобретатель',positive:'Позитивный',dreamy:'Мечтательный',sociable:'Общительный',calm:'Спокойный',shy:'Застенчивый',cheerful:'Весёлый',thoughtful:'Задумчивый',mischievous:'Озорной',determined:'Решительный',curious:'Любопытный'};
 const TRAIT_ORDER=['explorer','creator','energizer','social','guardian','inventor','positive','dreamy','sociable','calm','shy','cheerful','thoughtful','mischievous','determined','curious'];
 const MAIN_TRAITS=new Set(['explorer','creator','energizer','social','guardian','inventor']);
@@ -306,39 +365,149 @@ window.GorizontPersonality={
  choose(id){const input=document.querySelector('#personalityPanel input[data-trait="'+id+'"]');if(input&&!input.disabled){input.checked=!input.checked;applyTraitSelection(input);}},
  getSelection(){return {traits:[...selectedTraits],...pairFromTraits(selectedTraits)};}
 };
-function image(file){if(!cache[file]){const im=new Image();im.src=A+file;cache[file]=im;im.onload=draw}return cache[file]}
-function drawTo(c){const x=c.getContext('2d');x.clearRect(0,0,292,724);const put=f=>{const im=image(f);if(im.complete&&im.naturalWidth)x.drawImage(im,0,0,292,724)};put(DATA.bases[selectedCharacter]);if(chosen.shoes!==null)put(DATA.shoes[chosen.shoes]);if(chosen.pants!==null)put(DATA.pants[chosen.pants]);if(chosen.top!==null){put((chosen.topKind==='hoodies'?DATA.hoodies:DATA.shirts)[chosen.top]);put(chosen.topKind==='hoodies'?DATA.hoodieHeads[selectedCharacter][chosen.top]:DATA.shirtHeads[selectedCharacter])}}
+function image(file){const path=ROOT+file;if(!cache[path]){const im=new Image();im.src=path;cache[path]=im;im.onload=draw}return cache[path]}
+function putImage(ctx,file){if(!file)return;const im=image(file);if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,292,724)}
+function currentCharacter(){return DATA.characters[selectedCharacter]}
+function getTopFile(){
+ if(chosen.top===null)return null;
+ if(chosen.topKind==='tshirts')return DATA.tshirts[chosen.top];
+ if(chosen.topKind==='hoodies')return (selectedCharacter==='bear'?DATA.bearHoodies:DATA.hoodies)[chosen.top];
+ if(chosen.topKind==='dresses')return DATA.dresses[chosen.top];
+ return null;
+}
+function getHeadFile(){
+ const c=currentCharacter();if(!c||chosen.top===null)return null;
+ if(chosen.topKind==='tshirts')return c.shirtHead;
+ if(chosen.topKind==='hoodies')return c.hoodieHead;
+ if(chosen.topKind==='dresses'){
+  const dressNumber=Math.floor(chosen.top/2)+1;
+  return c.dressHeads[dressNumber]||c.shirtHead;
+ }
+ return null;
+}
+function drawTo(canvas){
+ if(!canvas||!selectedCharacter)return;
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,292,724);
+ const c=currentCharacter();putImage(ctx,c.base);
+ if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
+ if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
+ if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
+ if(chosen.topKind==='dresses'&&chosen.top!==null){
+  putImage(ctx,getTopFile());
+  const dressNumber=Math.floor(chosen.top/2)+1;
+  const overlay=dressNumber===4?c.body.dress04:c.body.dress;
+  putImage(ctx,overlay);
+ }else{
+  if(chosen.top!==null)putImage(ctx,getTopFile());
+  if(chosen.bottomKind&&c.body.lowerAfterPantsAndShoes)putImage(ctx,c.body.lowerAfterPantsAndShoes);
+ }
+ putImage(ctx,getHeadFile());
+}
 function draw(){drawTo(document.getElementById('doll'));if(!document.getElementById('result').classList.contains('hidden'))drawTo(document.getElementById('finalDoll'))}
-function setCharacter(ch){selectedCharacter=ch;document.querySelectorAll('[data-switch]').forEach(b=>b.classList.toggle('active',b.dataset.switch===ch));draw();renderItems()}
-function showGame(ch){setCharacter(ch);document.getElementById('result').classList.add('hidden');document.getElementById('game').classList.remove('hidden')}
+function renderCharacterOptions(){
+ const grid=document.getElementById('pickerGrid');grid.innerHTML='';
+ CHARACTER_LIST.forEach(c=>{
+  const b=document.createElement('button');b.type='button';b.className='picker-option';b.dataset.pick=c.id;
+  const im=document.createElement('img');im.src=ROOT+c.icon;im.alt='';
+  const name=document.createElement('strong');name.textContent=c.name;b.append(im,name);
+  b.addEventListener('click',()=>{selectedCharacter=c.id;grid.querySelectorAll('.picker-option').forEach(x=>x.classList.toggle('selected',x.dataset.pick===c.id));document.getElementById('startCharacter').disabled=false});
+  grid.append(b);
+ });
+}
+function renderCharacterSwitch(){
+ const box=document.getElementById('characterSwitch');box.innerHTML='';
+ CHARACTER_LIST.forEach(c=>{
+  const b=document.createElement('div');b.className='character-chip'+(c.id===selectedCharacter?' active':'');
+  const im=document.createElement('img');im.src=ROOT+c.icon;im.alt='';
+  const label=document.createElement('span');label.textContent=c.name;b.append(im,label);box.append(b);
+ });
+}
+function showGame(){
+ if(!selectedCharacter)return;
+ document.getElementById('characterPicker').classList.add('hidden');
+ document.getElementById('game').classList.remove('hidden');
+ renderCharacterSwitch();renderItems();draw();
+}
 function updateFinishButton(){
- const ready=chosen.top!==null&&chosen.pants!==null&&chosen.shoes!==null;
- const button=document.getElementById('finish');
- button.disabled=!ready;
+ const topReady=chosen.top!==null;
+ const bottomReady=chosen.topKind==='dresses'||chosen.bottom!==null;
+ const shoesReady=chosen.shoes!==null;
+ const ready=topReady&&bottomReady&&shoesReady;
+ const button=document.getElementById('finish');button.disabled=!ready;
  button.setAttribute('aria-disabled',String(!ready));
  button.title=ready?'Образ можно завершить':'Сначала выбери верх, низ и обувь';
  button.textContent=ready?'Готово ✓':'Нужны верх, низ и обувь';
+ document.querySelectorAll('[data-kind]').forEach(tab=>{
+  const k=tab.dataset.kind;
+  const unlocked=k==='tshirts'||k==='hoodies'||k==='dresses'||(k==='bottom'&&topReady&&chosen.topKind!=='dresses')||(k==='shoes'&&topReady&&bottomReady);
+  tab.disabled=!unlocked;tab.classList.toggle('locked',!unlocked);
+ });
 }
-function renderItems(){const box=document.getElementById('items');box.innerHTML='';DATA[kind].forEach((file,i)=>{const b=document.createElement('button');b.className='item';b.type='button';const selected=kind==='shirts'?chosen.top===i&&chosen.topKind==='shirts':kind==='hoodies'?chosen.top===i&&chosen.topKind==='hoodies':kind==='pants'?chosen.pants===i:chosen.shoes===i;if(selected)b.classList.add('selected');const im=document.createElement('img');im.src=A+file.replace('.webp','_thumb.webp');im.alt='Вариант одежды';b.append(im);b.onclick=()=>{if(kind==='shirts'||kind==='hoodies'){chosen.top=i;chosen.topKind=kind}else if(kind==='pants')chosen.pants=i;else chosen.shoes=i;renderItems();draw()};box.append(b)});document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('active',b.dataset.kind===kind));document.getElementById('hint').textContent={shirts:'Выбери футболку для своего героя.',hoodies:'Подбери уютную толстовку.',pants:'Выбери брюки или джинсы.',shoes:'Заверши образ подходящей обувью.'}[kind];updateFinishButton()}
-document.querySelectorAll('[data-character]').forEach(b=>b.onclick=()=>showGame(b.dataset.character));document.querySelectorAll('[data-switch]').forEach(b=>b.onclick=()=>setCharacter(b.dataset.switch));document.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;renderItems()});
-
-document.getElementById('randomLook').onclick=()=>{const r=n=>Math.floor(Math.random()*n);chosen.topKind=Math.random()<.5?'shirts':'hoodies';chosen.top=r(12);chosen.pants=r(6);chosen.shoes=r(10);kind=chosen.topKind;renderItems();draw();window.GorizontAchievements?.track('character_randomized')};
+function availableItems(){
+ if(kind==='tshirts')return DATA.tshirts;
+ if(kind==='hoodies')return selectedCharacter==='bear'?DATA.bearHoodies:DATA.hoodies;
+ if(kind==='dresses')return FEMALE_IDS.has(selectedCharacter)?DATA.dresses:[];
+ if(kind==='bottom')return FEMALE_IDS.has(selectedCharacter)?[...DATA.pants,...DATA.skirts]:DATA.pants;
+ if(kind==='shoes')return DATA.shoes;
+ return [];
+}
+function renderItems(){
+ const box=document.getElementById('items');box.innerHTML='';
+ const items=availableItems();
+ items.forEach((file,i)=>{
+  const b=document.createElement('button');b.className='item';b.type='button';
+  const selected=kind==='tshirts'?chosen.top===i&&chosen.topKind==='tshirts'
+   :kind==='hoodies'?chosen.top===i&&chosen.topKind==='hoodies'
+   :kind==='dresses'?chosen.top===i&&chosen.topKind==='dresses'
+   :kind==='bottom'?chosen.bottom===i&&(chosen.bottomKind==='pants'||chosen.bottomKind==='skirts')
+   :chosen.shoes===i;
+  if(selected)b.classList.add('selected');
+  const im=document.createElement('img');im.src=ROOT+file;im.alt='Вариант одежды';b.append(im);
+  b.addEventListener('click',()=>{
+   if(kind==='tshirts'||kind==='hoodies'||kind==='dresses'){
+    chosen.top=i;chosen.topKind=kind;
+    if(kind==='dresses'){chosen.bottom=null;chosen.bottomKind='dress';kind='shoes';}
+    else if(chosen.bottomKind==='dress'){chosen.bottom=null;chosen.bottomKind=null;}
+   }else if(kind==='bottom'){
+    if(FEMALE_IDS.has(selectedCharacter)&&i>=DATA.pants.length){chosen.bottom=i-DATA.pants.length;chosen.bottomKind='skirts';}
+    else{chosen.bottom=i;chosen.bottomKind='pants';}
+    kind='shoes';
+   }else if(kind==='shoes')chosen.shoes=i;
+   renderItems();draw();
+  });
+  box.append(b);
+ });
+ document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('active',b.dataset.kind===kind));
+ const hints={tshirts:'Сначала выбери футболку.',hoodies:'Выбери толстовку.',dresses:'Платье заменяет верх и низ.',bottom:FEMALE_IDS.has(selectedCharacter)?'Выбери брюки или юбку.':'Выбери брюки.',shoes:'Последний шаг — выбери обувь.'};
+ document.getElementById('hint').textContent=hints[kind]||'Выбери деталь образа.';
+ updateFinishButton();
+}
+document.getElementById('startCharacter').addEventListener('click',showGame);
+document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;kind=b.dataset.kind;renderItems()}));
+document.getElementById('randomLook').onclick=()=>{
+ const r=n=>Math.floor(Math.random()*n);
+ const useDress=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.2;
+ if(useDress){chosen.topKind='dresses';chosen.top=r(DATA.dresses.length);chosen.bottomKind='dress';chosen.bottom=null;kind='shoes';}
+ else{chosen.topKind=Math.random()<.5?'tshirts':'hoodies';chosen.top=r(30);chosen.bottomKind=FEMALE_IDS.has(selectedCharacter)&&Math.random()<.3?'skirts':'pants';chosen.bottom=r(chosen.bottomKind==='skirts'?DATA.skirts.length:DATA.pants.length);kind='shoes';}
+ chosen.shoes=r(DATA.shoes.length);renderItems();draw();window.GorizontAchievements?.track('character_randomized');
+};
 document.getElementById('finish').onclick=async()=>{
- const ready=chosen.top!==null&&chosen.pants!==null&&chosen.shoes!==null;
- if(!ready)return;
+ const ready=chosen.top!==null&&(chosen.topKind==='dresses'||chosen.bottom!==null)&&chosen.shoes!==null;if(!ready)return;
  const button=document.getElementById('finish');button.disabled=true;
  try{
-  const files=[DATA.bases[selectedCharacter],DATA.shoes[chosen.shoes],DATA.pants[chosen.pants],(chosen.topKind==='hoodies'?DATA.hoodies:DATA.shirts)[chosen.top],chosen.topKind==='hoodies'?DATA.hoodieHeads[selectedCharacter][chosen.top]:DATA.shirtHeads[selectedCharacter]];
-  await Promise.all(files.map(file=>{const im=image(file);if(im.complete&&im.naturalWidth)return Promise.resolve();return new Promise(resolve=>{im.addEventListener('load',resolve,{once:true});im.addEventListener('error',resolve,{once:true})})}));
+  const files=[currentCharacter().base,getTopFile(),getHeadFile(),DATA.shoes[chosen.shoes]];
+  if(chosen.bottomKind==='pants')files.push(DATA.pants[chosen.bottom]);
+  if(chosen.bottomKind==='skirts')files.push(DATA.skirts[chosen.bottom]);
+  await Promise.all(files.filter(Boolean).map(file=>{const im=image(file);if(im.complete&&im.naturalWidth)return Promise.resolve();return new Promise(resolve=>{im.addEventListener('load',resolve,{once:true});im.addEventListener('error',resolve,{once:true})})}));
   window.GorizontAchievements?.track('character_completed');
-  document.getElementById('game').classList.add('hidden');
-  document.getElementById('result').classList.remove('hidden');
-  renderPersonality();draw();
+  document.getElementById('game').classList.add('hidden');document.getElementById('result').classList.remove('hidden');renderPersonality();draw();
  }finally{button.disabled=false;updateFinishButton()}
 };
-document.getElementById('again').onclick=()=>{chosen={top:null,topKind:null,pants:null,shoes:null};kind='shirts';document.getElementById('result').classList.add('hidden');document.getElementById('game').classList.remove('hidden');renderItems();draw()};
+document.getElementById('again').onclick=()=>{
+ chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};kind='tshirts';
+ document.getElementById('result').classList.add('hidden');document.getElementById('game').classList.remove('hidden');renderItems();draw();
+};
 document.getElementById('backToSite')?.addEventListener('click',()=>{if(history.length>1)history.back();else location.href='../index.html'});
-
 const saveAvatarButton=document.getElementById('saveAvatar');
 saveAvatarButton.addEventListener('click', async ()=>{
   if(saveAvatarButton.disabled) return;
@@ -413,11 +582,12 @@ saveAvatarButton.addEventListener('click', async ()=>{
     const {data:{publicUrl}}=supabase.storage.from('participant-avatars').getPublicUrl(path);
     const avatarUrl=`${publicUrl}?v=${Date.now()}`;
     const avatarConfig={
-      version:1,
+      version:2,
       character:selectedCharacter,
       top:chosen.top,
       topKind:chosen.topKind,
-      pants:chosen.pants,
+      bottom:chosen.bottom,
+      bottomKind:chosen.bottomKind,
       shoes:chosen.shoes,
       personality:savedPersonality,
       personality_changed_at:personalityChangedAt
@@ -458,18 +628,20 @@ async function restoreSavedAvatar(){
       selectedTraits=orderedTraits([config.personality.primary,secondary]);
       personality={...pairFromTraits(selectedTraits),changedAt:config.personality_changed_at||null};
     }
-    if(!['mila','misha','rosa','petya'].includes(config.character)) return;
+    if(!DATA.characters[config.character]) return;
     selectedCharacter=config.character;
     chosen={
-      top:Number.isInteger(config.top)&&config.top>=0&&config.top<12?config.top:null,
-      topKind:['shirts','hoodies'].includes(config.topKind)?config.topKind:null,
-      pants:Number.isInteger(config.pants)&&config.pants>=0&&config.pants<6?config.pants:null,
-      shoes:Number.isInteger(config.shoes)&&config.shoes>=0&&config.shoes<10?config.shoes:null
+      top:Number.isInteger(config.top)&&config.top>=0&&config.top<(config.topKind==='dresses'?8:config.topKind==='tshirts'?53:30)?config.top:null,
+      topKind:['tshirts','hoodies','dresses'].includes(config.topKind)?config.topKind:null,
+      bottom:Number.isInteger(config.bottom)&&config.bottom>=0&&config.bottom<(config.bottomKind==='skirts'?20:30)?config.bottom:null,
+      bottomKind:['pants','skirts','dress'].includes(config.bottomKind)?config.bottomKind:null,
+      shoes:Number.isInteger(config.shoes)&&config.shoes>=0&&config.shoes<24?config.shoes:null
     };
-    if(chosen.top===null) chosen.topKind=null;
-    kind=chosen.topKind||'shirts';
-    document.querySelectorAll('[data-switch]').forEach(b=>b.classList.toggle('active',b.dataset.switch===selectedCharacter));
-    renderItems();draw();
+    // Старые сохранённые образы не переносят старые предметы в новую систему.
+    if(!chosen.topKind||config.version!==2){chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};}
+    if(chosen.topKind==='dresses'){chosen.bottom=null;chosen.bottomKind='dress';}
+    kind=chosen.topKind==='dresses'?'shoes':chosen.topKind?(chosen.bottom!==null?'shoes':'bottom'):'tshirts';
+    renderCharacterSwitch();renderItems();draw();
   }catch(error){console.warn('Не удалось загрузить сохранённый образ:',error)}
   finally{
     personalityStateReady=true;
@@ -480,8 +652,10 @@ function ensurePersonalityLoaded(){
  if(!personalityRestorePromise) personalityRestorePromise=restoreSavedAvatar();
  return personalityRestorePromise;
 }
-[...DATA.pants,...DATA.shoes,...DATA.shirts,...DATA.hoodies,Object.values(DATA.bases),Object.values(DATA.shirtHeads),...Object.values(DATA.hoodieHeads)].flat().forEach(image);
-renderItems();draw();ensurePersonalityLoaded();
+renderCharacterOptions();
+document.getElementById('game').classList.add('hidden');
+document.getElementById('characterPicker').classList.remove('hidden');
+ensurePersonalityLoaded();
 </script><script src="../achievement-tracker.js?v=20261125-achievements-fixed"></script>
 <script type="module" src="../site-access-guard.js"></script>
 </body></html>
