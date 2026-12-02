@@ -279,8 +279,7 @@ const DATA={
    lowerAfterPantsAndShoes:'characters/'+c.id+'/body/lower_after_pants_and_shoes.webp',
    dressMask:'characters/'+c.id+'/body/'+(c.id==='roza'?'dress_01.webp':'dress_01_to_03.webp'),
    dress04Mask:'characters/'+c.id+'/body/'+(c.id==='roza'?'dress_04.webp':'dress_04.webp'),
-   dressAfter:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_01_after_shoes.webp':'dress_shared_after_shoes.webp'),
-   dress04After:'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_04_after_shoes.webp':'dress_shared_after_shoes.webp')
+   dressAfter:n=>'characters/'+c.id+'/body/'+(c.id==='katya'?'dress_'+String(n).padStart(2,'0')+'_after_shoes.webp':'dress_shared_after_shoes.webp')
   }
  } ])),
  tshirts:seq('clothing/tshirts','tshirt',53),
@@ -394,7 +393,7 @@ function drawTo(canvas){
   putImage(ctx,getTopFile());
   const dressNumber=chosen.top+1;
   putImage(ctx,dressNumber===4?c.body.dress04Mask:c.body.dressMask);
-  putImage(ctx,dressNumber===4?c.body.dress04After:c.body.dressAfter);
+  putImage(ctx,c.body.dressAfter(dressNumber));
  }else{
   if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
   if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
@@ -428,10 +427,7 @@ function showGame(){
  if(!selectedCharacter)return;
  document.getElementById('characterPicker').classList.add('hidden');
  document.getElementById('game').classList.remove('hidden');
- renderCharacterOptions();
-    document.querySelectorAll('[data-pick]').forEach(b=>b.classList.toggle('selected',b.dataset.pick===selectedCharacter));
-    document.getElementById('startCharacter').disabled=!selectedCharacter;
-    renderCharacterSwitch();renderItems();draw();
+ renderCharacterSwitch();renderItems();draw();
 }
 function updateFinishButton(){
  const topReady=chosen.top!==null;
@@ -444,7 +440,7 @@ function updateFinishButton(){
  button.textContent=ready?'Готово ✓':'Нужны верх, низ и обувь';
  document.querySelectorAll('[data-kind]').forEach(tab=>{
   const k=tab.dataset.kind;
-  const unlocked=k==='tshirts'||k==='hoodies'||k==='dresses'||(k==='bottom'&&topReady&&chosen.topKind!=='dresses')||(k==='shoes'&&topReady&&bottomReady);
+  const unlocked=k==='tshirts'||k==='hoodies'||(k==='dresses'&&FEMALE_IDS.has(selectedCharacter))||(k==='bottom'&&topReady&&chosen.topKind!=='dresses')||(k==='shoes'&&topReady&&bottomReady);
   tab.disabled=!unlocked;tab.classList.toggle('locked',!unlocked);
  });
 }
@@ -636,7 +632,7 @@ async function restoreSavedAvatar(){
     if(!DATA.characters[config.character]) return;
     selectedCharacter=config.character;
     chosen={
-      top:Number.isInteger(config.top)&&config.top>=0&&config.top<(config.topKind==='dresses'?8:config.topKind==='tshirts'?53:30)?config.top:null,
+      top:Number.isInteger(config.top)&&config.top>=0&&config.top<(config.topKind==='dresses'?4:config.topKind==='tshirts'?53:30)?config.top:null,
       topKind:['tshirts','hoodies','dresses'].includes(config.topKind)?config.topKind:null,
       bottom:Number.isInteger(config.bottom)&&config.bottom>=0&&config.bottom<(config.bottomKind==='skirts'?20:30)?config.bottom:null,
       bottomKind:['pants','skirts','dress'].includes(config.bottomKind)?config.bottomKind:null,
@@ -646,6 +642,8 @@ async function restoreSavedAvatar(){
     if(!chosen.topKind||config.version!==2){chosen={top:null,topKind:null,bottom:null,bottomKind:null,shoes:null};}
     if(chosen.topKind==='dresses'){chosen.bottom=null;chosen.bottomKind='dress';}
     kind=chosen.topKind==='dresses'?'shoes':chosen.topKind?(chosen.bottom!==null?'shoes':'bottom'):'tshirts';
+    document.querySelectorAll('[data-pick]').forEach(b=>b.classList.toggle('selected',b.dataset.pick===selectedCharacter));
+    document.getElementById('startCharacter').disabled=!selectedCharacter;
     renderCharacterSwitch();renderItems();draw();
   }catch(error){console.warn('Не удалось загрузить сохранённый образ:',error)}
   finally{
