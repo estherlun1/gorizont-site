@@ -398,8 +398,10 @@ function drawTo(canvas){
   if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
   if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
   if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
-  if(chosen.bottomKind&&c.body.lowerAfterPants)putImage(ctx,c.body.lowerAfterPants);
-  if(chosen.bottomKind&&c.body.lowerAfterPantsAndShoes)putImage(ctx,c.body.lowerAfterPantsAndShoes);
+  if(chosen.bottomKind){
+   if(chosen.shoes!==null)putImage(ctx,c.body.lowerAfterPantsAndShoes);
+   else putImage(ctx,c.body.lowerAfterPants);
+  }
   if(chosen.top!==null)putImage(ctx,getTopFile());
  }
  putImage(ctx,getHeadFile());
@@ -462,7 +464,7 @@ function renderItems(){
   const selected=kind==='tshirts'?chosen.top===i&&chosen.topKind==='tshirts'
    :kind==='hoodies'?chosen.top===i&&chosen.topKind==='hoodies'
    :kind==='dresses'?chosen.top===i&&chosen.topKind==='dresses'
-   :kind==='bottom'?chosen.bottom===i&&(chosen.bottomKind==='pants'||chosen.bottomKind==='skirts')
+   :kind==='bottom'?(chosen.bottomKind==='skirts'?chosen.bottom===i-DATA.pants.length:chosen.bottom===i&&chosen.bottomKind==='pants')
    :chosen.shoes===i;
   if(selected)b.classList.add('selected');
   const im=document.createElement('img');im.src=ROOT+file;im.alt='Вариант одежды';
