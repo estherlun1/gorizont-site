@@ -453,6 +453,8 @@ function availableItems(){
  return [];
 }
 function renderItems(){
+ if(kind==='shoes'&&!(chosen.top!==null&&(chosen.topKind==='dresses'||chosen.bottom!==null)))kind=chosen.top===null?'tshirts':'bottom';
+ if(kind==='bottom'&&chosen.top===null)kind='tshirts';
  const box=document.getElementById('items');box.innerHTML='';
  const items=availableItems();
  items.forEach((file,i)=>{
@@ -478,7 +480,7 @@ function renderItems(){
    if(kind==='tshirts'||kind==='hoodies'||kind==='dresses'){
     chosen.top=i;chosen.topKind=kind;
     if(kind==='dresses'){chosen.bottom=null;chosen.bottomKind='dress';kind='shoes';}
-    else if(chosen.bottomKind==='dress'){chosen.bottom=null;chosen.bottomKind=null;}
+    else {if(chosen.bottomKind==='dress'){chosen.bottom=null;chosen.bottomKind=null;}kind='bottom';}
    }else if(kind==='bottom'){
     if(FEMALE_IDS.has(selectedCharacter)&&i>=DATA.pants.length){chosen.bottom=i-DATA.pants.length;chosen.bottomKind='skirts';}
     else{chosen.bottom=i;chosen.bottomKind='pants';}
