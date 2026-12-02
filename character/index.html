@@ -365,8 +365,17 @@ window.GorizontPersonality={
  choose(id){const input=document.querySelector('#personalityPanel input[data-trait="'+id+'"]');if(input&&!input.disabled){input.checked=!input.checked;applyTraitSelection(input);}},
  getSelection(){return {traits:[...selectedTraits],...pairFromTraits(selectedTraits)};}
 };
-function image(file){const path=ROOT+file;if(!cache[path]){const im=new Image();im.src=path;cache[path]=im;im.onload=draw}return cache[path]}
-function putImage(ctx,file){if(!file)return;const im=image(file);if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,302,706)}
+function image(file){const path=ROOT+file;if(!cache[path]){const im=new Image();im.src=path;cache[path]=im}return cache[path]}
+function loadImage(file){
+ if(!file)return Promise.resolve(null);
+ const im=image(file);
+ if(im.complete&&im.naturalWidth)return Promise.resolve(im);
+ return new Promise((resolve,reject)=>{
+  im.addEventListener('load',()=>resolve(im),{once:true});
+  im.addEventListener('error',()=>reject(new Error('Не удалось загрузить '+file)),{once:true});
+ });
+}
+function putImage(ctx,im){if(im&&im.naturalWidth)ctx.drawImage(im,0,0,302,706)}
 function currentCharacter(){return DATA.characters[selectedCharacter]}
 function getTopFile(){
  if(chosen.top===null)return null;
@@ -385,37 +394,42 @@ function getHeadFile(){
  }
  return null;
 }
-function drawTo(canvas){
- if(!canvas||!selectedCharacter)return;
- const ctx=canvas.getContext('2d');ctx.clearRect(0,0,302,706);
- const c=currentCharacter();
+let renderToken=0;
+function getLayerFiles(){
+ const c=currentCharacter();if(!c)return [];
  const isDress=chosen.topKind==='dresses'&&chosen.top!==null;
- const dressNumber=isDress?chosen.top+1:null;
-
- // Нижние варианты тела — это замена базового тела, а не верхний слой.
- // Выбираем ровно один подходящий вариант и рисуем его первым.
+ const files=[];
  if(isDress){
-  putImage(ctx,dressNumber===4?c.body.dress04Mask:c.body.dressMask);
-  putImage(ctx,c.body.dressAfter(dressNumber));
+  // Один заменяющий слой: вариант без обуви ИЛИ вариант после обуви.
+  files.push(chosen.shoes!==null?c.body.dressAfter(chosen.top+1):(chosen.top===3?c.body.dress04Mask:c.body.dressMask));
  }else if(chosen.bottomKind==='pants'||chosen.bottomKind==='skirts'){
-  putImage(ctx,chosen.shoes!==null?c.body.lowerAfterPantsAndShoes:c.body.lowerAfterPants);
- }else{
-  putImage(ctx,c.base);
- }
-
- // Одежда и обувь располагаются поверх базового/замещающего слоя тела.
- if(chosen.shoes!==null)putImage(ctx,DATA.shoes[chosen.shoes]);
+  files.push(chosen.shoes!==null?c.body.lowerAfterPantsAndShoes:c.body.lowerAfterPants);
+ }else files.push(c.base);
+ if(chosen.shoes!==null)files.push(DATA.shoes[chosen.shoes]);
  if(!isDress){
-  if(chosen.bottomKind==='pants'&&chosen.bottom!==null)putImage(ctx,DATA.pants[chosen.bottom]);
-  if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)putImage(ctx,DATA.skirts[chosen.bottom]);
-  if(chosen.top!==null)putImage(ctx,getTopFile());
- }else{
-  putImage(ctx,getTopFile());
+  if(chosen.bottomKind==='pants'&&chosen.bottom!==null)files.push(DATA.pants[chosen.bottom]);
+  if(chosen.bottomKind==='skirts'&&chosen.bottom!==null)files.push(DATA.skirts[chosen.bottom]);
  }
- // Голова и волосы всегда завершают композицию.
- putImage(ctx,getHeadFile());
+ if(chosen.top!==null)files.push(getTopFile());
+ const head=getHeadFile();if(head)files.push(head);
+ return files.filter(Boolean);
 }
-function draw(){drawTo(document.getElementById('doll'));if(!document.getElementById('result').classList.contains('hidden'))drawTo(document.getElementById('finalDoll'))}
+function drawCanvas(canvas,images,files){
+ if(!canvas)return;
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,302,706);
+ files.forEach(file=>putImage(ctx,images.get(file)));
+}
+async function draw(){
+ const token=++renderToken;
+ const files=getLayerFiles();
+ try{
+  const loaded=await Promise.all(files.map(loadImage));
+  if(token!==renderToken)return;
+  const images=new Map(files.map((file,i)=>[file,loaded[i]]));
+  drawCanvas(document.getElementById('doll'),images,files);
+  if(!document.getElementById('result').classList.contains('hidden'))drawCanvas(document.getElementById('finalDoll'),images,files);
+ }catch(error){console.warn('Не удалось собрать образ:',error)}
+}
 function renderCharacterOptions(){
  const grid=document.getElementById('pickerGrid');grid.innerHTML='';
  CHARACTER_LIST.forEach(c=>{
