@@ -149,6 +149,7 @@
 .category-tab:disabled{opacity:.42;filter:grayscale(.4);cursor:not-allowed;box-shadow:none}.category-tab.locked{opacity:.42;cursor:not-allowed}
 @media(max-width:900px){.picker-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.picker-option img{height:78px}}
 @media(max-width:520px){.character-picker{padding:8px}.picker-card{padding:14px 10px;max-height:95vh}.picker-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.picker-option img{height:72px}.picker-option strong{font-size:12px}}
+.character-switch-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}.character-back{font-size:13px;padding:7px 14px;cursor:pointer}.character-switch{display:none!important}
 </style><link rel="stylesheet" href="../assets/bear-paw-cursor.css">
 <style id="character-interaction-fixes">
 #personalityPanel{position:relative;z-index:20;isolation:isolate;pointer-events:auto}
@@ -199,7 +200,7 @@
 </section>
 
 <div class="layout" id="game"><section class="hero-column">
-<div class="character-switch" id="characterSwitch" aria-label="Выбранный персонаж"></div>
+<div class="character-switch-wrap"><button class="wood-button character-back" id="backToPicker" type="button">← Выбрать другого персонажа</button><div class="character-switch" id="characterSwitch" aria-label="Выбранный персонаж"></div></div>
 <div class="character-stage"><canvas id="doll" width="302" height="706"></canvas></div>
 </section>
 <section class="wardrobe"><div class="wardrobe-heading"><h2>Гардероб</h2><span>Выбери детали образа</span></div>
@@ -521,6 +522,13 @@ function renderItems(){
  updateFinishButton();
 }
 document.getElementById('startCharacter').addEventListener('click',showGame);
+document.getElementById('backToPicker').addEventListener('click',()=>{
+ document.getElementById('game').classList.add('hidden');
+ document.getElementById('characterPicker').classList.remove('hidden');
+ pickerChoiceMade=false;
+ renderCharacterOptions();
+ document.getElementById('startCharacter').disabled=true;
+});
 document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;kind=b.dataset.kind;renderItems()}));
 document.getElementById('randomLook').onclick=()=>{
  const r=n=>Math.floor(Math.random()*n);
