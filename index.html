@@ -967,19 +967,21 @@ main {
     user-select:none;-webkit-user-drag:none;
   }
   .depth-glow{z-index:2}
-  /* Две реальные HTML-кнопки поверх свободного участка неба. */
+  /* Кнопки стоят вертикально в свободном небе между текстом и указателем. */
   .hero-actions{
-    display:flex;position:absolute;z-index:20;top:40%;left:50%;
-    width:88%;max-width:360px;transform:translateX(-50%);
-    flex-wrap:nowrap;justify-content:center;align-items:stretch;gap:7px;
-    white-space:normal;
+    display:flex;position:absolute;z-index:20;top:46.8%;left:50%;
+    width:100%;max-width:100%;transform:translateX(-50%);
+    flex-direction:column;flex-wrap:nowrap;justify-content:center;align-items:center;
+    gap:8px;white-space:normal;
   }
   .hero-btn{
-    flex:1 1 0;min-width:0;min-height:39px;padding:9px 7px;
-    border-radius:999px;font-size:clamp(9px,2.7vw,11px);
+    flex:0 0 auto;min-width:0;min-height:37px;padding:9px 12px;
+    border-radius:999px;font-size:clamp(10px,2.9vw,12px);
     line-height:1.15;text-align:center;white-space:normal;
     box-shadow:0 4px 12px rgba(38,66,55,.16);
   }
+  .hero-btn.light{width:58%;max-width:250px}
+  .hero-btn.primary{width:44%;max-width:195px}
   .hero-btn .arrow{font-size:14px;margin-left:3px}
   .sign-hotspot{right:0.5%;width:22%;height:5.5%;z-index:22}
   .sign1{top:38.0%}.sign2{top:44.2%}.sign3{top:50.3%}.sign4{top:56.4%}
@@ -1007,8 +1009,10 @@ main {
   .camp-hotspot:hover{transform:none;filter:none}
 }
 @media (max-width:380px){
-  .hero-actions{top:40%;width:90%;gap:5px}
-  .hero-btn{min-height:36px;padding:7px 5px;font-size:9px}
+  .hero-actions{top:46.8%;width:100%;gap:7px}
+  .hero-btn{min-height:35px;padding:7px 9px;font-size:10px}
+  .hero-btn.light{width:60%}
+  .hero-btn.primary{width:46%}
   .camp-flame-sprite{left:40%;top:71.5%;width:19%}
 }
 @media(prefers-reduced-motion:reduce){
