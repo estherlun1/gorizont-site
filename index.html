@@ -1883,6 +1883,42 @@ main {
 #gamesViewport .game-preview-action{pointer-events:none}
 #gamesViewport .game-preview:focus-visible{outline:3px solid #8a542d;outline-offset:-4px}
 </style>
+
+<style id="games-buttons-refinement">
+/* Более спокойные и компактные кнопки запуска игр */
+.game-preview{align-items:stretch}
+.game-preview-action{
+  align-self:center;
+  width:78%;
+  min-height:30px;
+  box-sizing:border-box;
+  padding:7px 12px;
+  margin-top:2px;
+  border:1px solid rgba(126,65,35,.18);
+  border-radius:9px;
+  background:linear-gradient(180deg,#df7040 0%,#cf6035 100%);
+  color:#fffaf0;
+  font:650 clamp(11px,.76vw,13px)/1 Inter,sans-serif;
+  letter-spacing:.015em;
+  box-shadow:0 2px 0 #a94d2b;
+  transition:background .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.game-preview:hover .game-preview-action,
+.game-preview:focus-visible .game-preview-action{
+  background:linear-gradient(180deg,#c85d35 0%,#b94e2c 100%);
+  box-shadow:0 3px 0 #914023;
+  transform:translateY(-1px);
+}
+.game-preview.soon .game-preview-action{
+  background:#b68a58;
+  box-shadow:0 2px 0 #8e6942;
+}
+@media(max-width:850px){
+ .game-preview-action{width:84%;min-height:27px;padding:6px 8px;border-radius:8px}
+}
+@media(prefers-reduced-motion:reduce){.game-preview-action{transition:none}}
+</style>
+
 </head>
 <body>
 <div id="celebrationLayer" aria-hidden="true"></div>
