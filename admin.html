@@ -301,4 +301,5 @@ $("search").addEventListener("input",render);$("refresh").addEventListener("clic
 $("logout").addEventListener("click",async()=>{await endAdminSession("Вы вышли из админ-панели.");});
 $("copyPassword").addEventListener("click",async()=>{if(!latestPassword)return;try{await navigator.clipboard.writeText(latestPassword);status("Пароль скопирован.",false,"dashboardStatus");}catch{status("Не удалось скопировать автоматически. Выдели пароль и скопируй вручную.",true,"dashboardStatus");}});
 </script>
+ <script type="module" src="./notifications.js?v=20261204"></script>
 </body></html>
