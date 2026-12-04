@@ -20,13 +20,13 @@
   music.addEventListener('ended',()=>{if(playing)start()});
   music.addEventListener('error',()=>{playing=false;render();status.textContent='Не удалось загрузить звук. Попробуй позже.'});
   const style=document.createElement('style');style.textContent=`
-  #horizonSoundPlayer{position:fixed;z-index:1200;left:18px;bottom:16px;font-family:inherit;color:#294c3e}
+  #horizonSoundPlayer{position:fixed;z-index:1200;left:50%;bottom:18px;transform:translateX(-50%);font-family:inherit;color:#294c3e;max-width:calc(100vw - 24px)}
   #horizonSoundPlayer *{box-sizing:border-box}
-  #hspPanel{width:min(360px,calc(100vw - 28px));background:rgba(255,250,235,.97);border:1px solid #d8c99e;border-radius:20px;box-shadow:0 8px 30px #233b2d35;padding:13px 15px;backdrop-filter:blur(12px)}
+  #hspPanel{width:min(360px,calc(100vw - 24px));background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.72);border-radius:22px;box-shadow:0 10px 32px rgba(32,55,47,.13),inset 0 1px 0 rgba(255,255,255,.55);padding:13px 15px;backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%)}
   #hspTop{display:flex;align-items:center;gap:10px}
   #hspTitle{font-weight:900;font-size:14px;flex:1}
-  #hspToggle,#hspPlay,#hspPrev,#hspNext{border:0;border-radius:50%;width:36px;height:36px;background:#315b49;color:white;font-size:17px;cursor:pointer}
-  #hspToggle{background:#e8eddf;color:#315b49}
+  #hspToggle,#hspPlay,#hspPrev,#hspNext{border:1px solid rgba(255,255,255,.68);border-radius:50%;width:36px;height:36px;background:rgba(255,255,255,.42);color:#315b49;font-size:17px;cursor:pointer;backdrop-filter:blur(8px)}
+  #hspToggle{background:rgba(255,255,255,.3);color:#315b49}
   #hspTrack{font-weight:800;font-size:14px;margin:10px 0 2px}
   #hspDesc{font-size:11px;color:#788071}
   #hspControls{display:flex;align-items:center;gap:9px;margin-top:10px}
@@ -34,8 +34,8 @@
   #hspCrickets{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12px}
   #hspCrickets input{accent-color:#315b49}
   #hspStatus{font-size:10px;color:#858777;margin-top:7px;min-height:12px}
-  #hspMini{border:1px solid #d8c99e;border-radius:24px;background:#fff9e9;color:#315b49;padding:10px 15px;box-shadow:0 5px 20px #233b2d30;font-weight:800;cursor:pointer}
-  @media(max-width:600px){#horizonSoundPlayer{left:10px;bottom:10px}#hspPanel{width:min(340px,calc(100vw - 20px))}}
+  #hspMini{border:1px solid rgba(255,255,255,.75);border-radius:24px;background:rgba(255,255,255,.3);color:#315b49;padding:10px 15px;box-shadow:0 6px 22px rgba(35,59,45,.12);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);font-weight:800;cursor:pointer}
+  @media(max-width:600px){#horizonSoundPlayer{left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%)}#hspPanel{width:min(340px,calc(100vw - 24px))}}
   `;document.head.appendChild(style);
   const root=document.createElement('div');root.id='horizonSoundPlayer';document.body.appendChild(root);
   let status;
