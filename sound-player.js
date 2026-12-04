@@ -30,10 +30,10 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #horizonSoundPlayer{position:fixed;z-index:1200;left:22px;bottom:20px;width:min(390px,calc(100vw - 28px));font-family:inherit;color:#294c3e}
+    #horizonSoundPlayer{position:fixed;z-index:1200;left:0;top:50%;bottom:auto;width:44px;font-family:inherit;color:#294c3e;transform:translateY(-50%);transition:left .28s ease,top .28s ease,bottom .28s ease,width .28s ease,transform .28s ease}#horizonSoundPlayer.is-open{left:16px;top:auto;bottom:18px;width:min(360px,calc(100vw - 28px));transform:none}
     #horizonSoundPlayer *{box-sizing:border-box}
-    #hspShell{border:1px solid rgba(255,255,255,.78);border-radius:18px;background:rgba(255,255,255,.3);box-shadow:0 8px 28px rgba(32,55,47,.13),inset 0 1px 0 rgba(255,255,255,.58);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);overflow:hidden}
-    #hspBar{height:48px;display:flex;align-items:center;gap:10px;padding:5px 9px 5px 14px;cursor:pointer}
+    #hspShell{border:1px solid rgba(255,255,255,.78);border-radius:0 16px 16px 0;background:rgba(255,255,255,.42);box-shadow:0 5px 20px rgba(32,55,47,.16),inset 0 1px 0 rgba(255,255,255,.58);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);overflow:hidden}#horizonSoundPlayer.is-open #hspShell{border-radius:18px}
+    #hspBar{height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:9px 4px;cursor:pointer}#horizonSoundPlayer.is-open #hspBar{height:48px;flex-direction:row;justify-content:flex-start;gap:10px;padding:5px 9px 5px 14px}#horizonSoundPlayer:not(.is-open) #hspNow{display:none}
     #hspNow{min-width:0;flex:1;font-size:12px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #hspPlay,#hspExpand,#hspPrev,#hspNext{flex:0 0 34px;width:34px;height:34px;border:1px solid rgba(255,255,255,.8);border-radius:50%;background:rgba(255,255,255,.48);color:#315b49;font-size:15px;cursor:pointer;display:grid;place-items:center}
     #hspPlay{background:rgba(255,255,255,.68);color:#bd6b35}
@@ -48,7 +48,7 @@
     #hspVolumeRow input{min-width:0;flex:1;accent-color:#bd6b35;cursor:pointer}
     #hspVolumeValue{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
     #hspStatus{font-size:10px;color:#788477;margin-top:6px;min-height:12px}
-    @media(max-width:600px){#horizonSoundPlayer{left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 24px))}#hspBar{height:46px}}
+    @media(max-width:600px){#horizonSoundPlayer.is-open{left:10px;bottom:calc(12px + env(safe-area-inset-bottom));width:min(340px,calc(100vw - 20px))}}
     @media(prefers-reduced-motion:reduce){#hspDetails{transition:none}}
   `;
   document.head.appendChild(style);
@@ -83,7 +83,7 @@
     music.volume = volume;
   }
   function render(){
-    shell.classList.toggle('is-open',expanded);
+    shell.classList.toggle('is-open',expanded);root.classList.toggle('is-open',expanded);
     expandButton.textContent = expanded ? '⌄' : '⌃';
     expandButton.setAttribute('aria-label',expanded?'Свернуть плеер':'Развернуть плеер');
     root.querySelector('#hspNow').textContent = tracks[index].name;
