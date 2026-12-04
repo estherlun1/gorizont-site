@@ -6,8 +6,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "gorizont-auth-session" }
   });
   const css = `
-    #gorizont-notify-launch{position:fixed;right:22px;top:18px;z-index:9997;min-height:44px;padding:0 16px;border:1px solid #d5e0d3;border-radius:999px;background:#fffaf0;color:#315846;box-shadow:0 5px 18px #173c2b24;font:700 13px Inter,Arial,sans-serif;cursor:pointer;display:flex;align-items:center;gap:9px}\n    #gorizont-notify-launch .gn-bell{font-size:19px;line-height:1}\n    #gorizont-notify-launch .gn-launch-label{display:inline}
-    #gorizont-notify-count{position:static;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#f36f3d;color:#fff;font:700 11px/18px Inter,Arial;text-align:center}
+    #gorizont-notify-launch{position:relative;z-index:5;display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:0;border-radius:11px;background:transparent;color:#31433d;font:700 13px Inter,Arial,sans-serif;cursor:pointer;box-shadow:none;white-space:nowrap}\n    #gorizont-notify-launch:hover{background:#e8f1e9}\n    #gorizont-notify-launch .gn-bell{font-size:16px;line-height:1}\n    #gorizont-notify-launch .gn-launch-label{display:inline}
+    #gorizont-notify-count{position:static;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#f36f3d;color:#fff;font:700 10px/17px Inter,Arial;text-align:center}
     #gorizont-notify-overlay{position:fixed;inset:0;z-index:10000;background:#17271f70;display:none;align-items:center;justify-content:center;padding:16px}
     #gorizont-notify-overlay.open{display:flex}
     #gorizont-notify-dialog{width:min(520px,100%);max-height:min(760px,88dvh);overflow:auto;background:#fffaf0;border:1px solid #e8dfcc;border-radius:22px;padding:20px;color:#314638;box-shadow:0 18px 60px #10271d40;font-family:Inter,Arial,sans-serif}
@@ -28,7 +28,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     .gn-setting small{display:block;color:#819080;font-size:11px;margin-top:3px;line-height:1.4}
     .gn-setting input{width:19px;height:19px;accent-color:#315846;flex:0 0 auto}
     .gn-note{font-size:11px;line-height:1.5;color:#778477;margin:14px 0 0}\n    .gn-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0 4px;border:1px solid #dfe7dc;border-radius:14px;background:#f4f7f0}\n    .gn-push strong{display:block;font-size:13px}.gn-push small{display:block;color:#778477;font-size:11px;line-height:1.4;margin-top:4px}
-    @media(max-width:600px){#gorizont-notify-launch{right:12px;top:12px;min-height:40px;padding:0 12px;font-size:12px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
+    @media(max-width:600px){#gorizont-notify-launch{padding:9px 8px;font-size:12px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
   `;
   const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
   const launch=document.createElement("button");launch.id="gorizont-notify-launch";launch.type="button";launch.hidden=true;launch.setAttribute("aria-label","Уведомления");launch.title="Уведомления";launch.innerHTML='<span class="gn-bell" aria-hidden="true">🔔</span><span class="gn-launch-label">Уведомления</span>';
@@ -41,8 +41,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
   const labels={
     friend_requests:["Заявки в друзья","Когда кто-то хочет добавить тебя в друзья"],
     friend_accepted:["Принятие заявки","Когда твою заявку принимают"],
-    messages:["Личные сообщения","Когда появится чат с друзьями"],
-    developer_replies:["Ответы на обращения","Когда разработчик ответит на твоё обращение"],
     admin_bug_reports:["Сообщения об ошибках","Только для администраторов: новые обращения об ошибках"]
   };
   function setCount(n){count.textContent=n>99?"99+":String(n);count.hidden=!n;}
@@ -138,7 +136,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
         const text=document.createElement("span");text.append(document.createTextNode(title));
         const small=document.createElement("small");small.textContent=desc;text.appendChild(small);
         const input=document.createElement("input");input.type="checkbox";input.checked=preferences[key]!==false;
-        input.addEventListener("change",async()=>{input.disabled=true;try{await savePreference(key,input.checked);}catch(e){input.checked=!input.checked;alert("Не удалось сохранить настройку: "+e.message);}finally{input.disabled=false;}});
+        input.addEventListener("change",async()=>{input.disabled=true;try{await savePreference(key,input.checked);if(input.checked&&key!=="admin_bug_reports"){await savePreference("developer_replies",true);}}catch(e){input.checked=!input.checked;alert("Не удалось сохранить настройку: "+e.message);}finally{input.disabled=false;}});
         row.append(text,input);content.appendChild(row);
       });
       const pushBox=document.createElement("div");pushBox.className="gn-push";
@@ -172,7 +170,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     user={id:s.user.id,isAdmin:false};
     const {data:staff}=await supabase.from("staff_profiles").select("role,is_active").eq("user_id",user.id).maybeSingle();
     user.isAdmin=!!staff?.is_active&&staff.role==="admin";
-    launch.hidden=false;await refreshCount();
+    const menuLinks=document.querySelector("#menu .menu-links");\n    if(menuLinks){menuLinks.appendChild(launch);}else{launch.hidden=false;}\n    launch.hidden=false;await refreshCount();
     supabase.channel("gorizont-notifications-"+user.id)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},async()=>{
         await refreshCount();
