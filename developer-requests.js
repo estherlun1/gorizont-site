@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  const KEY="sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
  const supabase=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"gorizont-auth-session"}});
  const css=`
- #devHelpButton{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:9998;border:0;border-radius:999px;background:#f36f3d;color:#fff;padding:14px 19px;font:700 14px Inter,system-ui;box-shadow:0 8px 24px #203b3040;cursor:pointer}
+ #devHelpButton{position:static;z-index:auto;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border:0;border-radius:12px;background:#f36f3d;color:#fff;padding:11px 16px;font:700 12px Inter,system-ui;box-shadow:none;cursor:pointer;white-space:nowrap;transition:background .2s,transform .2s}#devHelpButton:hover{background:#e85c2d;transform:translateY(-1px)}.site-footer #devHelpButton{margin-left:auto}
  #devHelpShade{position:fixed;inset:0;z-index:10020;background:#15251dcc;display:none;align-items:center;justify-content:center;padding:14px}
  #devHelpShade.open{display:flex}
  #devHelpDialog{width:min(650px,100%);max-height:min(90svh,900px);overflow:auto;background:#fffaf1;border-radius:24px;padding:clamp(18px,4vw,30px);box-shadow:0 24px 70px #0004;color:#20302d;font-family:Inter,system-ui}
@@ -26,7 +26,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  @media(max-width:600px){#devHelpButton{right:12px;bottom:calc(88px + env(safe-area-inset-bottom));padding:12px 15px;font-size:12px}}
  `;
  const style=document.createElement("style");style.textContent=css;document.head.append(style);
- const button=document.createElement("button");button.id="devHelpButton";button.type="button";button.textContent="✉ Связь с разработчиком";button.hidden=true;document.body.append(button);
+ const button=document.createElement("button");button.id="devHelpButton";button.type="button";button.textContent="Связаться с разработчиком";button.hidden=true;const footer=document.querySelector(".site-footer");(footer||document.body).append(button);
  const shade=document.createElement("div");shade.id="devHelpShade";shade.innerHTML=`
  <section id="devHelpDialog" role="dialog" aria-modal="true" aria-labelledby="devHelpTitle">
  <button id="devHelpClose" type="button" aria-label="Закрыть">×</button>
