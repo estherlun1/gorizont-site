@@ -255,9 +255,9 @@ async function loadAdminBugNotificationPreference(){
   const {data,error}=await supabase.from("notification_preferences").select("admin_bug_reports").eq("user_id",user.id).maybeSingle();
   if(error)throw error;
   if(!data){
-   const {error:insertError}=await supabase.from("notification_preferences").upsert({user_id:user.id,admin_bug_reports:true},{onConflict:"user_id"});
+   const {error:insertError}=await supabase.from("notification_preferences").upsert({user_id:user.id,admin_bug_reports:false},{onConflict:"user_id"});
    if(insertError)throw insertError;
-   checkbox.checked=true;
+   checkbox.checked=false;
   }else checkbox.checked=data.admin_bug_reports!==false;
   statusEl.textContent=checkbox.checked?"Уведомления включены.":"Уведомления выключены.";
  }catch(e){statusEl.textContent="Не удалось загрузить настройку: "+e.message;}
