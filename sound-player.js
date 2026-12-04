@@ -44,7 +44,7 @@
     #hspTrack{font-size:13px;font-weight:850;margin:11px 0 2px}
     #hspDesc{font-size:10px;color:#68776c}
     #hspControls{display:flex;align-items:center;gap:8px;margin-top:12px}
-    #hspVolumeRow{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:12px;color:#315b49}
+    #hspVolumeRow{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:12px;color:#315b49}#hspVolumeLabel{white-space:nowrap;font-weight:650}#hspVolumeIcon{width:16px;height:16px;flex:0 0 16px;opacity:.82}
     #hspVolumeRow input{min-width:0;flex:1;accent-color:#bd6b35;cursor:pointer}
     #hspVolumeValue{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
     #hspStatus{font-size:10px;color:#788477;margin-top:6px;min-height:12px}
@@ -68,7 +68,7 @@
           <button id="hspPrev" type="button" aria-label="Предыдущая мелодия">‹</button>
           <button id="hspNext" type="button" aria-label="Следующая мелодия">›</button>
         </div>
-        <label id="hspVolumeRow"><span>Громкость</span><input id="hspVolume" type="range" min="0" max="1" step=".01" aria-label="Громкость музыки"><span id="hspVolumeValue"></span></label>
+        <label id="hspVolumeRow"><svg id="hspVolumeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><span id="hspVolumeLabel">Громкость музыки</span><input id="hspVolume" type="range" min="0" max="1" step=".01" aria-label="Громкость музыки" title="Регулировка громкости музыки"><span id="hspVolumeValue"></span></label>
         <div id="hspStatus" aria-live="polite"></div>
       </div></div></div>
     </section>`;
