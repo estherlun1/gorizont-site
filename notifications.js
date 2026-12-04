@@ -31,7 +31,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     @media(max-width:600px){#gorizont-notify-launch{right:14px;bottom:78px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
   `;
   const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
-  const launch=document.createElement("button");launch.id="gorizont-notify-launch";launch.type="button";launch.setAttribute("aria-label","Уведомления");launch.title="Уведомления";launch.textContent="♧";
+  const launch=document.createElement("button");launch.id="gorizont-notify-launch";launch.type="button";launch.hidden=true;launch.setAttribute("aria-label","Уведомления");launch.title="Уведомления";launch.textContent="🔔";
   const count=document.createElement("span");count.id="gorizont-notify-count";count.hidden=true;count.textContent="0";launch.appendChild(count);
   const overlay=document.createElement("div");overlay.id="gorizont-notify-overlay";
   overlay.innerHTML='<section id="gorizont-notify-dialog" role="dialog" aria-modal="true" aria-labelledby="gn-title"><div class="gn-head"><h2 id="gn-title">Уведомления</h2><button class="gn-close" type="button" aria-label="Закрыть">×</button></div><div class="gn-actions"><button class="gn-btn secondary" id="gn-settings" type="button">Настроить</button><button class="gn-btn secondary" id="gn-read-all" type="button">Отметить всё прочитанным</button></div><div id="gn-content" class="gn-list"><div class="gn-empty">Загружаем уведомления…</div></div></section>';
