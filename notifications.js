@@ -118,7 +118,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     }
     const json=subscription.toJSON();
     const {error}=await supabase.from("push_subscriptions").upsert({
-      user_id:user.id,endpoint:subscription.endpoint,subscription:json,updated_at:new Date().toISOString()
+      user_id:user.id,
+      endpoint:subscription.endpoint,
+      p256dh:json.keys?.p256dh,
+      auth:json.keys?.auth,
+      user_agent:navigator.userAgent,
+      updated_at:new Date().toISOString()
     },{onConflict:"endpoint"});
     if(error)throw error;
     await savePreference("push_enabled",true);
