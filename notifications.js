@@ -118,5 +118,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     const {data:staff}=await supabase.from("staff_profiles").select("role,is_active").eq("user_id",user.id).maybeSingle();
     user.isAdmin=!!staff?.is_active&&staff.role==="admin";
     launch.hidden=false;await refreshCount();
+    supabase.channel("gorizont-notifications-"+user.id)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},async()=>{
+        await refreshCount();
+        if(overlay.classList.contains("open")&&view==="list")await loadList();
+      }).subscribe();
   });
 })();
