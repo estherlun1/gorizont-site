@@ -240,9 +240,23 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
   let socialPanelInitialized = false;
   async function socialRequest(payload) {
-    const {data:{session}} = await supabase.auth.getSession();
-    if(!session?.access_token) throw new Error("Войди в аккаунт.");
-    const response=await fetch(SUPABASE_URL+"/functions/v1/gorizont-social-achievements",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify(payload)});
+    let {data:{session},error:sessionError} = await supabase.auth.getSession();
+    if(sessionError) throw new Error("Не удалось проверить вход. Обнови страницу и войди снова.");
+    if(!session?.access_token) throw new Error("Сессия завершилась. Войди в аккаунт снова.");
+    const send = token => fetch(SUPABASE_URL+"/functions/v1/gorizont-social-achievements",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+token},
+      body:JSON.stringify(payload)
+    });
+    let response=await send(session.access_token);
+    // If the access token expired while the profile was open, refresh it once and retry.
+    if(response.status===401){
+      const refreshed=await supabase.auth.refreshSession();
+      if(refreshed.error||!refreshed.data?.session?.access_token){
+        throw new Error("Сессия завершилась. Выйди из аккаунта и войди снова.");
+      }
+      response=await send(refreshed.data.session.access_token);
+    }
     const result=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(result.error||"Не удалось выполнить действие.");
     return result;
