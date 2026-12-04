@@ -30,7 +30,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #horizonSoundPlayer{position:fixed;z-index:1200;right:22px;bottom:20px;width:min(390px,calc(100vw - 28px));font-family:inherit;color:#294c3e}
+    #horizonSoundPlayer{position:fixed;z-index:1200;left:22px;bottom:20px;width:min(390px,calc(100vw - 28px));font-family:inherit;color:#294c3e}
     #horizonSoundPlayer *{box-sizing:border-box}
     #hspShell{border:1px solid rgba(255,255,255,.78);border-radius:18px;background:rgba(255,255,255,.3);box-shadow:0 8px 28px rgba(32,55,47,.13),inset 0 1px 0 rgba(255,255,255,.58);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);overflow:hidden}
     #hspBar{height:48px;display:flex;align-items:center;gap:10px;padding:5px 9px 5px 14px;cursor:pointer}
@@ -48,7 +48,7 @@
     #hspCrickets{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11px}
     #hspCrickets input{accent-color:#bd6b35}
     #hspStatus{font-size:10px;color:#788477;margin-top:6px;min-height:12px}
-    @media(max-width:600px){#horizonSoundPlayer{right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 24px))}#hspBar{height:46px}}
+    @media(max-width:600px){#horizonSoundPlayer{left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 24px))}#hspBar{height:46px}}
     @media(prefers-reduced-motion:reduce){#hspDetails{transition:none}}
   `;
   document.head.appendChild(style);
