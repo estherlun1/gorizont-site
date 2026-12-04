@@ -6,8 +6,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "gorizont-auth-session" }
   });
   const css = `
-    #gorizont-notify-launch{position:fixed;right:20px;bottom:86px;z-index:9997;width:48px;height:48px;border:0;border-radius:50%;background:#315846;color:#fff;box-shadow:0 5px 18px #173c2b35;font-size:21px;cursor:pointer}
-    #gorizont-notify-count{position:absolute;right:-3px;top:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#f36f3d;color:#fff;font:700 11px/18px Inter,Arial;text-align:center}
+    #gorizont-notify-launch{position:fixed;right:22px;top:18px;z-index:9997;min-height:44px;padding:0 16px;border:1px solid #d5e0d3;border-radius:999px;background:#fffaf0;color:#315846;box-shadow:0 5px 18px #173c2b24;font:700 13px Inter,Arial,sans-serif;cursor:pointer;display:flex;align-items:center;gap:9px}\n    #gorizont-notify-launch .gn-bell{font-size:19px;line-height:1}\n    #gorizont-notify-launch .gn-launch-label{display:inline}
+    #gorizont-notify-count{position:static;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#f36f3d;color:#fff;font:700 11px/18px Inter,Arial;text-align:center}
     #gorizont-notify-overlay{position:fixed;inset:0;z-index:10000;background:#17271f70;display:none;align-items:center;justify-content:center;padding:16px}
     #gorizont-notify-overlay.open{display:flex}
     #gorizont-notify-dialog{width:min(520px,100%);max-height:min(760px,88dvh);overflow:auto;background:#fffaf0;border:1px solid #e8dfcc;border-radius:22px;padding:20px;color:#314638;box-shadow:0 18px 60px #10271d40;font-family:Inter,Arial,sans-serif}
@@ -28,10 +28,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     .gn-setting small{display:block;color:#819080;font-size:11px;margin-top:3px;line-height:1.4}
     .gn-setting input{width:19px;height:19px;accent-color:#315846;flex:0 0 auto}
     .gn-note{font-size:11px;line-height:1.5;color:#778477;margin:14px 0 0}\n    .gn-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0 4px;border:1px solid #dfe7dc;border-radius:14px;background:#f4f7f0}\n    .gn-push strong{display:block;font-size:13px}.gn-push small{display:block;color:#778477;font-size:11px;line-height:1.4;margin-top:4px}
-    @media(max-width:600px){#gorizont-notify-launch{right:14px;bottom:78px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
+    @media(max-width:600px){#gorizont-notify-launch{right:12px;top:12px;min-height:40px;padding:0 12px;font-size:12px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
   `;
   const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
-  const launch=document.createElement("button");launch.id="gorizont-notify-launch";launch.type="button";launch.hidden=true;launch.setAttribute("aria-label","Уведомления");launch.title="Уведомления";launch.textContent="🔔";
+  const launch=document.createElement("button");launch.id="gorizont-notify-launch";launch.type="button";launch.hidden=true;launch.setAttribute("aria-label","Уведомления");launch.title="Уведомления";launch.innerHTML='<span class="gn-bell" aria-hidden="true">🔔</span><span class="gn-launch-label">Уведомления</span>';
   const count=document.createElement("span");count.id="gorizont-notify-count";count.hidden=true;count.textContent="0";launch.appendChild(count);
   const overlay=document.createElement("div");overlay.id="gorizont-notify-overlay";
   overlay.innerHTML='<section id="gorizont-notify-dialog" role="dialog" aria-modal="true" aria-labelledby="gn-title"><div class="gn-head"><h2 id="gn-title">Уведомления</h2><button class="gn-close" type="button" aria-label="Закрыть">×</button></div><div class="gn-actions"><button class="gn-btn secondary" id="gn-settings" type="button">Настроить</button><button class="gn-btn secondary" id="gn-read-all" type="button">Отметить всё прочитанным</button></div><div id="gn-content" class="gn-list"><div class="gn-empty">Загружаем уведомления…</div></div></section>';
@@ -100,10 +100,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if(Notification.permission==="denied")throw new Error("Разрешение на уведомления заблокировано в настройках браузера.");
     const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
     if(permission!=="granted")throw new Error("Браузер не разрешил отправлять уведомления.");
-    const registration=await navigator.serviceWorker.register("./sw.js",{scope:"./"});
-    let subscription=await registration.pushManager.getSubscription();
+    const swUrl=new URL("./sw.js",document.baseURI);
+    const registration=await navigator.serviceWorker.register(swUrl.href,{scope:new URL("./",document.baseURI).pathname,updateViaCache:"none"});
+    await navigator.serviceWorker.ready;
+    const activeRegistration=await navigator.serviceWorker.getRegistration(new URL("./",document.baseURI).href);
+    if(!activeRegistration?.active)throw new Error("Сервис-воркер ещё запускается. Подожди несколько секунд и попробуй снова.");
+    let subscription=await activeRegistration.pushManager.getSubscription();
     if(!subscription){
-      subscription=await registration.pushManager.subscribe({
+      subscription=await activeRegistration.pushManager.subscribe({
         userVisibleOnly:true,
         applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
       });
