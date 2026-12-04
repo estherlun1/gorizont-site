@@ -17,7 +17,6 @@
   let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','night')));
   let playing = false;
   let expanded = store.get('expanded','0') === '1';
-  let cricketsOn = store.get('crickets','1') === '1';
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
   let manualPause = false;
@@ -28,11 +27,6 @@
   music.loop = true;
   music.src = tracks[index].src;
 
-  // Separate, very quiet ambience layer; it is only active while music plays.
-  const crickets = new Audio('https://sfxmint.com/dl/ambience-forest-51.mp3');
-  crickets.preload = 'none';
-  crickets.loop = true;
-  crickets.volume = 0.035;
 
   const style = document.createElement('style');
   style.textContent = `
@@ -49,10 +43,10 @@
     #hspContent{padding:0 14px 13px;border-top:1px solid rgba(255,255,255,.48)}
     #hspTrack{font-size:13px;font-weight:850;margin:11px 0 2px}
     #hspDesc{font-size:10px;color:#68776c}
-    #hspControls{display:flex;align-items:center;gap:8px;margin-top:10px}
-    #hspControls input{min-width:0;flex:1;accent-color:#bd6b35}
-    #hspCrickets{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11px}
-    #hspCrickets input{accent-color:#bd6b35}
+    #hspControls{display:flex;align-items:center;gap:8px;margin-top:12px}
+    #hspVolumeRow{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:12px;color:#315b49}
+    #hspVolumeRow input{min-width:0;flex:1;accent-color:#bd6b35;cursor:pointer}
+    #hspVolumeValue{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
     #hspStatus{font-size:10px;color:#788477;margin-top:6px;min-height:12px}
     @media(max-width:600px){#horizonSoundPlayer{left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 24px))}#hspBar{height:46px}}
     @media(prefers-reduced-motion:reduce){#hspDetails{transition:none}}
@@ -73,9 +67,8 @@
         <div id="hspControls">
           <button id="hspPrev" type="button" aria-label="Предыдущая мелодия">‹</button>
           <button id="hspNext" type="button" aria-label="Следующая мелодия">›</button>
-          <input id="hspVolume" type="range" min="0" max="1" step=".01" aria-label="Громкость музыки">
         </div>
-        <label id="hspCrickets"><input id="hspCricketsCheck" type="checkbox"> Тихие сверчки</label>
+        <label id="hspVolumeRow"><span>Громкость</span><input id="hspVolume" type="range" min="0" max="1" step=".01" aria-label="Громкость музыки"><span id="hspVolumeValue"></span></label>
         <div id="hspStatus" aria-live="polite"></div>
       </div></div></div>
     </section>`;
@@ -88,16 +81,6 @@
 
   function applyVolume(){
     music.volume = volume;
-    crickets.volume = 0.035;
-  }
-  function stopCrickets(){
-    crickets.pause();
-    try{crickets.currentTime=0}catch{}
-  }
-  function syncCrickets(){
-    if(playing && cricketsOn){
-      crickets.play().catch(()=>{});
-    }else stopCrickets();
   }
   function render(){
     shell.classList.toggle('is-open',expanded);
@@ -109,7 +92,7 @@
     playButton.textContent = playing ? 'Ⅱ' : '▶';
     playButton.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
     root.querySelector('#hspVolume').value = String(volume);
-    root.querySelector('#hspCricketsCheck').checked = cricketsOn;
+    root.querySelector('#hspVolumeValue').textContent = Math.round(volume*100)+'%';
     store.set('expanded',expanded?'1':'0');
   }
   async function start(){
@@ -122,12 +105,11 @@
           playing = true;
           autoplayPending = false;
           status.textContent = '';
-          syncCrickets();
         }
       }catch(error){
         playing = false;
         autoplayPending = true;
-        stopCrickets();
+        
         status.textContent = 'Нажми на ▶, чтобы разрешить воспроизведение в браузере.';
       }finally{
         startPromise = null;
@@ -141,7 +123,7 @@
     autoplayPending = false;
     music.pause();
     playing = false;
-    stopCrickets();
+    
     render();
   }
   function setTrack(next){
@@ -165,19 +147,16 @@
   root.querySelector('#hspVolume').addEventListener('input',e=>{
     volume=Number(e.target.value);store.set('volume',String(volume));applyVolume();
   });
-  root.querySelector('#hspCricketsCheck').addEventListener('change',e=>{
-    cricketsOn=e.target.checked;store.set('crickets',cricketsOn?'1':'0');syncCrickets();
-  });
   music.addEventListener('error',()=>{
-    playing=false;stopCrickets();
+    playing=false;
     const code = music.error ? music.error.code : 'неизвестно';
     status.textContent='Не удалось загрузить файл музыки (ошибка '+code+'). Проверь путь к файлу или подключение.';
     render();
   });
-  music.addEventListener('play',()=>{playing=true;autoplayPending=false;syncCrickets();render()});
+  music.addEventListener('play',()=>{playing=true;autoplayPending=false;render()});
   music.addEventListener('pause',()=>{
     playing=false;
-    stopCrickets();
+    
     if(!manualPause) autoplayPending=true;
     render();
   });
