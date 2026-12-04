@@ -16,6 +16,8 @@
   let cricketsOn = store.get('crickets','1') === '1';
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
+  let manualPause = false;
+  let startPromise = null;
 
   const music = new Audio();
   music.preload = 'none';
@@ -107,24 +109,34 @@
     store.set('expanded',expanded?'1':'0');
   }
   async function start(){
-    try{
-      await music.play();
-      playing = true;
-      autoplayPending = false;
-      status.textContent = '';
-      syncCrickets();
-    }catch(error){
-      playing = false;
-      autoplayPending = true;
-      stopCrickets();
-      status.textContent = 'Браузер ждёт первого действия на странице, чтобы включить музыку.';
-    }
-    render();
+    if(startPromise) return startPromise;
+    manualPause = false;
+    startPromise = (async()=>{
+      try{
+        await music.play();
+        if(!music.paused){
+          playing = true;
+          autoplayPending = false;
+          status.textContent = '';
+          syncCrickets();
+        }
+      }catch(error){
+        playing = false;
+        autoplayPending = true;
+        stopCrickets();
+        status.textContent = 'Нажми на ▶, чтобы разрешить воспроизведение в браузере.';
+      }finally{
+        startPromise = null;
+        render();
+      }
+    })();
+    return startPromise;
   }
   function pause(){
+    manualPause = true;
+    autoplayPending = false;
     music.pause();
     playing = false;
-    autoplayPending = false;
     stopCrickets();
     render();
   }
@@ -158,12 +170,17 @@
     render();
   });
   music.addEventListener('play',()=>{playing=true;syncCrickets();render()});
-  music.addEventListener('pause',()=>{playing=false;stopCrickets();render()});
+  music.addEventListener('pause',()=>{
+    playing=false;
+    stopCrickets();
+    if(!manualPause) autoplayPending=true;
+    render();
+  });
 
   // Attempt immediately. If the browser blocks autoplay, retry on the first
   // genuine user interaction without requiring a dedicated player-button click.
   const retryAutoplay = ()=>{
-    if(!autoplayPending || playing) return;
+    if(!autoplayPending || playing || manualPause) return;
     start();
   };
   document.addEventListener('pointerdown',retryAutoplay,{once:true,capture:true});
