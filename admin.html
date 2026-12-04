@@ -74,6 +74,15 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <section id="requestsPanel" class="panel hidden">
 <h1>Обращения</h1>
 <p class="muted">Сообщения участников, предложения и вопросы. Доступны только администраторам. Ответы отправляются автору обращения в его личный кабинет.</p>
+<section class="access-panel" aria-labelledby="requestNotifyHeading">
+<h2 id="requestNotifyHeading">Уведомления об обращениях</h2>
+<p class="muted">Получать уведомления, когда участники отправляют новые обращения об ошибках. Настройка сохраняется для твоего аккаунта.</p>
+<label style="display:flex;align-items:center;gap:12px;font-weight:700">
+<input id="adminBugNotifications" type="checkbox" style="width:20px;height:20px;accent-color:#315846">
+<span>Включить уведомления о новых сообщениях об ошибках</span>
+</label>
+<p id="adminBugNotificationsStatus" class="muted" role="status">Загружаем настройку…</p>
+</section>
 <div class="toolbar"><button id="requestsRefresh" class="secondary" type="button">Обновить обращения</button><span id="requestsStatus" class="muted"></span></div>
 <div id="requestsList"></div>
 </section>
@@ -236,6 +245,36 @@ async function showHistory(participant,button){
 
 const REQUEST_STATUS={new:"Новое",in_progress:"В работе",fixed:"Исправлено",rejected:"Не подтверждено"};
 const REQUEST_CATEGORY={bug:"Ошибка",idea:"Идея",question:"Вопрос",other:"Другое"};
+async function loadAdminBugNotificationPreference(){
+ const statusEl=$("adminBugNotificationsStatus");
+ const checkbox=$("adminBugNotifications");
+ checkbox.disabled=true;
+ try{
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError||!user)throw new Error("Не удалось определить аккаунт администратора.");
+  const {data,error}=await supabase.from("notification_preferences").select("admin_bug_reports").eq("user_id",user.id).maybeSingle();
+  if(error)throw error;
+  if(!data){
+   const {error:insertError}=await supabase.from("notification_preferences").upsert({user_id:user.id,admin_bug_reports:true},{onConflict:"user_id"});
+   if(insertError)throw insertError;
+   checkbox.checked=true;
+  }else checkbox.checked=data.admin_bug_reports!==false;
+  statusEl.textContent=checkbox.checked?"Уведомления включены.":"Уведомления выключены.";
+ }catch(e){statusEl.textContent="Не удалось загрузить настройку: "+e.message;}
+ finally{checkbox.disabled=false;}
+}
+$("adminBugNotifications").addEventListener("change",async()=>{
+ const checkbox=$("adminBugNotifications"),statusEl=$("adminBugNotificationsStatus");
+ checkbox.disabled=true;
+ try{
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError||!user)throw new Error("Сессия администратора завершилась.");
+  const {error}=await supabase.from("notification_preferences").upsert({user_id:user.id,admin_bug_reports:checkbox.checked,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+  if(error)throw error;
+  statusEl.textContent=checkbox.checked?"Уведомления о новых обращениях включены.":"Уведомления о новых обращениях выключены.";
+ }catch(e){checkbox.checked=!checkbox.checked;statusEl.textContent="Не удалось сохранить настройку: "+e.message;}
+ finally{checkbox.disabled=false;}
+});
 async function loadRequests(){
  $("requestsStatus").textContent="Загружаем…";$("requestsList").replaceChildren();
  try{
@@ -293,7 +332,7 @@ $("loginForm").addEventListener("submit",async e=>{
   const {data,error}=await supabase.auth.signInWithPassword({email:username+"@login.gorizont.invalid",password:$("adminPassword").value});
   if(error) throw new Error("Не удалось войти. Проверь пароль администратора.");
   await call("admin-list-participants");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await loadAccessMode();await load();$("requestsPanel").classList.remove("hidden");await loadRequests();
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await loadAccessMode();await load();$("requestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();
  }catch(err){await supabase.auth.signOut();status(err.message,true);}
  finally{$("loginButton").disabled=false;}
 });
