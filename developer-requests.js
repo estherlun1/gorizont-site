@@ -23,7 +23,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  .devRequest{border:1px solid #e3e8de;border-radius:15px;padding:13px;margin:10px 0;background:#fff}
  .devRequest strong{display:block;margin-bottom:4px}
  .devReply{border-left:3px solid #e9a06e;padding:7px 10px;margin:8px 0;background:#fff7ed;border-radius:0 8px 8px 0;font-size:13px}
- @media(max-width:600px){#devHelpButton{right:12px;bottom:calc(88px + env(safe-area-inset-bottom));padding:12px 15px;font-size:12px}}
+
  `;
  const style=document.createElement("style");style.textContent=css;document.head.append(style);
  const button=document.createElement("button");button.id="devHelpButton";button.type="button";button.textContent="Связаться с разработчиком";button.hidden=true;const footer=document.querySelector(".site-footer");(footer||document.body).append(button);
