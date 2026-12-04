@@ -22,6 +22,14 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}.toolbar input{max-width:360px}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:640px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #e6e8df;font-size:14px}th{font-size:12px;text-transform:uppercase;color:#68766e;letter-spacing:.04em}
 .row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row-actions button{padding:9px 13px;font-size:12px}
+.point-actions{display:grid;gap:10px;min-width:280px}
+.point-action{display:grid;gap:5px;padding:9px 10px;border:1px solid #e5e9df;border-radius:12px;background:#fff}
+.point-action>strong{font-size:11px;color:#52675b;text-transform:uppercase;letter-spacing:.04em}
+.point-action-controls{display:grid;grid-template-columns:64px minmax(90px,1fr) auto;gap:5px;align-items:center}
+.point-action-controls input{min-width:0;width:100%;padding:8px 7px;border-radius:9px;font-size:12px}
+.point-action-controls button{padding:9px 10px;font-size:11px;white-space:nowrap}
+#participants td:last-child{min-width:310px;vertical-align:middle}
+@media(max-width:760px){.point-actions{min-width:270px}.point-action-controls{grid-template-columns:58px minmax(75px,1fr)}.point-action-controls button{grid-column:1/-1}}
 .status-pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#e7eee7;color:#315b43;font-size:11px}
 .status-pill.warn{background:#fff0dc;color:#955b1a}
 #requestsPanel .request-card{background:#fff;border:1px solid #e4e9df;border-radius:18px;padding:18px;margin:14px 0}#requestsPanel .request-card h3{margin:0 0 6px;font-size:18px}#requestsPanel .request-meta{font-size:12px;color:#68766e;margin-bottom:12px}#requestsPanel textarea,#requestsPanel select{font:inherit;padding:11px;border:1px solid #d8e0d7;border-radius:10px;width:100%;background:#fff}#requestsPanel textarea{min-height:75px;resize:vertical}#requestsPanel .request-replies{background:#f7f8ef;padding:10px;border-radius:12px;margin:12px 0}#requestsPanel .request-reply{padding:8px 10px;border-left:3px solid #f3a06f;margin:6px 0;background:#fff;border-radius:0 8px 8px 0;font-size:13px}#requestsPanel .request-controls{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:10px;margin:12px 0}#requestsPanel .request-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#requestsPanel .request-actions button{border-radius:10px}@media(max-width:600px){#requestsPanel .request-controls{grid-template-columns:1fr}}\n#passwordResult{border:1px dashed #e5a36f;background:#fff5e9;border-radius:16px;padding:18px;margin-top:18px}
@@ -158,10 +166,43 @@ function render(){
   const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=p.must_change_password?"Ожидает смены пароля":"Обычный пароль";state.append(pill);
   const action=document.createElement("td");const wrap=document.createElement("div");wrap.className="row-actions";
   const saveNick=document.createElement("button");saveNick.type="button";saveNick.textContent="Сохранить ник";saveNick.addEventListener("click",async()=>{saveNick.disabled=true;try{const r=await call("admin-moderate-nickname",{participant_id:p.id,nickname:nickInput.value,reason:"Изменение ника администратором"});p.nickname=r.nickname;name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");status("Игровой ник изменён.",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{saveNick.disabled=false;}});wrap.append(saveNick);
-  const penalty=document.createElement("input");penalty.type="number";penalty.min="1";penalty.max="100";penalty.step="1";penalty.value="10";penalty.inputMode="numeric";penalty.style.width="72px";penalty.setAttribute("aria-label","Штраф в горизонтиках");penalty.placeholder="штраф";
-  const fine=document.createElement("button");fine.type="button";fine.textContent="Штраф";fine.addEventListener("click",async()=>{const rawAmount=penalty.value.trim();const amount=penalty.valueAsNumber;if(rawAmount===""||!Number.isFinite(amount)||!Number.isInteger(amount)||amount<1||amount>100)return status("Проверь поле штрафа: сейчас указано «"+rawAmount+"». Введи целое число от 1 до 100.",true,"dashboardStatus");if(!confirm("Списать "+amount+" горизонтиков за некорректный никнейм?"))return;fine.disabled=true;try{const r=await call("admin-deduct-points",{participant_id:p.id,amount,reason:"Некорректный игровой никнейм"});r.wallet_type==="winter_test"?(p.winter_test_balance=Number(p.winter_test_balance||0)-amount):(p.balance=Number(p.balance||0)-amount);regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";status("Списано "+r.amount+" горизонтиков.",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{fine.disabled=false;}});wrap.append(penalty,fine);
-  const awardAmount=document.createElement("input");awardAmount.type="number";awardAmount.min="1";awardAmount.max="1000";awardAmount.step="1";awardAmount.value="10";awardAmount.style.width="68px";awardAmount.setAttribute("aria-label","Количество начисляемых горизонтиков");awardAmount.title="От 1 до 1000 горизонтиков";
-  const award=document.createElement("button");award.type="button";award.textContent="Начислить";award.addEventListener("click",async()=>{const amount=Math.floor(Number(awardAmount.value)||0);if(amount<1||amount>1000)return status("Укажи от 1 до 1000 горизонтиков.",true,"dashboardStatus");const reason=prompt("За что начислить "+amount+" горизонтиков участнику "+p.full_name+"?");if(reason===null)return;if(reason.trim().length<3)return status("Укажи причину начисления не короче 3 символов.",true,"dashboardStatus");if(!confirm("Начислить "+amount+" горизонтиков? Причина: "+reason.trim()))return;award.disabled=true;try{const result=await call("admin-award-points",{participant_id:p.id,amount,reason:reason.trim()});if(result.wallet_type==="winter_test"){p.winter_test_balance=Number(p.winter_test_balance||0)+amount;}else{p.balance=Number(p.balance||0)+amount;}regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";status("Начислено "+amount+" горизонтиков участнику "+p.full_name+".",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{award.disabled=false;}});wrap.append(awardAmount,award);
+  const pointsActions=document.createElement("div");pointsActions.className="point-actions";
+  function makePointAction(kind,label,min,max,endpoint,successText){
+   const group=document.createElement("div");group.className="point-action";
+   const heading=document.createElement("strong");heading.textContent=label;
+   const controls=document.createElement("div");controls.className="point-action-controls";
+   const amountInput=document.createElement("input");amountInput.type="number";amountInput.min=String(min);amountInput.max=String(max);amountInput.step="1";amountInput.value="10";amountInput.inputMode="numeric";amountInput.placeholder="Сумма";amountInput.setAttribute("aria-label","Количество горизонтиков: "+label);
+   const reasonInput=document.createElement("input");reasonInput.type="text";reasonInput.maxLength=180;reasonInput.placeholder="Причина";reasonInput.setAttribute("aria-label","Причина: "+label);
+   const actionButton=document.createElement("button");actionButton.type="button";actionButton.textContent=kind==="fine"?"Списать":"Начислить";
+   actionButton.addEventListener("click",async()=>{
+    const raw=amountInput.value.trim(),amount=amountInput.valueAsNumber,reason=reasonInput.value.trim();
+    if(raw===""||!Number.isInteger(amount)||amount<min||amount>max)return status("Для операции «"+label+"» введи целое число от "+min+" до "+max+".",true,"dashboardStatus");
+    if(reason.length<3)return status("Напиши причину операции «"+label+"» (не менее 3 символов).",true,"dashboardStatus");
+    const verb=kind==="fine"?"Списать":"Начислить";
+    if(!confirm(verb+" "+amount+" горизонтиков? Причина: "+reason))return;
+    actionButton.disabled=true;
+    try{
+     const result=await call(endpoint,{participant_id:p.id,amount,reason});
+     if(kind==="fine"){
+      if(result.wallet_type==="winter_test")p.winter_test_balance=Number(p.winter_test_balance||0)-amount;else p.balance=Number(p.balance||0)-amount;
+      status("Списано "+result.amount+" горизонтиков. Причина: "+reason,false,"dashboardStatus");
+     }else{
+      if(result.wallet_type==="winter_test")p.winter_test_balance=Number(p.winter_test_balance||0)+amount;else p.balance=Number(p.balance||0)+amount;
+      status("Начислено "+amount+" горизонтиков. Причина: "+reason,false,"dashboardStatus");
+     }
+     regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";
+     winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";
+     reasonInput.value="";
+    }catch(e){status(e.message,true,"dashboardStatus");}
+    finally{actionButton.disabled=false;}
+   });
+   controls.append(amountInput,reasonInput,actionButton);group.append(heading,controls);return group;
+  }
+  pointsActions.append(
+   makePointAction("fine","Штраф",1,100,"admin-deduct-points","Списано"),
+   makePointAction("award","Начисление",1,1000,"admin-award-points","Начислено")
+  );
+  wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
   const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
  }
