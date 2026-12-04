@@ -13,6 +13,11 @@
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:#dff0e9;color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow-x:hidden}
+/* Keep the two opening full-screen scenes flush with the viewport edges. */
+html,body{width:100%;max-width:100%}
+.hero,.camp-world{width:100%;max-width:100%;margin-left:0;margin-right:0}
+#scene,#campScene{width:100%;max-width:100%}
+.camp-layer{min-width:100%}
 a{color:inherit;text-decoration:none}
 button{font:inherit}
 
