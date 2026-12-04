@@ -6,7 +6,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "gorizont-auth-session" }
   });
   const css = `
-    #gorizont-notify-launch{position:relative;z-index:5;display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:0;border-radius:11px;background:transparent;color:#31433d;font:700 13px Inter,Arial,sans-serif;cursor:pointer;box-shadow:none;white-space:nowrap}\n    #gorizont-notify-launch:hover{background:#e8f1e9}\n    #gorizont-notify-launch .gn-bell{font-size:16px;line-height:1}\n    #gorizont-notify-launch .gn-launch-label{display:inline}
+    #gorizont-notify-launch[hidden]{display:none!important}
+    #gorizont-notify-launch{position:relative;z-index:5;display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:0;border-radius:11px;background:transparent;color:#31433d;font:700 13px Inter,Arial,sans-serif;cursor:pointer;box-shadow:none;white-space:nowrap}
+    #gorizont-notify-launch:hover{background:#e8f1e9}
+    #gorizont-notify-launch .gn-bell{font-size:16px;line-height:1}
+    #gorizont-notify-launch .gn-launch-label{display:inline}
     #gorizont-notify-count{position:static;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#f36f3d;color:#fff;font:700 10px/17px Inter,Arial;text-align:center}
     #gorizont-notify-overlay{position:fixed;inset:0;z-index:10000;background:#17271f70;display:none;align-items:center;justify-content:center;padding:16px}
     #gorizont-notify-overlay.open{display:flex}
@@ -27,7 +31,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     .gn-setting{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #e6e3d8;font-size:13px}
     .gn-setting small{display:block;color:#819080;font-size:11px;margin-top:3px;line-height:1.4}
     .gn-setting input{width:19px;height:19px;accent-color:#315846;flex:0 0 auto}
-    .gn-note{font-size:11px;line-height:1.5;color:#778477;margin:14px 0 0}\n    .gn-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0 4px;border:1px solid #dfe7dc;border-radius:14px;background:#f4f7f0}\n    .gn-push strong{display:block;font-size:13px}.gn-push small{display:block;color:#778477;font-size:11px;line-height:1.4;margin-top:4px}
+    .gn-note{font-size:11px;line-height:1.5;color:#778477;margin:14px 0 0}
+    .gn-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0 4px;border:1px solid #dfe7dc;border-radius:14px;background:#f4f7f0}
+    .gn-push strong{display:block;font-size:13px}.gn-push small{display:block;color:#778477;font-size:11px;line-height:1.4;margin-top:4px}
     @media(max-width:600px){#gorizont-notify-launch{padding:9px 8px;font-size:12px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
   `;
   const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
@@ -170,7 +176,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     user={id:s.user.id,isAdmin:false};
     const {data:staff}=await supabase.from("staff_profiles").select("role,is_active").eq("user_id",user.id).maybeSingle();
     user.isAdmin=!!staff?.is_active&&staff.role==="admin";
-    const menuLinks=document.querySelector("#menu .menu-links");\n    if(menuLinks){menuLinks.appendChild(launch);}else{launch.hidden=false;}\n    launch.hidden=false;await refreshCount();
+    const menuLinks=document.querySelector("#menu .menu-links");
+    if(menuLinks){menuLinks.appendChild(launch);}else{launch.hidden=false;}
+    launch.hidden=false;await refreshCount();
     supabase.channel("gorizont-notifications-"+user.id)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},async()=>{
         await refreshCount();
