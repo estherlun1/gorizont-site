@@ -1,10 +1,14 @@
 (function(){
   if(document.getElementById('horizonSoundPlayer')) return;
 
+  // Resolve assets relative to this script, so playback works both on a custom domain
+  // and on GitHub Pages project paths such as /gorizont-site/.
+  const scriptUrl = document.currentScript && document.currentScript.src ? document.currentScript.src : location.href;
+  const assetUrl = file => new URL('./assets/' + file, scriptUrl).href;
   const tracks = [
-    {id:'night', name:'Ночной лес', desc:'Mysterious and Relaxing Nighttime Forest Soundscape', src:'/assets/desifreemusic-mysterious-and-relaxing-nighttime-forest-soundscape-377061.mp3'},
-    {id:'mist', name:'Лесной туман', desc:'Forest Mist Ambience', src:'/assets/desifreemusic-forest-mist-ambience-dreamy-nature-pad-music-477513.mp3'},
-    {id:'whispers', name:'Шёпот леса', desc:'Forest Whispers', src:'/assets/natureseye-forest-whispers-16466.mp3'}
+    {id:'night', name:'Ночной лес', desc:'Mysterious and Relaxing Nighttime Forest Soundscape', src:assetUrl('desifreemusic-mysterious-and-relaxing-nighttime-forest-soundscape-377061.mp3')},
+    {id:'mist', name:'Лесной туман', desc:'Forest Mist Ambience', src:assetUrl('desifreemusic-forest-mist-ambience-dreamy-nature-pad-music-477513.mp3')},
+    {id:'whispers', name:'Шёпот леса', desc:'Forest Whispers', src:assetUrl('natureseye-forest-whispers-16466.mp3')}
   ];
   const store = {
     get(k,d){try{return localStorage.getItem('horizon-audio-'+k)??d}catch{return d}},
@@ -20,7 +24,7 @@
   let startPromise = null;
 
   const music = new Audio();
-  music.preload = 'none';
+  music.preload = 'auto';
   music.loop = true;
   music.src = tracks[index].src;
 
@@ -166,10 +170,11 @@
   });
   music.addEventListener('error',()=>{
     playing=false;stopCrickets();
-    status.textContent='Не удалось загрузить мелодию. Проверь подключение к интернету.';
+    const code = music.error ? music.error.code : 'неизвестно';
+    status.textContent='Не удалось загрузить файл музыки (ошибка '+code+'). Проверь путь к файлу или подключение.';
     render();
   });
-  music.addEventListener('play',()=>{playing=true;syncCrickets();render()});
+  music.addEventListener('play',()=>{playing=true;autoplayPending=false;syncCrickets();render()});
   music.addEventListener('pause',()=>{
     playing=false;
     stopCrickets();
@@ -183,8 +188,9 @@
     if(!autoplayPending || playing || manualPause) return;
     start();
   };
-  document.addEventListener('pointerdown',retryAutoplay,{once:true,capture:true});
-  document.addEventListener('keydown',retryAutoplay,{once:true,capture:true});
+  // Keep listening: the first interaction may happen before the browser interrupts autoplay.
+  document.addEventListener('pointerdown',retryAutoplay,{capture:true,passive:true});
+  document.addEventListener('keydown',retryAutoplay,{capture:true});
   applyVolume();
   render();
   start();
