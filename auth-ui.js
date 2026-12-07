@@ -758,7 +758,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       <label>Имя и фамилия<input name="full_name" autocomplete="name" required minlength="2" maxlength="100" placeholder="Как при регистрации"></label>
       <label>Игровой ник<input name="nickname" autocomplete="nickname" required minlength="2" maxlength="30" placeholder="Твой никнейм"></label>
       <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
-      <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px inherit;cursor:pointer">← Вернуться ко входу</button>
+      <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;cursor:pointer">← Вернуться ко входу</button>
     `;
     loginForm.hidden = true;
     registerForm.hidden = true;
