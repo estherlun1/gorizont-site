@@ -86,6 +86,12 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <div class="toolbar"><button id="requestsRefresh" class="secondary" type="button">Обновить обращения</button><span id="requestsStatus" class="muted"></span></div>
 <div id="requestsList"></div>
 </section>
+<section id="passwordResetRequestsPanel" class="panel hidden">
+  <h1>Восстановление паролей</h1>
+  <p class="muted">Запросы от участников, которые забыли пароль. Данные видны только администраторам. После сброса передай временный пароль участнику — при первом входе он задаст новый.</p>
+  <div class="toolbar"><button id="passwordResetRequestsRefresh" class="secondary" type="button">Обновить запросы</button><span id="passwordResetRequestsStatus" class="muted"></span></div>
+  <div id="passwordResetRequestsList"></div>
+</section>
 
 </section>
 </main>
@@ -310,7 +316,55 @@ async function loadRequests(){
 }
 $("requestsRefresh").addEventListener("click",loadRequests);
 
-async function reset(username,button){
+async function loadPasswordResetRequests(){
+ $("passwordResetRequestsStatus").textContent="Загружаем…";
+ $("passwordResetRequestsList").replaceChildren();
+ try{
+  const {data,error}=await supabase.from("password_reset_requests")
+   .select("id,username,full_name,nickname,participant_id,status,admin_note,created_at")
+   .order("created_at",{ascending:false}).limit(50);
+  if(error)throw error;
+  const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
+  if(!data.length){$("passwordResetRequestsList").textContent="Новых запросов пока нет."; $("passwordResetRequestsStatus").textContent="";return;}
+  for(const item of data){
+   const card=document.createElement("article");card.className="request-card";
+   const h=document.createElement("h3");h.textContent="Запрос на сброс пароля · "+item.username;card.append(h);
+   const meta=document.createElement("div");meta.className="request-meta";
+   meta.textContent=item.full_name+" · ник: "+item.nickname+" · "+new Date(item.created_at).toLocaleString("ru-RU");
+   card.append(meta);
+   const controls=document.createElement("div");controls.className="request-controls";
+   const select=document.createElement("select");
+   Object.entries(labels).forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;select.append(option);});
+   select.value=item.status;
+   const note=document.createElement("textarea");note.placeholder="Внутренняя заметка (видна только администраторам)";note.value=item.admin_note||"";
+   controls.append(select,note);card.append(controls);
+   const actions=document.createElement("div");actions.className="request-actions";
+   const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="Сохранить";
+   save.addEventListener("click",async()=>{
+    save.disabled=true;
+    try{
+     const {data:{user}}=await supabase.auth.getUser();
+     const {error}=await supabase.from("password_reset_requests").update({
+      status:select.value,admin_note:note.value.trim()||null,updated_at:new Date().toISOString(),
+      handled_by:user?.id||null,resolved_at:["completed","rejected"].includes(select.value)?new Date().toISOString():null
+     }).eq("id",item.id);
+     if(error)throw error;
+     status("Запрос обновлён.",false,"dashboardStatus");await loadPasswordResetRequests();
+    }catch(e){status(e.message,true,"dashboardStatus");}
+    finally{save.disabled=false;}
+   });
+   const resetButton=document.createElement("button");resetButton.type="button";resetButton.textContent="Сбросить пароль и выдать временный";
+   resetButton.disabled=item.status==="completed"||item.status==="rejected";
+   resetButton.addEventListener("click",()=>reset(item.username,resetButton,item.id));
+   actions.append(save,resetButton);card.append(actions);
+   $("passwordResetRequestsList").append(card);
+  }
+  $("passwordResetRequestsStatus").textContent="Запросов: "+data.length;
+ }catch(e){$("passwordResetRequestsStatus").textContent="Не удалось загрузить: "+e.message;}
+}
+$("passwordResetRequestsRefresh").addEventListener("click",loadPasswordResetRequests);
+
+async function reset(username,button,requestId=null){
  if(!confirm("Создать новый временный пароль для "+username+"? Старый пароль перестанет работать.")) return;
  button.disabled=true;button.textContent="Создаём...";
  $("passwordResult").classList.add("hidden");
@@ -321,6 +375,15 @@ async function reset(username,button){
   $("expiry").textContent="Действует до: "+new Date(data.expires_at).toLocaleString("ru-RU");
   $("passwordResult").classList.remove("hidden");
   status("Временный пароль создан. Не закрывай страницу, пока не скопируешь его.",false,"dashboardStatus");
+  if(requestId){
+   const {data:{user}}=await supabase.auth.getUser();
+   const {error:updateError}=await supabase.from("password_reset_requests").update({
+    status:"completed",updated_at:new Date().toISOString(),resolved_at:new Date().toISOString(),handled_by:user?.id||null,
+    admin_note:"Временный пароль выдан участнику."
+   }).eq("id",requestId);
+   if(updateError)throw updateError;
+   await loadPasswordResetRequests();
+  }
   await load();
  }catch(e){status(e.message,true,"dashboardStatus");}
  finally{button.disabled=false;button.textContent="Сбросить пароль";}
@@ -332,7 +395,7 @@ $("loginForm").addEventListener("submit",async e=>{
   const {data,error}=await supabase.auth.signInWithPassword({email:username+"@login.gorizont.invalid",password:$("adminPassword").value});
   if(error) throw new Error("Не удалось войти. Проверь пароль администратора.");
   await call("admin-list-participants");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await loadAccessMode();await load();$("requestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await loadAccessMode();await load();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
  }catch(err){await supabase.auth.signOut();status(err.message,true);}
  finally{$("loginButton").disabled=false;}
 });
