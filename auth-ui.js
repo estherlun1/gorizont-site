@@ -745,6 +745,72 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     finally { setBusy(false); }
   });
 
+  const forgotPasswordButton = document.getElementById("authForgotPassword");
+  let resetRequestForm = null;
+  forgotPasswordButton?.addEventListener("click", () => {
+    if (busy) return;
+    if (resetRequestForm) resetRequestForm.remove();
+    resetRequestForm = document.createElement("form");
+    resetRequestForm.className = "auth-form";
+    resetRequestForm.innerHTML = `
+      <p class="auth-legal" style="margin:0 0 12px">Укажи те же данные, которые вводил при регистрации. Мы отправим запрос администраторам лагеря.</p>
+      <label>Логин<input name="username" autocomplete="username" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+" placeholder="Твой логин"></label>
+      <label>Имя и фамилия<input name="full_name" autocomplete="name" required minlength="2" maxlength="100" placeholder="Как при регистрации"></label>
+      <label>Игровой ник<input name="nickname" autocomplete="nickname" required minlength="2" maxlength="30" placeholder="Твой никнейм"></label>
+      <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
+      <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px inherit;cursor:pointer">← Вернуться ко входу</button>
+    `;
+    loginForm.hidden = true;
+    registerForm.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (title) title.textContent = "Восстановление пароля";
+    if (intro) intro.textContent = "Отправим администраторам запрос на сброс пароля.";
+    loginForm.parentElement.insertBefore(resetRequestForm, loginForm);
+    resetRequestForm.querySelector('input[name="username"]').focus();
+    resetRequestForm.querySelector("[data-reset-back]").addEventListener("click", () => {
+      resetRequestForm.remove(); resetRequestForm = null;
+      if (tabs) tabs.hidden = false;
+      tab("login");
+      if (title) title.textContent = "Вход в Горизонт";
+      if (intro) intro.textContent = "Рады снова видеть тебя!";
+    });
+    resetRequestForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !resetRequestForm.reportValidity()) return;
+      const data = new FormData(resetRequestForm);
+      const payload = {
+        username: String(data.get("username") || "").trim().toLowerCase(),
+        full_name: String(data.get("full_name") || "").trim(),
+        nickname: String(data.get("nickname") || "").trim()
+      };
+      const submit = resetRequestForm.querySelector('button[type="submit"]');
+      busy = true; submit.disabled = true; submit.textContent = "Отправляем...";
+      setStatus("Отправляем запрос...");
+      try {
+        const result = await callFunction("request-participant-password-reset", payload);
+        resetRequestForm.replaceChildren();
+        const message = document.createElement("p");
+        message.className = "auth-legal";
+        message.style.cssText = "font-size:14px;line-height:1.6";
+        message.textContent = result.message || "Если данные совпадают с аккаунтом, запрос отправлен администраторам.";
+        const back = document.createElement("button");
+        back.type = "button"; back.className = "auth-submit"; back.textContent = "Вернуться ко входу";
+        back.addEventListener("click", () => {
+          resetRequestForm.remove(); resetRequestForm = null;
+          if (tabs) tabs.hidden = false;
+          tab("login");
+          if (title) title.textContent = "Вход в Горизонт";
+          if (intro) intro.textContent = "Рады снова видеть тебя!";
+        });
+        resetRequestForm.append(message, back);
+        setStatus("Запрос отправлен.");
+      } catch (error) {
+        setStatus(error.message || "Не удалось отправить запрос.", true);
+        submit.disabled = false; submit.textContent = "Отправить запрос →";
+      } finally { busy = false; }
+    });
+  });
+
   logoutButton?.addEventListener("click", async () => {
     if (busy) return;
     setBusy(true); setStatus("Выходим из аккаунта...");
