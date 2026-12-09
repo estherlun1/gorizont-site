@@ -535,7 +535,7 @@ function updateBear(dt, now) {
       setStatus('Медведь остановился передохнуть');
     } else {
       const fleeing = now < state.fleeUntil;
-      const speed = fleeing ? 4.6 : 1.18;
+      const speed = fleeing ? 4.6 : 0.86;
       const step = Math.min(distance, speed * dt);
       state.x += dx / distance * step;
       state.y += dy / distance * step;
@@ -559,7 +559,7 @@ function updateBear(dt, now) {
   }
 
   const fleeing = now < state.fleeUntil;
-  state.phase += dt * (running ? (fleeing ? 10.5 : 5.0) : 1.6);
+  state.phase += dt * (running ? (fleeing ? 10.5 : 4.4) : 1.6);
   const bounce = running ? Math.abs(Math.sin(state.phase * 2)) * (fleeing ? 0.055 : 0.026) : Math.sin(now * 0.0012) * 0.010;
   bear.root.position.set(state.x, state.y + bounce, 0);
   bear.torso.rotation.z = running ? Math.sin(state.phase) * (fleeing ? 0.035 : 0.018) : Math.sin(now * 0.0007) * 0.008;
