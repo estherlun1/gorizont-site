@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eaf3e9">
+  <title>Медведь-бегунок — тестовый полигон | Горизонт</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./bear-runner-preview.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module" src="./bear-runner-preview.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <canvas id="bear-stage" aria-hidden="true"></canvas>
+
+  <main class="preview-shell">
+    <a class="back-link" href="./index.html">← Вернуться на сайт «Горизонт»</a>
+    <section class="intro-card" aria-labelledby="page-title">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> ТЕХНИЧЕСКИЙ ПРОТОТИП</div>
+      <h1 id="page-title">Медведь<br><em>на прогулке</em></h1>
+      <p class="lead">Первый 3D-эксперимент для нашего маленького обитателя сайта.</p>
+      <div class="status-line">
+        <span class="status-indicator" id="status-indicator"></span>
+        <span id="status-text">Готовим площадку…</span>
+      </div>
+      <div class="divider"></div>
+      <p class="instructions"><strong>Попробуй поймать медведя.</strong><br>Наводи курсор поближе — он заметит тебя и попробует убежать. Нажми на него или коснись экрана, чтобы поймать.</p>
+      <div class="controls">
+        <button class="control-button primary" id="pause-button" type="button">Пауза</button>
+        <button class="control-button" id="jump-button" type="button">Показать прыжок</button>
+        <button class="control-button subtle" id="catch-button" type="button">Показать поимку</button>
+      </div>
+      <p class="test-note">Тестовый режим: поимки пока не начисляют горизонтики.</p>
+    </section>
+
+    <div class="hint-pill" id="hint-pill">
+      <span class="hint-spark">✦</span>
+      Поймай медведя!
+    </div>
+
+    <section class="counter-card" aria-live="polite">
+      <span class="counter-label">ПОЙМАНО В ЭТОМ ТЕСТЕ</span>
+      <strong id="catch-count">0</strong>
+      <span class="counter-foot">пока без начисления</span>
+    </section>
+
+    <div class="bottom-caption">
+      <span>МАУ «Горизонт»</span>
+      <span>WebGL · Three.js · прототип</span>
+    </div>
+  </main>
+
+  <noscript><p class="no-script">Для этой демонстрации необходимо включить JavaScript.</p></noscript>
+  <div class="fallback-message" id="fallback-message" hidden>
+    <strong>Не удалось запустить 3D-сцену.</strong>
+    <span>Проверь, включено ли аппаратное ускорение и поддерживается ли WebGL в браузере.</span>
+  </div>
+</body>
+</html>
