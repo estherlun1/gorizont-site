@@ -356,6 +356,12 @@ function getPointerOffset() {
 
 function catchBear() {
   if (state.mode === 'caught') return;
+  // A catch can interrupt a sit or tumble, so return the character to its neutral rig first.
+  bear.posePivot.rotation.z = 0;
+  bear.character.position.y = -1.42;
+  bear.torso.rotation.z = 0;
+  bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
+  bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
   state.mode = 'caught';
   state.catchStarted = performance.now();
   state.caught += 1;
@@ -618,6 +624,12 @@ pauseButton.addEventListener('click', () => {
   if (state.paused) {
     state.mode = 'idle';
     state.idleStarted = performance.now();
+    bear.posePivot.rotation.z = 0;
+    bear.character.position.y = -1.42;
+    bear.torso.rotation.z = 0;
+    bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
+    bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+    bear.root.position.set(state.x, state.y, 0);
     setStatus('Прогулка на паузе', 'paused');
   } else {
     chooseTarget();
