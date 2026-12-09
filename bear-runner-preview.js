@@ -135,58 +135,59 @@ function createBear() {
   // Rounded pear-shaped body: one clear silhouette, no equipment or decorative props.
   const torso = new THREE.Group();
   character.add(torso);
-  ellipsoid(torso, [0, 1.02, 0], [0.65, 0.90, 0.405], fur, { outlineScale:1.04 });
-  // A larger soft belly is one of the main shapes in the character silhouette.
-  ellipsoid(torso, [0, 0.99, 0.36], [0.47, 0.72, 0.082], bellyColor, {
+  ellipsoid(torso, [0, 1.22, 0], [0.60, 0.81, 0.39], fur, { outlineScale:1.04 });
+  // The broader belly is slightly forward and up, leaving space for the legs below.
+  ellipsoid(torso, [0, 1.20, 0.36], [0.47, 0.68, 0.082], bellyColor, {
     outlineColor:0x896044, outlineScale:1.022, outline:true
   });
 
-  // Separated upper legs, visible knee caps, articulated shins and broad feet.
+  // Legs are pushed slightly outward and forward so thighs, knees and shins read as separate shapes.
   const legs = [];
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.25, 0.68, 0.08);
+    hip.position.set(side * 0.36, 0.77, 0.20);
     torso.add(hip);
 
-    limbCapsule(hip, [0, -0.17, 0], 0.16, 0.26, fur);
+    limbCapsule(hip, [0, -0.16, 0], 0.16, 0.26, fur);
     const knee = new THREE.Group();
-    knee.position.set(0, -0.31, 0.045);
+    knee.position.set(0, -0.34, 0.055);
     hip.add(knee);
-    ellipsoid(knee, [0, 0, 0], [0.165, 0.16, 0.16], furLight, { outlineScale:1.03 });
+    ellipsoid(knee, [0, 0, 0.015], [0.17, 0.16, 0.16], furLight, { outlineScale:1.035 });
 
     const shin = new THREE.Group();
     shin.position.set(0, -0.035, 0.035);
     knee.add(shin);
-    limbCapsule(shin, [0, -0.16, 0], 0.125, 0.22, furDark);
-    ellipsoid(shin, [side * 0.025, -0.335, 0.13], [0.22, 0.13, 0.27], furLight, { outlineScale:1.035 });
+    limbCapsule(shin, [0, -0.15, 0.02], 0.13, 0.22, furDark);
+    ellipsoid(shin, [side * 0.025, -0.29, 0.15], [0.22, 0.13, 0.27], furLight, { outlineScale:1.035 });
 
     legs.push({ pivot:hip, knee, shin, side });
   }
 
-  // Arms now start clearly at the shoulders, spread away from the torso,
-  // then bend at the elbow. Their paws remain well above the legs.
+  // The shoulders flare away from the ribs; the upper arms angle out,
+  // then the forearms bend back inward so the hands do not hang on top of the legs.
   const arms = [];
   for (const side of [-1, 1]) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.53, 1.72, 0.25);
+    shoulder.position.set(side * 0.50, 1.82, 0.38);
     torso.add(shoulder);
+    ellipsoid(shoulder, [0, 0, 0.015], [0.18, 0.17, 0.15], furLight, { outlineScale:1.025 });
 
-    const upperArm = limbCapsule(shoulder, [side * 0.075, -0.17, 0.035], 0.145, 0.27, furLight);
-    upperArm.rotation.z = -side * 0.20;
-    if (upperArm.userData.outline) upperArm.userData.outline.rotation.z = -side * 0.20;
+    const upperArm = limbCapsule(shoulder, [side * 0.10, -0.16, 0.035], 0.145, 0.27, furLight);
+    upperArm.rotation.z = side * 0.58;
+    if (upperArm.userData.outline) upperArm.userData.outline.rotation.z = side * 0.58;
 
     const elbow = new THREE.Group();
-    elbow.position.set(side * 0.14, -0.32, 0.07);
+    elbow.position.set(side * 0.23, -0.31, 0.08);
     shoulder.add(elbow);
     ellipsoid(elbow, [0, 0, 0], [0.145, 0.145, 0.14], furLight, { outlineScale:1.025 });
 
     const forearm = new THREE.Group();
-    forearm.position.set(-side * 0.015, -0.035, 0.04);
+    forearm.position.set(0, -0.035, 0.035);
     elbow.add(forearm);
-    const lowerArm = limbCapsule(forearm, [-side * 0.02, -0.15, 0.025], 0.125, 0.23, furLight);
-    lowerArm.rotation.z = side * 0.10;
-    if (lowerArm.userData.outline) lowerArm.userData.outline.rotation.z = side * 0.10;
-    ellipsoid(forearm, [-side * 0.035, -0.32, 0.11], [0.17, 0.16, 0.16], fur, { outlineScale:1.035 });
+    const lowerArm = limbCapsule(forearm, [-side * 0.035, -0.145, 0.025], 0.125, 0.22, furLight);
+    lowerArm.rotation.z = -side * 0.20;
+    if (lowerArm.userData.outline) lowerArm.userData.outline.rotation.z = -side * 0.20;
+    ellipsoid(forearm, [-side * 0.065, -0.30, 0.12], [0.17, 0.16, 0.16], fur, { outlineScale:1.035 });
 
     arms.push({ pivot:shoulder, elbow, forearm, side });
   }
@@ -203,7 +204,7 @@ function createBear() {
 
   // Oversized round head with small ears: the head is the main recognizable feature.
   const head = new THREE.Group();
-  head.position.set(0, 2.15, 0.04);
+  head.position.set(0, 2.42, 0.04);
   torso.add(head);
   ellipsoid(head, [0, 0.03, 0], [0.70, 0.66, 0.48], fur, { outlineScale:1.04 });
 
@@ -273,8 +274,8 @@ const state = {
   facing: 1
 };
 
-const MODEL_WIDTH = 2.48;
-const MODEL_HEIGHT = 3.52;
+const MODEL_WIDTH = 2.58;
+const MODEL_HEIGHT = 3.72;
 const modelScale = Math.min(0.94, (WORLD_H * 0.24) / MODEL_HEIGHT);
 bear.root.scale.setScalar(modelScale);
 
@@ -324,7 +325,7 @@ function chooseTarget(awayFrom = null) {
 
   if (awayFrom) {
     const dx = state.x - awayFrom.x;
-    const dy = state.y + 2.0 * modelScale - awayFrom.y;
+    const dy = state.y + 2.38 * modelScale - awayFrom.y;
     const length = Math.hypot(dx, dy) || 1;
     x = THREE.MathUtils.clamp(state.x + dx / length * 4.0, bounds.minX, bounds.maxX);
     y = THREE.MathUtils.clamp(state.y + dy / length * 1.7, bounds.minY, bounds.maxY);
@@ -347,7 +348,7 @@ function screenToWorld(clientX, clientY) {
 function getPointerOffset() {
   if (!state.pointer) return {x:0,y:0};
   const faceX = state.x;
-  const faceY = state.y + 2.1 * modelScale;
+  const faceY = state.y + 2.42 * modelScale;
   return {
     x:THREE.MathUtils.clamp((state.pointer.x - faceX) / 2.3, -0.65, 0.65),
     y:THREE.MathUtils.clamp((state.pointer.y - faceY) / 2.3, -0.38, 0.38)
@@ -361,7 +362,7 @@ function catchBear() {
   bear.character.position.y = -1.42;
   bear.torso.rotation.z = 0;
   bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
-  bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+  bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
   state.mode = 'caught';
   state.catchStarted = performance.now();
   state.caught += 1;
@@ -388,7 +389,7 @@ function updateBear(dt, now) {
     bear.torso.rotation.z = 0.07 * wobble;
     bear.arms[0].pivot.rotation.z = -0.62 * wobble;
     bear.arms[1].pivot.rotation.z = 0.62 * wobble;
-    bear.arms.forEach(a => { a.elbow.rotation.z = -0.25 * wobble; });
+    bear.arms.forEach(a => { a.elbow.rotation.z = -0.25 * wobble; a.forearm.rotation.z = -a.side * 0.12 * wobble; });
     bear.legs.forEach(l => {
       l.pivot.rotation.z = 0.25 * wobble;
       l.knee.rotation.z = -0.45 * wobble;
@@ -398,7 +399,7 @@ function updateBear(dt, now) {
       bear.root.rotation.z = 0;
       bear.root.scale.setScalar(modelScale);
       bear.torso.rotation.z = 0;
-      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
       bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
       hintPill.classList.remove('is-caught');
       chooseTarget();
@@ -421,11 +422,11 @@ function updateBear(dt, now) {
     });
     bear.arms[0].pivot.rotation.z = -0.48 * arc;
     bear.arms[1].pivot.rotation.z = 0.48 * arc;
-    bear.arms.forEach(a => { a.elbow.rotation.z = -0.32 * arc; });
+    bear.arms.forEach(a => { a.elbow.rotation.z = -0.32 * arc; a.forearm.rotation.z = -a.side * 0.14 * arc; });
     if (p >= 1) {
       bear.root.scale.setScalar(modelScale);
       bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
-      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
       state.y = THREE.MathUtils.clamp(state.y, bounds.minY, bounds.maxY);
       bear.root.position.set(state.x, state.y, 0);
       chooseTarget();
@@ -453,13 +454,14 @@ function updateBear(dt, now) {
     bear.arms.forEach(a => {
       a.pivot.rotation.z = a.side * 0.25 * sit;
       a.elbow.rotation.z = -0.68 * sit;
+      a.forearm.rotation.z = -a.side * 0.16 * sit;
     });
 
     if (p >= 1) {
       bear.torso.rotation.z = 0;
       bear.head.rotation.x = 0;
       bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
-      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
       bear.root.position.set(state.x, state.y, 0);
       state.mode = 'idle';
       state.idleStarted = now;
@@ -481,13 +483,14 @@ function updateBear(dt, now) {
     bear.arms.forEach((a, index) => {
       a.pivot.rotation.z = Math.sin(p * Math.PI * 4 + index * Math.PI) * 0.6 * arc;
       a.elbow.rotation.z = -0.4 * arc;
+      a.forearm.rotation.z = -a.side * 0.15 * arc;
     });
 
     if (p >= 1) {
       bear.posePivot.rotation.z = 0;
       bear.torso.rotation.z = 0;
       bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
-      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+      bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
       bear.root.position.set(state.x, state.y, 0);
       state.mode = 'idle';
       state.idleStarted = now;
@@ -498,7 +501,7 @@ function updateBear(dt, now) {
   }
 
   if (state.pointer && now - state.pointer.at < 280 && state.mode !== 'look') {
-    const facePoint = {x:state.x, y:state.y + 1.95 * modelScale};
+    const facePoint = {x:state.x, y:state.y + 2.38 * modelScale};
     if (Math.hypot(state.pointer.x - facePoint.x, state.pointer.y - facePoint.y) < 1.55 && now - state.lastNotice > 1300) {
       state.lastNotice = now;
       state.mode = 'look';
@@ -567,14 +570,15 @@ function updateBear(dt, now) {
     const stride = Math.sin(state.phase + (index ? Math.PI : 0));
     const gait = running ? 1 : 0.015;
     limb.pivot.rotation.z = stride * (fleeing ? 0.66 : 0.48) * gait;
-    limb.knee.rotation.z = Math.max(0, -stride) * (fleeing ? 0.78 : 0.58) * gait;
-    limb.shin.rotation.z = Math.max(0, -stride) * -0.24 * gait;
+    limb.knee.rotation.z = Math.max(0, -stride) * (fleeing ? 0.82 : 0.68) * gait;
+    limb.shin.rotation.z = Math.max(0, -stride) * -0.28 * gait;
   });
   bear.arms.forEach((limb, index) => {
     const swing = Math.sin(state.phase + (index ? 0 : Math.PI));
     const gait = running ? 1 : 0.015;
     limb.pivot.rotation.z = swing * (fleeing ? 0.50 : 0.34) * gait;
-    limb.elbow.rotation.z = Math.max(0, swing) * 0.30 * gait;
+    limb.elbow.rotation.z = Math.max(0, swing) * 0.34 * gait;
+    limb.forearm.rotation.z = -limb.side * Math.max(0, swing) * 0.14 * gait;
   });
   bear.shadow.scale.x = 1.2 + bounce * 0.28;
   bear.shadow.scale.y = 0.25 - bounce * 0.07;
@@ -628,7 +632,7 @@ pauseButton.addEventListener('click', () => {
     bear.character.position.y = -1.42;
     bear.torso.rotation.z = 0;
     bear.legs.forEach(l => { l.pivot.rotation.z = 0; l.knee.rotation.z = 0; l.shin.rotation.z = 0; });
-    bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; });
+    bear.arms.forEach(a => { a.pivot.rotation.z = 0; a.elbow.rotation.z = 0; a.forearm.rotation.z = 0; });
     bear.root.position.set(state.x, state.y, 0);
     setStatus('Прогулка на паузе', 'paused');
   } else {
