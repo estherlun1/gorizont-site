@@ -177,7 +177,12 @@ const state = {
 
 bear.root.position.set(state.x, state.y, 0);
 
+let lastStatus = '';
+let lastStatusKind = '';
 function setStatus(message, kind = 'ready') {
+  if (message === lastStatus && kind === lastStatusKind) return;
+  lastStatus = message;
+  lastStatusKind = kind;
   statusText.textContent = message;
   statusIndicator.classList.toggle('paused', kind === 'paused');
   statusIndicator.classList.toggle('error', kind === 'error');
@@ -396,8 +401,17 @@ pauseButton.addEventListener('click', () => {
 jumpButton.addEventListener('click', showJump);
 catchButton.addEventListener('click', catchBear);
 
+reducedMotion.addEventListener('change', event => {
+  state.paused = event.matches;
+  pauseButton.textContent = state.paused ? 'Продолжить' : 'Пауза';
+  setStatus(
+    state.paused ? 'Включено уменьшение движения — прогулка остановлена' : 'Медведь снова гуляет',
+    state.paused ? 'paused' : 'ready'
+  );
+});
+
 if (reducedMotion.matches) {
-  setStatus('Включено уменьшение движения — анимация ограничена', 'paused');
+  setStatus('Включено уменьшение движения — прогулка остановлена', 'paused');
   state.paused = true;
   pauseButton.textContent = 'Продолжить';
 } else {
