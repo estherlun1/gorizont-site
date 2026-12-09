@@ -49,7 +49,7 @@
     const mobile = w <= 700;
     const half = bearWrap.getBoundingClientRect().width * 0.52;
     if (mobile) {
-      const minY = Math.max(Math.min(card.bottom + 92, h - 82), h * 0.72);
+      const minY = Math.min(Math.max(card.bottom + 156, h * 0.80), h - 36);
       return {
         minX: Math.max(70, w * 0.23),
         maxX: Math.min(w - 70, w * 0.77),
