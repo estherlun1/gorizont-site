@@ -156,6 +156,9 @@ function createBear() {
   sphere(torso, [0, 1.18, 0], [0.65, 0.92, 0.45], fur, { outlineScale: 1.045 });
   sphere(torso, [0, 1.18, 0.405], [0.40, 0.69, 0.105], cream, { outlineColor: 0x98633e, outlineScale: 1.025 });
 
+  // The blue shoulder strap is part of the recognizable camp backpack silhouette.
+  tube(torso, [[0.38, 2.02, 0.31], [0.50, 1.78, 0.39], [0.54, 1.48, 0.43], [0.42, 1.20, 0.48]], 0.075, blue, { steps: 24, outline: true });
+
   // Soft fur tufts around the cheeks, kept graphic rather than realistic.
   for (const side of [-1, 1]) {
     const tuft = new THREE.ConeGeometry(0.14, 0.34, 7);
