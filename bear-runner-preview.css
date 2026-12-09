@@ -71,6 +71,8 @@ h1 em{font-style:normal;color:#e78649}
 .counter-card strong{font:700 32px/1 Oswald;color:#176458}
 .counter-foot{font-size:10px;color:#8a978c}
 .bottom-caption{position:absolute;left:clamp(20px,4vw,48px);right:clamp(20px,4vw,48px);bottom:20px;display:flex;justify-content:space-between;color:#789083;font-size:10px;font-weight:700;letter-spacing:.04em}
+.fallback-message{position:fixed;z-index:8;inset:auto 20px 20px 20px;padding:16px 18px;background:#fff2e8;border:1px solid #e7b18b;border-radius:16px;color:#70452f;box-shadow:0 12px 35px #49311c22;font-size:13px;line-height:1.5}
+.fallback-message strong,.fallback-message span{display:block}
 .no-script{position:fixed;z-index:9;left:20px;bottom:20px;padding:12px;background:#fff;border-radius:12px}
 @media(max-width:700px){
   body{overflow:hidden}
