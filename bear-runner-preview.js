@@ -95,14 +95,14 @@ function ellipsoid(parent, position, scale, color, options = {}) {
   );
 }
 
-function limbCapsule(parent, position, radius, length, color) {
+function limbCapsule(parent, position, radius, length, color, options = {}) {
   return makeShape(
     parent,
     new THREE.CapsuleGeometry(radius, length, 5, 14),
     toon(color),
     position,
     [1, 1, 1],
-    { outlineScale:1.035 }
+    { outline: options.outline ?? false, outlineScale: options.outlineScale ?? 1.035 }
   );
 }
 
@@ -141,53 +141,49 @@ function createBear() {
     outlineColor:0x896044, outlineScale:1.022, outline:true
   });
 
-  // Legs are pushed slightly outward and forward so thighs, knees and shins read as separate shapes.
+  // Legs sit in front of the belly and emerge from underneath the torso.
+  // Knee and shin meet as soft overlapping forms rather than separate round joint balls.
   const legs = [];
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.36, 0.77, 0.20);
+    hip.position.set(side * 0.31, 0.58, 0.49);
     torso.add(hip);
 
-    limbCapsule(hip, [0, -0.16, 0], 0.16, 0.26, fur);
+    limbCapsule(hip, [0, -0.12, 0], 0.17, 0.30, furLight);
     const knee = new THREE.Group();
-    knee.position.set(0, -0.34, 0.055);
+    knee.position.set(0, -0.25, 0.025);
     hip.add(knee);
-    ellipsoid(knee, [0, 0, 0.015], [0.17, 0.16, 0.16], furLight, { outlineScale:1.035 });
 
     const shin = new THREE.Group();
-    shin.position.set(0, -0.035, 0.035);
+    shin.position.set(0, -0.015, 0.035);
     knee.add(shin);
-    limbCapsule(shin, [0, -0.15, 0.02], 0.13, 0.22, furDark);
-    ellipsoid(shin, [side * 0.025, -0.29, 0.15], [0.22, 0.13, 0.27], furLight, { outlineScale:1.035 });
+    limbCapsule(shin, [0, -0.14, 0.015], 0.135, 0.24, furDark);
+    ellipsoid(shin, [side * 0.018, -0.29, 0.14], [0.22, 0.125, 0.27], furLight, { outlineScale:1.035 });
 
     legs.push({ pivot:hip, knee, shin, side });
   }
 
-  // The shoulders flare away from the ribs; the upper arms angle out,
-  // then the forearms bend back inward so the hands do not hang on top of the legs.
+  // Arms rest against the sides of the belly. Their two sections overlap smoothly.
+  // No separate shoulder or elbow balls: the bend comes from the actual limb geometry.
   const arms = [];
   for (const side of [-1, 1]) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.50, 1.82, 0.38);
+    shoulder.position.set(side * 0.50, 1.78, 0.40);
     torso.add(shoulder);
-    ellipsoid(shoulder, [0, 0, 0.015], [0.18, 0.17, 0.15], furLight, { outlineScale:1.025 });
 
-    const upperArm = limbCapsule(shoulder, [side * 0.10, -0.16, 0.035], 0.145, 0.27, furLight);
-    upperArm.rotation.z = side * 0.58;
-    if (upperArm.userData.outline) upperArm.userData.outline.rotation.z = side * 0.58;
+    const upperArm = limbCapsule(shoulder, [side * 0.025, -0.145, 0.015], 0.145, 0.27, furLight);
+    upperArm.rotation.z = side * 0.22;
 
     const elbow = new THREE.Group();
-    elbow.position.set(side * 0.23, -0.31, 0.08);
+    elbow.position.set(side * 0.075, -0.285, 0.045);
     shoulder.add(elbow);
-    ellipsoid(elbow, [0, 0, 0], [0.145, 0.145, 0.14], furLight, { outlineScale:1.025 });
 
     const forearm = new THREE.Group();
-    forearm.position.set(0, -0.035, 0.035);
+    forearm.position.set(0, -0.025, 0.025);
     elbow.add(forearm);
-    const lowerArm = limbCapsule(forearm, [-side * 0.035, -0.145, 0.025], 0.125, 0.22, furLight);
-    lowerArm.rotation.z = -side * 0.20;
-    if (lowerArm.userData.outline) lowerArm.userData.outline.rotation.z = -side * 0.20;
-    ellipsoid(forearm, [-side * 0.065, -0.30, 0.12], [0.17, 0.16, 0.16], fur, { outlineScale:1.035 });
+    const lowerArm = limbCapsule(forearm, [-side * 0.018, -0.125, 0.02], 0.125, 0.245, furLight);
+    lowerArm.rotation.z = -side * 0.18;
+    ellipsoid(forearm, [-side * 0.025, -0.265, 0.105], [0.155, 0.145, 0.15], fur, { outline:false });
 
     arms.push({ pivot:shoulder, elbow, forearm, side });
   }
@@ -569,16 +565,16 @@ function updateBear(dt, now) {
   bear.legs.forEach((limb, index) => {
     const stride = Math.sin(state.phase + (index ? Math.PI : 0));
     const gait = running ? 1 : 0.015;
-    limb.pivot.rotation.z = stride * (fleeing ? 0.66 : 0.48) * gait;
-    limb.knee.rotation.z = Math.max(0, -stride) * (fleeing ? 0.82 : 0.68) * gait;
-    limb.shin.rotation.z = Math.max(0, -stride) * -0.28 * gait;
+    limb.pivot.rotation.z = stride * (fleeing ? 0.62 : 0.34) * gait;
+    limb.knee.rotation.z = Math.max(0, -stride) * (fleeing ? 0.58 : 0.34) * gait;
+    limb.shin.rotation.z = Math.max(0, -stride) * -0.18 * gait;
   });
   bear.arms.forEach((limb, index) => {
     const swing = Math.sin(state.phase + (index ? 0 : Math.PI));
     const gait = running ? 1 : 0.015;
-    limb.pivot.rotation.z = swing * (fleeing ? 0.50 : 0.34) * gait;
-    limb.elbow.rotation.z = Math.max(0, swing) * 0.34 * gait;
-    limb.forearm.rotation.z = -limb.side * Math.max(0, swing) * 0.14 * gait;
+    limb.pivot.rotation.z = swing * (fleeing ? 0.42 : 0.22) * gait;
+    limb.elbow.rotation.z = -Math.max(0, swing) * (fleeing ? 0.34 : 0.20) * gait;
+    limb.forearm.rotation.z = -limb.side * Math.max(0, swing) * 0.08 * gait;
   });
   bear.shadow.scale.x = 1.2 + bounce * 0.28;
   bear.shadow.scale.y = 0.25 - bounce * 0.07;
