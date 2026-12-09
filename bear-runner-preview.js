@@ -114,7 +114,7 @@
 
   function bounds() {
     const card = document.querySelector('.intro-card').getBoundingClientRect();
-    const {width} = characterSize();
+    const {width,height} = getDrawMetrics();
     if (viewWidth <= 700) {
       const minY = Math.min(Math.max(card.bottom + 126, viewHeight * .78), viewHeight - 40);
       return {
