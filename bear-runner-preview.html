@@ -14,71 +14,20 @@
 <body>
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
-
-  <div id="bear-stage" aria-label="Интерактивный медведь">
-    <div class="bear-wrap idle" id="bear-wrap">
-      <div class="bear-shadow" aria-hidden="true"></div>
-      <svg class="bear-svg" id="bear-svg" viewBox="0 0 300 390" role="img" aria-label="Рисованный коричневый медведь">
-        <g class="bear-tail"><path d="M215 269c18-14 40-7 43 12 3 17-11 30-28 25-16-5-25-23-15-37Z" fill="#955b39" stroke="#67432f" stroke-width="4" stroke-linejoin="round"/></g>
-        <g class="bear-back-leg">
-          <path d="M91 286c-9 22-12 42-4 58 8 15 31 19 47 11 14-7 18-21 13-38l-12-36Z" fill="#925a39" stroke="#67432f" stroke-width="4" stroke-linejoin="round"/>
-          <path d="M78 337c-6 15 1 27 17 30l35 0c12-1 18-8 15-17-4-10-19-15-37-15Z" fill="#a96c43" stroke="#67432f" stroke-width="4" stroke-linejoin="round"/>
-        </g>
-        <g class="bear-front-leg">
-          <path d="M154 291c-5 25-8 49-2 65 7 19 35 23 51 9 10-9 10-26 5-43l-9-33Z" fill="#a96c43" stroke="#67432f" stroke-width="4" stroke-linejoin="round"/>
-          <path d="M154 349c-8 14-1 25 14 29l35 0c15-1 21-10 15-20-5-9-19-13-37-14Z" fill="#ba7c4c" stroke="#67432f" stroke-width="4" stroke-linejoin="round"/>
-        </g>
-        <path class="bear-body" d="M94 133c-20 13-31 38-32 70l-3 85c-1 39 22 62 57 64l75 0c35-2 58-26 56-64l-4-84c-2-32-14-57-36-71-18-11-94-12-113 0Z" fill="#a96d43" stroke="#67432f" stroke-width="5" stroke-linejoin="round"/>
-        <path class="bear-belly" d="M111 194c6-17 72-20 82 0 9 18 14 58 11 94-2 27-16 42-47 44-31 0-48-15-50-42-3-39-3-78 4-96Z" fill="#edc99b" stroke="#805638" stroke-width="3.5" stroke-linejoin="round"/>
-        <g class="bear-arm bear-arm-left">
-          <path d="M81 160c-18 12-29 36-26 62 2 17 10 29 24 30 14 0 20-12 20-29l4-48Z" fill="#a96d43" stroke="#67432f" stroke-width="4.5" stroke-linejoin="round"/>
-          <path d="M69 238c-10 5-13 18-6 26 8 9 25 7 33-1 7-8 5-20-4-25Z" fill="#ba7c4c" stroke="#67432f" stroke-width="3.5"/>
-          <path d="M67 251l8 3m5-4 5 4" stroke="#70472f" stroke-width="2.5" stroke-linecap="round"/>
-        </g>
-        <g class="bear-arm bear-arm-right">
-          <path d="M211 160c18 12 29 36 26 62-2 17-10 29-24 30-14 0-20-12-20-29l-4-48Z" fill="#a96d43" stroke="#67432f" stroke-width="4.5" stroke-linejoin="round"/>
-          <path d="M223 238c10 5 13 18 6 26-8 9-25 7-33-1-7-8-5-20 4-25Z" fill="#ba7c4c" stroke="#67432f" stroke-width="3.5"/>
-          <path d="M225 251l-8 3m-5-4-5 4" stroke="#70472f" stroke-width="2.5" stroke-linecap="round"/>
-        </g>
-        <g id="bear-head">
-          <path d="M89 70c-4-22 8-39 24-41 17-2 29 10 29 27h17c0-17 13-29 29-27 18 2 29 19 25 41 18 18 24 42 17 64-9 29-37 43-80 43s-71-14-80-43c-7-22-1-46 19-64Z" fill="#a96d43" stroke="#67432f" stroke-width="5" stroke-linejoin="round"/>
-          <path d="M100 58c-1-12 5-20 13-20 9 0 15 8 15 19" fill="none" stroke="#70472f" stroke-width="7" stroke-linecap="round"/>
-          <path d="M172 57c1-12 7-19 15-19 9 0 14 8 13 20" fill="none" stroke="#70472f" stroke-width="7" stroke-linecap="round"/>
-          <path d="M100 57c2-9 8-14 14-14 6 0 10 5 11 13" fill="none" stroke="#d99d77" stroke-width="5" stroke-linecap="round"/>
-          <path d="M175 56c2-8 6-13 12-13 6 0 11 5 12 14" fill="none" stroke="#d99d77" stroke-width="5" stroke-linecap="round"/>
-          <g id="bear-eyes">
-            <ellipse cx="124" cy="104" rx="6.5" ry="8.5" fill="#211915"/>
-            <ellipse cx="176" cy="104" rx="6.5" ry="8.5" fill="#211915"/>
-            <circle cx="126" cy="101" r="2" fill="#fff8e9"/>
-            <circle cx="178" cy="101" r="2" fill="#fff8e9"/>
-          </g>
-          <ellipse cx="104" cy="130" rx="13" ry="8" fill="#d98667" opacity=".58"/>
-          <ellipse cx="196" cy="130" rx="13" ry="8" fill="#d98667" opacity=".58"/>
-          <path d="M128 128c4-13 40-15 45 0 3 11-8 22-22 23-14 0-27-10-23-23Z" fill="#edc99b"/>
-          <path d="M143 125c0-6 15-9 20-2 4 6-3 13-10 13-7 0-13-5-10-11Z" fill="#2b1d17"/>
-          <path d="M153 136v8m0 0c-5 8-12 7-16 2m16-2c5 8 12 7 16 2" fill="none" stroke="#67432f" stroke-width="3" stroke-linecap="round"/>
-        </g>
-        <g class="pencil-lines" fill="none" stroke="#784d33" stroke-width="2.2" stroke-linecap="round" opacity=".52">
-          <path d="M84 190l-5 19m9-14-3 16M216 190l5 19m-9-14 3 16"/>
-          <path d="M113 319l-2 11m9-9-1 10m64-10 2 10m8-11 3 10"/>
-          <path d="M111 77c5-5 10-8 16-9m47 0c7 1 11 4 15 9"/>
-        </g>
-      </svg>
-    </div>
-  </div>
+  <canvas id="bear-stage" aria-label="Интерактивный медведь"></canvas>
 
   <main class="preview-shell">
     <a class="back-link" href="./index.html">← Вернуться на сайт «Горизонт»</a>
     <section class="intro-card" aria-labelledby="page-title">
-      <div class="eyebrow"><span class="eyebrow-dot"></span> РИСОВАННЫЙ ПРОТОТИП</div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span> ОРИГИНАЛЬНЫЙ МЕДВЕДЬ «ГОРИЗОНТА»</div>
       <h1 id="page-title">Медведь<br><em>на прогулке</em></h1>
-      <p class="lead">Теперь он плоский и рисованный — как персонаж нашей истории. И смотрит прямо на тебя.</p>
+      <p class="lead">Используем нашего настоящего медведя — с рюкзаком и компасом, без изменения его рисунка.</p>
       <div class="status-line">
         <span class="status-indicator" id="status-indicator"></span>
         <span id="status-text">Медведь уже гуляет!</span>
       </div>
       <div class="divider"></div>
-      <p class="instructions"><strong>Попробуй поймать медведя.</strong><br>Он следит за курсором и замечает, когда ты подходишь ближе. Нажми на него или коснись, чтобы поймать.</p>
+      <p class="instructions"><strong>Попробуй поймать медведя.</strong><br>Когда ты приблизишь курсор, он заметит тебя, посмотрит в твою сторону и попробует убежать. Нажми на него или коснись, чтобы поймать.</p>
       <div class="controls">
         <button class="control-button primary" id="pause-button" type="button">Пауза</button>
         <button class="control-button" id="jump-button" type="button">Показать прыжок</button>
@@ -100,7 +49,7 @@
 
     <div class="bottom-caption">
       <span>МАУ «Горизонт»</span>
-      <span>Рисованная графика · CSS-анимация</span>
+      <span>Оригинальные иллюстрации и кадры движения</span>
     </div>
   </main>
 
