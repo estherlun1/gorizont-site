@@ -60,16 +60,16 @@ jobs:
       - name: Apply and verify auth_sessions
         shell: bash
         env:
-          YC_IAM_TOKEN: \${{ steps.yandex-iam.outputs.token }}
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
         run: |
           set -euo pipefail
-          if [[ -z "\${YC_IAM_TOKEN:-}" ]]; then
+          if [[ -z "${YC_IAM_TOKEN:-}" ]]; then
             echo "::error::Yandex Cloud did not return an IAM token."
             exit 1
           fi
           echo "::add-mask::$YC_IAM_TOKEN"
           YC=(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID")
-          "\${YC[@]}" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          "${YC[@]}" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
           STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb.json")"
           if [[ "$STATUS" != "RUNNING" ]]; then
             echo "::error::Test database is not RUNNING (status: $STATUS)."
