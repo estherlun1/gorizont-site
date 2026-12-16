@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Войти по карточке — Горизонт</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--green:#244c3b;--orange:#f36f3d;--ink:#20302d;--cream:#fffaf1}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100svh;display:grid;place-items:center;padding:22px;background:#dff0e9;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+    main{width:min(480px,100%);background:var(--cream);padding:clamp(24px,6vw,42px);border-radius:28px;box-shadow:0 18px 50px #244c3b18}
+    .mark{font-size:38px}.eyebrow{margin:8px 0;color:var(--orange);font-size:11px;font-weight:800;letter-spacing:.13em}
+    h1{font:600 32px Oswald,sans-serif;margin:0 0 10px}.intro{line-height:1.6;color:#5a6b60;font-size:14px}
+    label{display:grid;gap:7px;margin:17px 0 0;font-size:13px;font-weight:700}
+    input{width:100%;padding:14px;border:1px solid #d6dfd5;border-radius:12px;background:white;font:600 15px Inter;letter-spacing:.04em}
+    button{width:100%;border:0;border-radius:999px;padding:15px;margin-top:20px;background:var(--orange);color:white;font:800 14px Inter;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}
+    #message{min-height:24px;margin:15px 0 0;font-size:13px;line-height:1.5;color:#47734f}
+    .foot{margin-top:22px;text-align:center;font-size:12px}.foot a{color:var(--green);font-weight:700;text-decoration:none}
+    .security-note{padding:12px 14px;border-radius:12px;background:#f2eee3;font-size:12px;line-height:1.5;color:#6b6253;margin-top:18px}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">🌲</div>
+    <p class="eyebrow">ЛАГЕРЬ «ГОРИЗОНТ»</p>
+    <h1>Твоя игровая карточка</h1>
+    <p class="intro">Отсканируй QR-код на карточке. Если камера не открыла ссылку, введи номер карточки и код восстановления вручную.</p>
+    <form id="walletForm">
+      <label>Номер карточки
+        <input id="walletNumber" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="Например, wallet_7K4D9Q2M" required>
+      </label>
+      <label>Код восстановления
+        <input id="recoveryCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Код с обратной стороны карточки" required>
+      </label>
+      <button id="connectButton" type="submit">Открыть мой профиль →</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <p class="security-note">Карточка — это ключ к твоему игровому кошельку. Не отправляй её фотографию другим людям. Если карточка потерялась, обратись к сотруднику лагеря.</p>
+    <div class="foot"><a href="./index.html">← На главную</a></div>
+  </main>
+  <script type="module" src="./wallet-login.js"></script>
+</body>
+</html>

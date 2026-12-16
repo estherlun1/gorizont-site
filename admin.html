@@ -41,6 +41,26 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 .access-actions button.active{outline:3px solid #f3b08d;outline-offset:2px}
 #accessModeStatus{font-size:13px;color:#52675b;margin:8px 0 0}
 
+
+/* QR wallet card printing */
+.wallet-card-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.wallet-card-tools label{display:grid;gap:6px;min-width:170px;font-size:13px;font-weight:700}
+.wallet-card-tools input{max-width:180px}
+.wallet-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:16px}
+.wallet-print-card{background:#fffaf1;border:1px solid #dfe5da;border-radius:18px;padding:16px;display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:center;break-inside:avoid;page-break-inside:avoid}
+.wallet-print-card img{width:112px;height:112px;object-fit:contain}
+.wallet-print-title{font:700 18px Oswald,sans-serif;color:#244c3b;margin-bottom:5px}
+.wallet-print-meta{font-size:11px;color:#657269;margin:3px 0}
+.wallet-print-secret{font:700 12px/1.6 monospace;letter-spacing:.04em;overflow-wrap:anywhere;color:#20302d}
+.wallet-print-warning{font-size:10px;line-height:1.35;color:#8a563e;margin-top:7px}
+@media print{
+ body.wallet-printing *{visibility:hidden!important}
+ body.wallet-printing #walletCardsPrintArea,body.wallet-printing #walletCardsPrintArea *{visibility:visible!important}
+ body.wallet-printing #walletCardsPrintArea{display:grid!important;position:absolute;left:0;top:0;width:100%;grid-template-columns:repeat(2,1fr);gap:8mm;padding:0!important;margin:0!important}
+ body.wallet-printing .wallet-print-card{border:1px solid #aaa;border-radius:4mm;min-height:48mm;box-shadow:none;padding:4mm;grid-template-columns:34mm 1fr}
+ body.wallet-printing .wallet-print-card img{width:34mm;height:34mm}
+}
+
 </style>
 </head>
 <body>
@@ -57,7 +77,21 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <section id="dashboard" class="panel hidden">
 <h1>Участники лагеря · модерация</h1>
 <p class="muted">Поиск работает по настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
-<div class="toolbar"><input id="search" type="search" placeholder="Поиск: имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Поиск: номер карточки или игровой ник"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
+<section id="walletCardsPanel" class="panel" style="margin-top:22px;padding:22px">
+<h2>Игровые карточки с QR-кодом</h2>
+<p class="muted">Выпусти карточки заранее и передай детям. На карточке нет ФИО, телефона или электронной почты. QR-код и код восстановления дают доступ к кошельку — не публикуй их и не отправляй в общие чаты.</p>
+<div class="wallet-card-tools">
+<label for="walletCardCount">Сколько карточек выпустить
+<input id="walletCardCount" type="number" min="1" max="50" value="10">
+</label>
+<button id="walletCardsGenerate" type="button">Создать карточки</button>
+<button id="walletCardsPrint" type="button" class="secondary" disabled>Распечатать</button>
+<button id="walletCardsClear" type="button" class="secondary" disabled>Скрыть коды</button>
+</div>
+<p id="walletCardsStatus" class="muted" role="status">Карточки выпускаются только для сотрудников с правами администратора или создателя.</p>
+<div id="walletCardsPrintArea" class="wallet-card-grid hidden"></div>
+</section>
 <section class="access-panel" aria-labelledby="accessHeading">
 <h2 id="accessHeading">Режим доступа к сайту</h2>
 <p class="muted">Переключение выполняется вручную. Администратор и создатель сохраняют полный доступ при любом режиме.</p>
@@ -68,7 +102,7 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 </div>
 <p id="accessModeStatus" role="status">Загружаем текущий режим…</p>
 </section>
-<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
+<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Номер карточки / логин</th><th>Роль</th><th>Баланс</th><th>Тип профиля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
 <section id="requestsPanel" class="panel hidden">
@@ -121,6 +155,60 @@ async function call(name,payload={}){
  if(!res.ok||data.error) throw new Error(data.error||"Не удалось выполнить запрос.");
  return data;
 }
+
+// QR wallet cards. Recovery codes are displayed once and only in the staff session.
+let walletQrModule = null;
+function base64Url(value){return btoa(value).replace(/=/g,"").split("+").join("-").split("/").join("_");}
+function formatRecoveryCode(value){return String(value).match(/.{1,4}/g)?.join(" ")||value;}
+async function renderWalletCards(cards){
+ if(!walletQrModule){walletQrModule=await import("https://esm.sh/qrcode@1.5.4");}
+ const toDataURL=walletQrModule.toDataURL||walletQrModule.default?.toDataURL;
+ if(typeof toDataURL!=="function") throw new Error("Не удалось загрузить генератор QR-кодов.");
+ const area=$("walletCardsPrintArea");area.replaceChildren();
+ for(const card of cards){
+  const payload=base64Url(JSON.stringify({v:1,u:card.username,p:card.recovery_code}));
+  const qrUrl=new URL("./wallet.html",window.location.href);qrUrl.hash="key="+payload;
+  const image=await toDataURL(qrUrl.href,{width:320,margin:1,errorCorrectionLevel:"H"});
+  const article=document.createElement("article");article.className="wallet-print-card";
+  const qr=document.createElement("img");qr.src=image;qr.alt="QR-код игровой карточки";
+  const details=document.createElement("div");
+  const title=document.createElement("div");title.className="wallet-print-title";title.textContent="ГОРИЗОНТ · ИГРОВАЯ КАРТОЧКА";
+  const number=document.createElement("p");number.className="wallet-print-meta";number.textContent="Номер: "+card.username;
+  const label=document.createElement("p");label.className="wallet-print-meta";label.textContent="Код восстановления:";
+  const secret=document.createElement("div");secret.className="wallet-print-secret";secret.textContent=formatRecoveryCode(card.recovery_code);
+  const warning=document.createElement("p");warning.className="wallet-print-warning";warning.textContent="Храни карточку в секрете. Она открывает доступ к игровому кошельку.";
+  details.append(title,number,label,secret,warning);article.append(qr,details);area.append(article);
+ }
+ area.classList.remove("hidden");
+ $("walletCardsPrint").disabled=false;$("walletCardsClear").disabled=false;
+}
+$("walletCardsGenerate").addEventListener("click",async()=>{
+ const count=Number($("walletCardCount").value);
+ if(!Number.isInteger(count)||count<1||count>50){status("Можно выпустить от 1 до 50 карточек.",true,"walletCardsStatus");return;}
+ const generate=$("walletCardsGenerate");generate.disabled=true;generate.textContent="Выпускаем…";
+ $("walletCardsPrint").disabled=true;$("walletCardsClear").disabled=true;
+ $("walletCardsPrintArea").replaceChildren();$("walletCardsPrintArea").classList.add("hidden");
+ status("Создаём карточки…",false,"walletCardsStatus");
+ try{
+  const result=await call("admin-create-wallets",{count});
+  await renderWalletCards(result.cards||[]);
+  status("Готово: выпущено карточек — "+Number(result.count||0)+". Коды восстановления показаны только сейчас. Распечатай и раздай карточки, затем нажми «Скрыть коды».",false,"walletCardsStatus");
+ }catch(error){status(error.message||"Не удалось выпустить карточки.",true,"walletCardsStatus");}
+ finally{generate.disabled=false;generate.textContent="Создать карточки";}
+});
+$("walletCardsPrint").addEventListener("click",()=>{
+ if($("walletCardsPrintArea").children.length===0)return;
+ document.body.classList.add("wallet-printing");
+ const cleanup=()=>document.body.classList.remove("wallet-printing");
+ window.addEventListener("afterprint",cleanup,{once:true});
+ window.print();
+ setTimeout(cleanup,60000);
+});
+$("walletCardsClear").addEventListener("click",()=>{
+ $("walletCardsPrintArea").replaceChildren();$("walletCardsPrintArea").classList.add("hidden");
+ $("walletCardsPrint").disabled=true;$("walletCardsClear").disabled=true;
+ status("Коды скрыты. Если карточки не были распечатаны, выпусти новые.",false,"walletCardsStatus");
+});
 async function loadAccessMode(){
  try{
   const data=await call("admin-manage-site-access");
@@ -178,7 +266,7 @@ function render(){
   const balanceCell=document.createElement("td");balanceCell.style.fontWeight="700";balanceCell.style.whiteSpace="nowrap";
   const regularBalance=document.createElement("div");regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";balanceCell.append(regularBalance);
   const winterBalance=document.createElement("small");winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";winterBalance.style.cssText="display:block;color:#758078;font-size:10px;font-weight:500;margin-top:4px";balanceCell.append(winterBalance);
-  const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=p.must_change_password?"Ожидает смены пароля":"Обычный пароль";state.append(pill);
+  const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=String(p.username||"").startsWith("wallet_")?"QR-карточка":(p.must_change_password?"Ожидает смены пароля":"Обычный пароль");state.append(pill);
   const action=document.createElement("td");const wrap=document.createElement("div");wrap.className="row-actions";
   const saveNick=document.createElement("button");saveNick.type="button";saveNick.textContent="Сохранить ник";saveNick.addEventListener("click",async()=>{saveNick.disabled=true;try{const r=await call("admin-moderate-nickname",{participant_id:p.id,nickname:nickInput.value,reason:"Изменение ника администратором"});p.nickname=r.nickname;name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");status("Игровой ник изменён.",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{saveNick.disabled=false;}});wrap.append(saveNick);
   const pointsActions=document.createElement("div");pointsActions.className="point-actions";
@@ -219,7 +307,7 @@ function render(){
   );
   wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
-  const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
+  if(!String(p.username||"").startsWith("wallet_")){const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);}action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
  }
  if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
 }

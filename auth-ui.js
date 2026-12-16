@@ -728,11 +728,16 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     event.preventDefault();
     if (busy || !loginForm.reportValidity()) return;
     const form = new FormData(loginForm);
+    const username = String(form.get("username") || "").trim().toLowerCase();
+    const rawPassword = String(form.get("password") || "");
     const payload = {
-      username: String(form.get("username") || "").trim().toLowerCase(),
-      password: String(form.get("password") || ""),
+      username,
+      // Printed wallet keys are grouped with spaces on the card; normalize only wallet credentials.
+      password: username.startsWith("wallet_")
+        ? rawPassword.toUpperCase().replace(/[^A-Z2-9]/g, "")
+        : rawPassword,
     };
-    setBusy(true); setStatus("Проверяем логин и пароль...");
+    setBusy(true); setStatus("Проверяем номер карточки и код...");
     try {
       const data = await callFunction("login-user", payload);
       if (data.must_change_password) {
@@ -819,7 +824,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if (error) return setStatus("Не удалось выйти. Попробуй ещё раз.", true);
     localStorage.removeItem("gorizont-participant");
     showProfile(null);
-    tab("register");
+    if (tabs) tabs.hidden = true;
+  if (registerTab) registerTab.hidden = true;
+  tab("login");
     setStatus("Ты вышел из аккаунта.");
   });
 
@@ -877,7 +884,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     getParticipant: () => participant,
     signOut: async () => supabase.auth.signOut(),
   };
-  tab("register");
+  if (tabs) tabs.hidden = true;
+  if (registerTab) registerTab.hidden = true;
+  tab("login");
   if (new URLSearchParams(window.location.search).get("auth") === "login") {
     tab("login");
     open();
