@@ -30,7 +30,7 @@ async function connectWallet(username, recoveryCode) {
   const cleanUsername = String(username || "").trim().toLowerCase();
   const cleanCode = normalizeCode(recoveryCode);
 
-  if (!/^wallet_[a-hj-np-z2-9]{10}$/.test(cleanUsername) || cleanCode.length !== 24) {
+  if (!/^wallet_[a-hj-np-z2-9]{10}$/.test(cleanUsername) || cleanCode.length !== 16) {
     throw new Error("Проверь номер карточки и код восстановления.");
   }
 
