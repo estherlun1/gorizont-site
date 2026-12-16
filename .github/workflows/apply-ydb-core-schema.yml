@@ -59,7 +59,9 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
-          "$YDB_BIN" --version
+          echo "YDB CLI installed at $YDB_BIN"
+          "$YDB_BIN" --help >/dev/null
+          echo "YDB CLI executable is ready."
 
       - name: Apply schema and verify tables
         shell: bash
