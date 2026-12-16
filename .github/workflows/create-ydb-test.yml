@@ -1,6 +1,11 @@
 name: Create test YDB database
 
 on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/create-ydb-test.yml"
   workflow_dispatch:
 
 permissions:
