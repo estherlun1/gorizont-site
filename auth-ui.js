@@ -819,7 +819,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if (error) return setStatus("Не удалось выйти. Попробуй ещё раз.", true);
     localStorage.removeItem("gorizont-participant");
     showProfile(null);
-    tab("register");
+    if (tabs) tabs.hidden = true;
+  if (registerTab) registerTab.hidden = true;
+  tab("login");
     setStatus("Ты вышел из аккаунта.");
   });
 
