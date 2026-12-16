@@ -70,7 +70,7 @@ jobs:
             --location "$YDB_LOCATION" \
             --deletion-protection \
             --sls-storage-size 1GB \
-            --sls-enable-throttling-rcu true \
+            --sls-enable-throttling-rcu=true \
             --sls-throttling-rcu 1 \
             --format json
 
