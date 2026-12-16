@@ -45,8 +45,16 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ydb-cli"
           curl -sSL https://install.ydb.tech/cli | bash
-          command -v ydb
-          ydb --version
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$YDB_BIN" ]]; then
+            echo "::error::YDB CLI executable was not found after installation."
+            exit 1
+          fi
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+          "$YDB_BIN" --version
 
       - name: Apply schema and verify tables
         shell: bash
