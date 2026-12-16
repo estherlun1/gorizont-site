@@ -77,7 +77,7 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <section id="dashboard" class="panel hidden">
 <h1>Участники лагеря · модерация</h1>
 <p class="muted">Поиск работает по настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
-<div class="toolbar"><input id="search" type="search" placeholder="Поиск: имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Поиск: номер карточки или игровой ник"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
 <section id="walletCardsPanel" class="panel" style="margin-top:22px;padding:22px">
 <h2>Игровые карточки с QR-кодом</h2>
 <p class="muted">Выпусти карточки заранее и передай детям. На карточке нет ФИО, телефона или электронной почты. QR-код и код восстановления дают доступ к кошельку — не публикуй их и не отправляй в общие чаты.</p>
@@ -102,7 +102,7 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 </div>
 <p id="accessModeStatus" role="status">Загружаем текущий режим…</p>
 </section>
-<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
+<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Номер карточки / логин</th><th>Роль</th><th>Баланс</th><th>Тип профиля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
 <section id="requestsPanel" class="panel hidden">
@@ -266,7 +266,7 @@ function render(){
   const balanceCell=document.createElement("td");balanceCell.style.fontWeight="700";balanceCell.style.whiteSpace="nowrap";
   const regularBalance=document.createElement("div");regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";balanceCell.append(regularBalance);
   const winterBalance=document.createElement("small");winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";winterBalance.style.cssText="display:block;color:#758078;font-size:10px;font-weight:500;margin-top:4px";balanceCell.append(winterBalance);
-  const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=p.must_change_password?"Ожидает смены пароля":"Обычный пароль";state.append(pill);
+  const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=String(p.username||"").startsWith("wallet_")?"QR-карточка":(p.must_change_password?"Ожидает смены пароля":"Обычный пароль");state.append(pill);
   const action=document.createElement("td");const wrap=document.createElement("div");wrap.className="row-actions";
   const saveNick=document.createElement("button");saveNick.type="button";saveNick.textContent="Сохранить ник";saveNick.addEventListener("click",async()=>{saveNick.disabled=true;try{const r=await call("admin-moderate-nickname",{participant_id:p.id,nickname:nickInput.value,reason:"Изменение ника администратором"});p.nickname=r.nickname;name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");status("Игровой ник изменён.",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{saveNick.disabled=false;}});wrap.append(saveNick);
   const pointsActions=document.createElement("div");pointsActions.className="point-actions";
@@ -307,7 +307,7 @@ function render(){
   );
   wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
-  const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
+  if(!String(p.username||"").startsWith("wallet_")){const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);}action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
  }
  if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
 }
