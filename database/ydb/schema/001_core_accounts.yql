@@ -1,0 +1,41 @@
+-- Core identity and profile schema for the isolated gorizont-test database.
+-- No production data is copied by this migration.
+-- YDB does not enforce PostgreSQL-style foreign keys; referential integrity
+-- is enforced by the backend transaction layer.
+
+CREATE TABLE IF NOT EXISTS accounts (
+    user_id Uuid NOT NULL,
+    username Utf8 NOT NULL,
+    password_hash String?,
+    password_hash_scheme Utf8?,
+    auth_state Utf8 NOT NULL,
+    must_reset_password Bool NOT NULL,
+    created_at Timestamp NOT NULL,
+    password_changed_at Timestamp?,
+    PRIMARY KEY (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS participants (
+    id Uuid NOT NULL,
+    full_name Utf8 NOT NULL,
+    nickname Utf8 NOT NULL,
+    username Utf8 NOT NULL,
+    status Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    must_change_password Bool NOT NULL,
+    temporary_password_expires_at Timestamp?,
+    temporary_password_claimed_at Timestamp?,
+    avatar_url Utf8?,
+    avatar_config Utf8 NOT NULL,
+    access_role Utf8 NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS staff_profiles (
+    user_id Uuid NOT NULL,
+    display_name Utf8 NOT NULL,
+    role Utf8 NOT NULL,
+    is_active Bool NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (user_id)
+);
