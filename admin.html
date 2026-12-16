@@ -158,7 +158,7 @@ async function call(name,payload={}){
 
 // QR wallet cards. Recovery codes are displayed once and only in the staff session.
 let walletQrModule = null;
-function base64Url(value){return btoa(value).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function base64Url(value){return btoa(value).replace(/=/g,"").split("+").join("-").split("/").join("_");}
 function formatRecoveryCode(value){return String(value).match(/.{1,4}/g)?.join(" ")||value;}
 async function renderWalletCards(cards){
  if(!walletQrModule){walletQrModule=await import("https://esm.sh/qrcode@1.5.4");}
