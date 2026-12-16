@@ -1,0 +1,15 @@
+-- Opaque auth sessions for the isolated YDB auth prototype.
+-- Never store raw access/refresh bearer tokens.
+-- The backend must atomically insert the access and refresh rows.
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash Utf8 NOT NULL,
+    session_id Utf8 NOT NULL,
+    user_id Uuid NOT NULL,
+    token_type Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    expires_at Timestamp NOT NULL,
+    revoked_at Timestamp?,
+    replaced_by_hash Utf8?,
+    PRIMARY KEY (token_hash)
+);
