@@ -15,7 +15,7 @@ Current flow:
 
 ## Critical migration constraints
 
-- Supabase Auth password hashes are not available through the normal Auth Admin user-list/export API as portable plaintext credentials. Do not assume existing passwords can be copied into a custom YDB auth table.
+- The normal Supabase Auth Admin user-list API does not provide portable plaintext passwords or a ready-to-import custom-auth credential set. Supabase documents that auth.users can be queried through the SQL Editor and exported; if password-hash migration is considered, first inspect the actual encrypted_password values, algorithm/version/parameters, and compatibility under a controlled offline test. Never assume hashes are portable, and never expose them in logs, repository files, or browser code.
 - Never store plaintext passwords or reversible password values in YDB, logs, GitHub Actions output, or browser storage.
 - The current auth-ui.js is coupled to Supabase sessions and Data API calls. Merely changing the login endpoint is insufficient; session lifecycle, profile reads, balance/history reads, and every protected Edge Function call must move to the new auth/API layer together.
 - Existing user UUIDs must remain unchanged because participants.id is referenced by many other tables and by the current auth identity.
