@@ -157,20 +157,41 @@ async function call(name,payload={}){
 }
 
 // QR wallet cards. Recovery codes are displayed once and only in the staff session.
+// If the QR library/CDN is unavailable, the card remains printable with manual credentials.
 let walletQrModule = null;
+let walletQrLoadAttempted = false;
 function base64Url(value){return btoa(value).replace(/=/g,"").split("+").join("-").split("/").join("_");}
 function formatRecoveryCode(value){return String(value).match(/.{1,4}/g)?.join(" ")||value;}
 async function renderWalletCards(cards){
- if(!walletQrModule){walletQrModule=await import("https://esm.sh/qrcode@1.5.4");}
- const toDataURL=walletQrModule.toDataURL||walletQrModule.default?.toDataURL;
- if(typeof toDataURL!=="function") throw new Error("Не удалось загрузить генератор QR-кодов.");
+ if(!Array.isArray(cards)||cards.length===0) throw new Error("Сервер не вернул созданные карточки.");
+ let toDataURL=null;
+ if(!walletQrLoadAttempted){
+  walletQrLoadAttempted=true;
+  try{walletQrModule=await import("https://esm.sh/qrcode@1.5.4");}catch(error){console.warn("QR library is unavailable; using manual card credentials.");}
+ }
+ toDataURL=walletQrModule?.toDataURL||walletQrModule?.default?.toDataURL||null;
+ let allQrGenerated=typeof toDataURL==="function";
  const area=$("walletCardsPrintArea");area.replaceChildren();
  for(const card of cards){
-  const payload=base64Url(JSON.stringify({v:1,u:card.username,p:card.recovery_code}));
-  const qrUrl=new URL("./wallet.html",window.location.href);qrUrl.hash="key="+payload;
-  const image=await toDataURL(qrUrl.href,{width:320,margin:1,errorCorrectionLevel:"H"});
+  let image=null;
+  if(toDataURL){
+   try{
+    const payload=base64Url(JSON.stringify({v:1,u:card.username,p:card.recovery_code}));
+    const qrUrl=new URL("./wallet.html",window.location.href);qrUrl.hash="key="+payload;
+    image=await toDataURL(qrUrl.href,{width:320,margin:1,errorCorrectionLevel:"H"});
+   }catch(error){allQrGenerated=false;console.warn("QR generation failed for one wallet card.");}
+  }else{
+   allQrGenerated=false;
+  }
   const article=document.createElement("article");article.className="wallet-print-card";
-  const qr=document.createElement("img");qr.src=image;qr.alt="QR-код игровой карточки";
+  let qr;
+  if(image){
+   qr=document.createElement("img");qr.src=image;qr.alt="QR-код игровой карточки";
+  }else{
+   qr=document.createElement("div");
+   qr.textContent="QR-код недоступен. Введи номер и код вручную.";
+   qr.style.cssText="width:112px;height:112px;display:grid;place-items:center;padding:8px;text-align:center;background:#f2eee3;border-radius:10px;color:#52675b;font-size:10px;line-height:1.35";
+  }
   const details=document.createElement("div");
   const title=document.createElement("div");title.className="wallet-print-title";title.textContent="ГОРИЗОНТ · ИГРОВАЯ КАРТОЧКА";
   const number=document.createElement("p");number.className="wallet-print-meta";number.textContent="Номер: "+card.username;
@@ -181,6 +202,7 @@ async function renderWalletCards(cards){
  }
  area.classList.remove("hidden");
  $("walletCardsPrint").disabled=false;$("walletCardsClear").disabled=false;
+ return allQrGenerated;
 }
 $("walletCardsGenerate").addEventListener("click",async()=>{
  const count=Number($("walletCardCount").value);
@@ -191,8 +213,12 @@ $("walletCardsGenerate").addEventListener("click",async()=>{
  status("Создаём карточки…",false,"walletCardsStatus");
  try{
   const result=await call("admin-create-wallets",{count});
-  await renderWalletCards(result.cards||[]);
-  status("Готово: выпущено карточек — "+Number(result.count||0)+". Коды восстановления показаны только сейчас. Распечатай и раздай карточки, затем нажми «Скрыть коды».",false,"walletCardsStatus");
+  const qrReady=await renderWalletCards(result.cards||[]);
+  if(qrReady){
+   status("Готово: выпущено карточек — "+Number(result.count||0)+". Коды восстановления показаны только сейчас. Распечатай и раздай карточки, затем нажми «Скрыть коды».",false,"walletCardsStatus");
+  }else{
+   status("Карточки созданы, но QR-коды не сформированы. Номер и код восстановления всё равно напечатаны на каждой карточке: их можно ввести вручную на странице wallet.html. Распечатай карточки и только затем нажми «Скрыть коды».",true,"walletCardsStatus");
+  }
  }catch(error){status(error.message||"Не удалось выпустить карточки.",true,"walletCardsStatus");}
  finally{generate.disabled=false;generate.textContent="Создать карточки";}
 });
