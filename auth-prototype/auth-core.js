@@ -31,7 +31,7 @@ export async function loginWithLegacyBcrypt({ username: rawUsername, password },
   if (!account || account.auth_state !== "active" ||
       account.password_hash_scheme !== "bcrypt" ||
       typeof account.password_hash !== "string" ||
-      !/^\\$2[aby]\\$\\d{2}\\$/.test(account.password_hash)) {
+      !/^\$2[aby]\$\d{2}\$/.test(account.password_hash)) {
     throw genericCredentialsError();
   }
 
