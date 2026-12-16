@@ -1,0 +1,147 @@
+-- Games, achievements, camp sessions, rewards, and virtual economy.
+-- Apply only to the isolated gorizont-test database.
+-- PostgreSQL foreign keys are documented but enforced by backend transactions in YDB.
+
+CREATE TABLE IF NOT EXISTS camp_sessions (
+    id Uuid NOT NULL,
+    name Utf8 NOT NULL,
+    start_date Date NOT NULL,
+    end_date Date NOT NULL,
+    status Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS enrollments (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    session_id Uuid NOT NULL,
+    squad_name Utf8?,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS games (
+    id Uuid NOT NULL,
+    slug Utf8 NOT NULL,
+    name Utf8 NOT NULL,
+    description Utf8?,
+    reward_points Int32 NOT NULL,
+    is_active Bool NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS game_results (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    game_id Uuid NOT NULL,
+    score Int32 NOT NULL,
+    completed Bool NOT NULL,
+    idempotency_key Utf8?,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS achievements (
+    id Uuid NOT NULL,
+    code Utf8 NOT NULL,
+    name Utf8 NOT NULL,
+    description Utf8?,
+    reward_points Int32 NOT NULL,
+    is_active Bool NOT NULL,
+    category Utf8 NOT NULL,
+    icon_path Utf8?,
+    is_secret Bool NOT NULL,
+    hint Utf8?,
+    sort_order Int32 NOT NULL,
+    criteria Utf8 NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS participant_achievements (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    achievement_id Uuid NOT NULL,
+    earned_at Timestamp NOT NULL,
+    level Int32 NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS point_transactions (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    amount Int32 NOT NULL,
+    transaction_type Utf8 NOT NULL,
+    description Utf8?,
+    idempotency_key Utf8?,
+    created_by Uuid?,
+    created_at Timestamp NOT NULL,
+    wallet_type Utf8 NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS products (
+    id Uuid NOT NULL,
+    name Utf8 NOT NULL,
+    description Utf8?,
+    price_points Int32 NOT NULL,
+    stock_quantity Int32 NOT NULL,
+    is_active Bool NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    product_id Uuid NOT NULL,
+    quantity Int32 NOT NULL,
+    unit_price_points Int32 NOT NULL,
+    total_points Int32 NOT NULL,
+    status Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    updated_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS game_weekly_rewards (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    game_id Uuid NOT NULL,
+    week_start Date NOT NULL,
+    points_awarded Int32 NOT NULL,
+    game_result_id Uuid?,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS game_daily_rewards (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    game_id Uuid NOT NULL,
+    reward_date Date NOT NULL,
+    points_awarded Int32 NOT NULL,
+    game_result_id Uuid?,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS achievement_progress (
+    participant_id Uuid NOT NULL,
+    achievement_id Uuid NOT NULL,
+    progress Int32 NOT NULL,
+    level Int32 NOT NULL,
+    updated_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, achievement_id)
+);
+
+CREATE TABLE IF NOT EXISTS achievement_events (
+    id Uuid NOT NULL,
+    participant_id Uuid NOT NULL,
+    event_type Utf8 NOT NULL,
+    event_key Utf8 NOT NULL,
+    payload Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (id)
+);
