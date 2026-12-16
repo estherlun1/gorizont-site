@@ -1,6 +1,11 @@
 name: Apply YDB core schema
 
 on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/apply-ydb-core-schema.yml"
   workflow_dispatch:
 
 permissions:
