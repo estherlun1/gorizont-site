@@ -47,3 +47,22 @@ No auth code has been deployed to Yandex Cloud. No Supabase production settings 
 
 ## Cost guardrail
 Do not create paid or always-on infrastructure. Before deploying a function or gateway, verify current pricing and free quotas for the exact billing account and configure no provisioned instances. If free operation cannot be confidently maintained, stop before deployment and ask for approval.
+
+## Source Auth audit (read-only; 2026-12-16)
+
+Queried aggregate metadata only. No emails, UUIDs, plaintext passwords, or hash values were selected or emitted.
+
+- auth.users: 6 total; all 6 have a non-empty password hash; all 6 have confirmed email timestamps.
+- Hash prefix distribution: all 6 use bcrypt prefix `$2a$` (only prefix/count inspected; full hashes were not exported). Supabase documents bcrypt password hashing and `auth.users.encrypted_password` storage.
+- auth.identities: 6 rows, all provider `email`.
+- public.participants: 5 rows; all 5 have a matching auth.users row.
+- One auth.users row has no participants row, but it does have a matching staff_profiles row. This is a staff/admin identity, not an orphan to discard.
+- staff_profiles contains 3 rows.
+
+### Consequence for password preservation
+
+Keeping existing passwords is technically feasible if the replacement auth service can verify bcrypt `$2a$` hashes using a vetted bcrypt implementation and preserves each user's existing UUID. On successful login, the service should rehash to its preferred current algorithm (e.g. Argon2id) and update the stored credential atomically. Do not copy bcrypt hashes into a browser, log them, or place them in GitHub artifacts.
+
+### Required next design decision
+
+The new YDB auth implementation must include both participant accounts and staff accounts. Do not limit credential migration to participants: the sixth account maps to staff_profiles and must retain its UUID and admin authorization. Build a read-only export/validation path first; do not export raw hashes or import credentials until the isolated target schema, bcrypt verifier, and staff authorization checks are reviewed.
