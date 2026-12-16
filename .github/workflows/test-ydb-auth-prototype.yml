@@ -29,8 +29,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: auth-prototype/package-lock.json
       - name: Install pinned dependency
         run: npm install --ignore-scripts --package-lock=false
       - name: Run authentication tests
