@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
           const walletCode = randomCode(10);
           const username = "wallet_" + walletCode.toLowerCase();
           const email = username + "@login.gorizont.invalid";
-          const recoveryCode = randomCode(24);
+          const recoveryCode = randomCode(16);
 
           const { data: account, error: accountError } = await admin.auth.admin.createUser({
             email,
