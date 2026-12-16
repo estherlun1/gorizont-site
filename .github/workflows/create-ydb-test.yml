@@ -77,3 +77,4 @@ jobs:
           echo "Reading back the created database details."
           "${YC[@]}" ydb database get "$YDB_NAME" --format json \
             | jq '{name, id, folder_id, status, endpoint, location_id, serverless_database}'
+
