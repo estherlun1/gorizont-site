@@ -884,7 +884,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     getParticipant: () => participant,
     signOut: async () => supabase.auth.signOut(),
   };
-  tab("register");
+  if (tabs) tabs.hidden = true;
+  if (registerTab) registerTab.hidden = true;
+  tab("login");
   if (new URLSearchParams(window.location.search).get("auth") === "login") {
     tab("login");
     open();
