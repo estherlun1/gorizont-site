@@ -36,12 +36,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
-            echo "::error::SUPABASE_DB_URL is missing or empty. Check repository Actions secrets."
+          if printenv SUPABASE_DB_URL >/dev/null; then
+            echo "SUPABASE_DB_URL environment variable: present"
+          else
+            echo "::error::SUPABASE_DB_URL environment variable: absent"
             exit 1
           fi
-          if [[ -z "${SUPABASE_CA_CERT:-}" ]]; then
-            echo "::error::SUPABASE_CA_CERT is missing or empty. Check repository Actions secrets."
+          if printenv SUPABASE_CA_CERT >/dev/null; then
+            echo "SUPABASE_CA_CERT environment variable: present"
+          else
+            echo "::error::SUPABASE_CA_CERT environment variable: absent"
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/supabase-check"
