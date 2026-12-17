@@ -162,7 +162,7 @@ export function createYdbEconomyRepository(sql) {
       const now = new Date(input.now ?? Date.now());
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
-          SELECT result_payload FROM operation_idempotency
+          SELECT participant_id, result_payload FROM operation_idempotency
           WHERE scope = ${"game_hint"} AND idempotency_key = ${input.idempotencyKey}
           LIMIT 1
         `);
