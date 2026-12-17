@@ -10,6 +10,7 @@ SCHEMA_FILES = [
     ROOT / "database/ydb/schema/002_games_achievements_economy.yql",
     ROOT / "database/ydb/schema/003_social_admin_notifications.yql",
     ROOT / "database/ydb/schema/004_auth_sessions.yql",
+    ROOT / "database/ydb/schema/005_economy_guards.yql",
 ]
 TYPE_MAP = {
     "uuid": "Uuid", "text": "Utf8", "integer": "Int32", "smallint": "Int16",
@@ -40,7 +41,7 @@ def main():
     ydb = parse_yql()
     src = {t["name"]: t for t in source["tables"]}
     missing_tables = sorted(set(src) - set(ydb))
-    extra_tables = sorted(set(ydb) - set(src) - {"accounts", "auth_sessions"})
+    extra_tables = sorted(set(ydb) - set(src) - {"accounts", "auth_sessions", "operation_idempotency", "daily_reward_claims", "weekly_reward_claims", "achievement_event_keys", "hint_attempt_state"})
     missing_columns, type_mismatches, nullable_mismatches, pk_mismatches = [], [], [], []
     fk_mapping_issues = []
     # Supabase Auth identities are represented by the custom YDB accounts table.
@@ -79,7 +80,7 @@ def main():
         "# YDB schema audit", "",
         f"- Source: {source['source']} (snapshot date: {source['captured_at']})",
         f"- Supabase public tables: {len(src)}",
-        f"- YDB DDL tables: {len(ydb)} (includes custom auth tables: accounts, auth_sessions)",
+        f"- YDB DDL tables: {len(ydb)} (includes custom auth/economy guard tables)",
         f"- Result: {'PASS' if issues == 0 else 'REVIEW REQUIRED'}",
         "", "## Table coverage",
         f"- Missing source tables: {len(missing_tables)}",
