@@ -1,0 +1,40 @@
+name: YDB schema audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "database/ydb/schema/**"
+      - "database/ydb/audit/**"
+      - "scripts/audit_ydb_schema.py"
+      - ".github/workflows/ydb-schema-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Compare Supabase schema snapshot with YDB DDL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run read-only schema audit
+        run: python scripts/audit_ydb_schema.py
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ydb-schema-audit-report
+          path: ydb-schema-audit-report.md
+          if-no-files-found: warn
+          retention-days: 14
