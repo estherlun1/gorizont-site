@@ -314,15 +314,20 @@ export function createYdbEconomyRepository(sql) {
         `;
         const unlocked = [];
         for (const achievement of defs?.[0] ?? []) {
+          const achievementId = achievement.id;
+          const achievementCode = achievement.code;
+          const achievementName = achievement.name;
+          const achievementRewardPoints = achievementRewardPoints;
+          const achievementIconPath = achievement.icon_path;
           const criteriaValue = achievement.criteria instanceof Uint8Array
             ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
           const criteria = typeof criteriaValue === "string" ? JSON.parse(criteriaValue) : criteriaValue;
           if (criteria?.event !== input.event) continue;
           const thresholds = criteria.thresholds ?? [1];
-          const rewards = criteria.rewards ?? [Number(achievement.reward_points ?? 0)];
+          const rewards = criteria.rewards ?? [Number(achievementRewardPoints)];
           const current = firstRow(await tx`
             SELECT progress, level FROM achievement_progress
-            WHERE participant_id = ${participantId} AND achievement_id = ${achievement.id}
+            WHERE participant_id = ${participantId} AND achievement_id = ${achievementId}
             LIMIT 1
           `);
           const oldProgress = Number(current?.progress ?? 0);
@@ -333,17 +338,17 @@ export function createYdbEconomyRepository(sql) {
             UPSERT INTO achievement_progress
               (participant_id, achievement_id, progress, level, updated_at)
             VALUES
-              (${participantId}, ${achievement.id}, ${nextProgress}, ${nextLevel}, ${now})
+              (${participantId}, ${achievementId}, ${nextProgress}, ${nextLevel}, ${now})
           `;
           if (nextLevel > oldLevel) {
             const existing = firstRow(await tx`
               SELECT id FROM participant_achievements
-              WHERE participant_id = ${participantId} AND achievement_id = ${achievement.id}
+              WHERE participant_id = ${participantId} AND achievement_id = ${achievementId}
               LIMIT 1
             `);
-            const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievement.code] ?? randomUUID());
+            const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievementCode] ?? randomUUID());
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
-              const amount = Number(rewards[level - 1] ?? achievement.reward_points ?? 0);
+              const amount = Number(rewards[level - 1] ?? achievementRewardPoints);
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
               if (amount > 0) {
                 await tx`
@@ -351,20 +356,20 @@ export function createYdbEconomyRepository(sql) {
                     (id, participant_id, amount, transaction_type, description,
                      idempotency_key, created_by, created_at, wallet_type)
                   VALUES
-                    (${new Uuid(input.transactionIds?.[achievement.code + ":" + level] ?? randomUUID())},
+                    (${new Uuid(input.transactionIds?.[achievementCode + ":" + level] ?? randomUUID())},
                      ${participantId}, ${amount}, ${"achievement"},
-                     ${"Достижение: " + achievement.name + (thresholds.length > 1 ? " · уровень " + level : "")},
-                     ${"achievement:" + input.participantId + ":" + achievement.code + ":" + level},
+                     ${"Достижение: " + achievementName + (thresholds.length > 1 ? " · уровень " + level : "")},
+                     ${"achievement:" + input.participantId + ":" + achievementCode + ":" + level},
                      NULL, ${now}, ${input.walletType ?? "regular"})
                 `;
               }
-              unlocked.push({ code: achievement.code, name: achievement.name, icon_path: achievement.icon_path, reward_points: amount, level });
+              unlocked.push({ code: achievementCode, name: achievementName, icon_path: achievementIconPath, reward_points: amount, level });
             }
             await tx`
               UPSERT INTO participant_achievements
                 (id, participant_id, achievement_id, earned_at, level)
               VALUES
-                (${earnedId}, ${participantId}, ${achievement.id}, ${now}, ${nextLevel})
+                (${earnedId}, ${participantId}, ${achievementId}, ${now}, ${nextLevel})
             `;
           }
         }
