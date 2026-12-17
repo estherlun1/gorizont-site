@@ -169,6 +169,23 @@ test("registration creates bcrypt account and rejects blocked nickname", async (
   }, repository, NOW), { statusCode: 400 });
 });
 
+test("registration rejects identities already present in migrated account tables", async () => {
+  const repository = {
+    async findBlockedNicknameTerms() { return []; },
+    async findAccountByUsername(username) { return username === "legacy_user" ? { user_id: USER_ID } : null; },
+    async findParticipantByNormalizedNickname(value) { return value === "legacykid" ? { id: USER_ID } : null; },
+    async createParticipantAccount() { throw new Error("must not create duplicate identity"); },
+  };
+  await assert.rejects(registerParticipant({
+    full_name: "New Participant", nickname: "Fresh Nick",
+    username: "legacy_user", password: "correct-horse-42",
+  }, repository, NOW), { statusCode: 409 });
+  await assert.rejects(registerParticipant({
+    full_name: "New Participant", nickname: "Legacy Kid",
+    username: "new_user", password: "correct-horse-42",
+  }, repository, NOW), { statusCode: 409 });
+});
+
 test("participant can change password only with current password and old sessions are revoked", async () => {
   const account = {
     user_id: USER_ID, username: "test_kid",
