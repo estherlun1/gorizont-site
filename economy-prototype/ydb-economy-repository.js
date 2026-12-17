@@ -1,4 +1,5 @@
 import { Uuid } from "@ydbjs/value/primitive";
+import { setTimeout as sleep } from "node:timers/promises";
 import { getDailyReward, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
 
 function firstRow(resultSets) {
@@ -9,6 +10,20 @@ function parsePayload(value) {
   if (!value) return null;
   try { return JSON.parse(value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value)); }
   catch { return null; }
+}
+
+async function runSerializable(sql, callback) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
+    } catch (error) {
+      const message = [error?.message, error?.cause?.message, error?.code, error?.cause?.code]
+        .filter(Boolean).join(" ");
+      const retryable = /transaction failed|locks invalidated|aborted|overloaded|temporarily unavailable/i.test(message);
+      if (!retryable || attempt >= 4) throw error;
+      await sleep(20 * (2 ** attempt));
+    }
+  }
 }
 
 function requireKey(key) {
@@ -37,7 +52,7 @@ export function createYdbEconomyRepository(sql) {
         throw new TypeError("rewardDate must be YYYY-MM-DD in Europe/Moscow");
       }
 
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async (tx) => {
+      return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT result_payload FROM operation_idempotency
           WHERE scope = ${"game_completion"} AND idempotency_key = ${input.idempotencyKey}
