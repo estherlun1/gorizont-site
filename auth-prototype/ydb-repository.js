@@ -80,6 +80,14 @@ export function createYdbAuthRepository(sql) {
         temporary_password_expires_at: row.temporary_password_expires_at,
         temporary_password_claimed_at: row.temporary_password_claimed_at };
     },
+    async findParticipantByNormalizedNickname(normalizedNickname) {
+      const result = await sql`SELECT id, nickname FROM participants`;
+      for (const row of result?.[0] ?? []) {
+        const normalized = String(row.nickname ?? "").toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
+        if (normalized === normalizedNickname) return { id: uuidValue(row.id), nickname: row.nickname };
+      }
+      return null;
+    },
     async findBlockedNicknameTerms() {
       const result = await sql`SELECT term FROM nickname_blocklist`;
       return (result?.[0] ?? []).map(row => textValue(row.term));
