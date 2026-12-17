@@ -314,7 +314,7 @@ export function createYdbEconomyRepository(sql) {
         `;
         const unlocked = [];
         for (const achievement of defs?.[0] ?? []) {
-          const achievementId = achievement.id;
+          const achievementId = String(achievement.id);
           const achievementCode = achievement.code;
           const achievementName = achievement.name;
           const achievementRewardPoints = Number(achievement.reward_points ?? 0);
@@ -327,7 +327,7 @@ export function createYdbEconomyRepository(sql) {
           const rewards = criteria.rewards ?? [Number(achievementRewardPoints)];
           const current = firstRow(await tx`
             SELECT progress, level FROM achievement_progress
-            WHERE participant_id = ${participantId} AND achievement_id = ${achievementId}
+            WHERE participant_id = ${participantId} AND achievement_id = CAST(${achievementId} AS Uuid)
             LIMIT 1
           `);
           const oldProgress = Number(current?.progress ?? 0);
@@ -338,12 +338,12 @@ export function createYdbEconomyRepository(sql) {
             UPSERT INTO achievement_progress
               (participant_id, achievement_id, progress, level, updated_at)
             VALUES
-              (${participantId}, ${achievementId}, ${nextProgress}, ${nextLevel}, ${now})
+              (${participantId}, CAST(${achievementId} AS Uuid), ${nextProgress}, ${nextLevel}, ${now})
           `;
           if (nextLevel > oldLevel) {
             const existing = firstRow(await tx`
               SELECT id FROM participant_achievements
-              WHERE participant_id = ${participantId} AND achievement_id = ${achievementId}
+              WHERE participant_id = ${participantId} AND achievement_id = CAST(${achievementId} AS Uuid)
               LIMIT 1
             `);
             const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievementCode] ?? randomUUID());
@@ -369,7 +369,7 @@ export function createYdbEconomyRepository(sql) {
               UPSERT INTO participant_achievements
                 (id, participant_id, achievement_id, earned_at, level)
               VALUES
-                (${earnedId}, ${participantId}, ${achievementId}, ${now}, ${nextLevel})
+                (${earnedId}, ${participantId}, CAST(${achievementId} AS Uuid), ${now}, ${nextLevel})
             `;
           }
         }
