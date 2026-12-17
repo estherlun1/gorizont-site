@@ -1,4 +1,4 @@
-name: Smoke test YDB auth adapter
+name: Integration test YDB auth adapter
 
 on:
   push:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   read-only-adapter-smoke:
-    name: Read-only YDB adapter smoke test
+    name: YDB auth end-to-end integration test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -73,7 +73,7 @@ jobs:
           ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
           echo "connection_string=$ENDPOINT$DB_PATH" >> "$GITHUB_OUTPUT"
-      - name: Run read-only YDB adapter smoke test
+      - name: Run isolated YDB auth integration test
         shell: bash
         env:
           YDB_CONNECTION_STRING: ${{ steps.db.outputs.connection_string }}
@@ -81,4 +81,4 @@ jobs:
         run: |
           set -euo pipefail
           echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
-          node ydb-adapter-smoke.js
+          node ydb-auth-integration.js
