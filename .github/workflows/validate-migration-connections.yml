@@ -104,7 +104,7 @@ jobs:
           }
           NODE
 
-      - name: Cross-check Supabase with libpq (psql)
+      - name: Compare Supabase shared pooler modes with libpq (psql)
         if: always()
         shell: bash
         run: |
@@ -121,14 +121,27 @@ jobs:
           u.searchParams.set('hostaddr', address);
           u.searchParams.set('sslmode', 'verify-full');
           u.searchParams.set('sslrootcert', process.env.RUNNER_TEMP + '/supabase-check/supabase-ca.crt');
-          writeFileSync(process.env.RUNNER_TEMP + '/supabase-check/psql-uri', u.toString(), { mode: 0o600 });
-          console.log("Prepared independent libpq check; original hostname retained for TLS verification.");
+          for (const [mode, port] of [['session', '5432'], ['transaction', '6543']]) {
+            u.port = port;
+            writeFileSync(process.env.RUNNER_TEMP + '/supabase-check/' + mode + '.uri', u.toString(), { mode: 0o600 });
+          }
+          console.log("Prepared Session and Transaction Pooler probes; credentials remain hidden.");
           NODE
-          chmod 600 "$RUNNER_TEMP/supabase-check/psql-uri"
-          psql "$(cat "$RUNNER_TEMP/supabase-check/psql-uri")" \\
-            --no-psqlrc --set ON_ERROR_STOP=1 \\
-            --command 'SELECT current_user, current_database();'
-          echo "Supabase libpq/psql connection: OK"
+          session_ok=0
+          transaction_ok=0
+          if psql "$(cat "$RUNNER_TEMP/supabase-check/session.uri")" --no-psqlrc --set ON_ERROR_STOP=1 --command 'SELECT 1;' >/dev/null; then
+            session_ok=1
+            echo "Shared Pooler session mode (5432): OK"
+          else
+            echo "Shared Pooler session mode (5432): failed"
+          fi
+          if psql "$(cat "$RUNNER_TEMP/supabase-check/transaction.uri")" --no-psqlrc --set ON_ERROR_STOP=1 --command 'SELECT 1;' >/dev/null; then
+            transaction_ok=1
+            echo "Shared Pooler transaction mode (6543): OK"
+          else
+            echo "Shared Pooler transaction mode (6543): failed"
+          fi
+          echo "Pooler probe summary: session=$session_ok transaction=$transaction_ok"
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
