@@ -181,7 +181,7 @@ test("participant can change password only with current password and old session
     current_password: "wrong", new_password: "new-secure-pass-43",
   }, repository, USER_ID, NOW), { statusCode: 401 });
   await changeParticipantPassword({
-    user_id: USER_ID, current_password: "correct-horse-42", new_password: "new-secure-pass-43",
+    current_password: "correct-horse-42", new_password: "new-secure-pass-43",
   }, repository, USER_ID, NOW);
   assert.equal(await bcrypt.compare("new-secure-pass-43", update[1]), true);
   assert.equal(update[3].clearTemporary, true);
@@ -210,7 +210,7 @@ test("temporary password is one-time, expires after 24 hours and requires atomic
   assert.equal(updated, true);
   await assert.rejects(changeTemporaryPassword({
     username: "test_kid", temporary_password: temporary, new_password: "new-secure-pass-44",
-  }, repository, NOW), { statusCode: 401 });
+  }, repository, NOW), { statusCode: 409 });
 });
 
 test("only active admin can reset participant password", async () => {
