@@ -69,16 +69,31 @@ jobs:
             database: sourceUrl.pathname.slice(1),
             ipv4: ipv4.address,
           }));
+          let decodedPassword;
+          try {
+            decodedPassword = decodeURIComponent(sourceUrl.password);
+          } catch {
+            throw new Error("SUPABASE_DB_URL password contains invalid percent-encoding.");
+          }
           const client = new pg.Client({
             host: ipv4.address,
             port: Number(sourceUrl.port || 5432),
             user: safeUsername,
-            password: decodeURIComponent(sourceUrl.password),
+            password: decodedPassword,
             database: sourceUrl.pathname.slice(1),
             ssl: { rejectUnauthorized: true, servername: sourceHost, ca: readFileSync(process.env.SUPABASE_CA_PATH, 'utf8') },
             connectionTimeoutMillis: 15000,
             statement_timeout: 10000,
           });
+          console.log("Parsed PostgreSQL client parameters:", JSON.stringify({
+            clientUser: client.connectionParameters.user,
+            passwordPresent: decodedPassword.length > 0,
+            encodedPasswordLength: sourceUrl.password.length,
+            decodedPasswordLength: decodedPassword.length,
+            passwordHasPercentEscapes: /%[0-9a-f]{2}/i.test(sourceUrl.password),
+            database: client.connectionParameters.database,
+            port: client.connectionParameters.port,
+          }));
           try {
             await client.connect();
             const result = await client.query(
