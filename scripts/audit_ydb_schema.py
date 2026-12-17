@@ -21,15 +21,15 @@ def parse_yql():
     tables = {}
     for path in SCHEMA_FILES:
         sql = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"CREATE TABLE IF NOT EXISTS\\s+(\\w+)\\s*\\(([\\s\\S]*?)\\);", sql, re.I):
+        for match in re.finditer(r"CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\(([\s\S]*?)\);", sql, re.I):
             name, body = match.group(1), match.group(2)
             columns, primary_key = {}, []
             for line in body.splitlines():
                 line = line.strip().rstrip(",")
-                col = re.match(r"^([A-Za-z_]\\w*)\\s+([A-Za-z0-9_]+)(\\?)?(?:\\s|$)", line)
+                col = re.match(r"^([A-Za-z_]\w*)\s+([A-Za-z0-9_]+)(\?)?(?:\s|$)", line)
                 if col:
                     columns[col.group(1)] = {"type": col.group(2), "nullable": bool(col.group(3))}
-                pk = re.match(r"^PRIMARY KEY\\s*\\(([^)]+)\\)", line, re.I)
+                pk = re.match(r"^PRIMARY KEY\s*\(([^)]+)\)", line, re.I)
                 if pk:
                     primary_key = [v.strip() for v in pk.group(1).split(",")]
             tables[name] = {"columns": columns, "primary_key": primary_key}
