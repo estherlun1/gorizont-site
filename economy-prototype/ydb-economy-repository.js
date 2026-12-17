@@ -21,7 +21,19 @@ async function runSerializable(sql, callback) {
       const message = [error?.message, error?.cause?.message, error?.code, error?.cause?.code]
         .filter(Boolean).join(" ");
       const retryable = /transaction failed|locks invalidated|aborted|overloaded|temporarily unavailable/i.test(message);
-      if (!retryable || attempt >= 4) throw error;
+      if (!retryable || attempt >= 4) {
+        const cause = error?.cause;
+        const details = {
+          message: error?.message,
+          causeMessage: cause?.message,
+          causeCode: cause?.code,
+          issues: cause?.issues,
+        };
+        process.stderr.write("YDB transaction failure details: " + JSON.stringify(details, (_key, value) =>
+          typeof value === "bigint" ? value.toString() : value
+        ) + "\\n");
+        throw error;
+      }
       await sleep(20 * (2 ** attempt));
     }
   }
