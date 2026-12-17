@@ -69,14 +69,16 @@ try {
   const secondIdentity = await validateAccessToken(rotated.access_token, repository, now);
   assert.equal(secondIdentity.user_id, userId);
 
-  await assert.rejects(
-    refreshSession(login.session.refresh_token, repository, now),
-    { statusCode: 401 },
-  );
-
+  // Logout is tested before replay detection because replaying a revoked
+  // refresh token intentionally revokes the whole session family.
   await logoutWithAccessToken(rotated.access_token, repository, now);
   await assert.rejects(
     validateAccessToken(rotated.access_token, repository, now),
+    { statusCode: 401 },
+  );
+
+  await assert.rejects(
+    refreshSession(login.session.refresh_token, repository, now),
     { statusCode: 401 },
   );
 
