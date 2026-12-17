@@ -133,9 +133,9 @@ export function createYdbAuthRepository(sql) {
             WHERE id = ${id}
           `;
         }
+        await tx`UPDATE auth_sessions SET revoked_at = ${new Date(changedAt)}
+          WHERE user_id = ${id} AND revoked_at IS NULL`;
       });
-      await sql`UPDATE auth_sessions SET revoked_at = ${new Date(changedAt)}
-        WHERE user_id = ${id} AND revoked_at IS NULL`;
     },
     async claimTemporaryPassword(userId, claimedAt) {
       const id = new Uuid(userId);
