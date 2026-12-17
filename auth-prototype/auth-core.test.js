@@ -200,8 +200,7 @@ test("temporary password is one-time, expires after 24 hours and requires atomic
   const repository = {
     async findAccountByUsername() { return account; },
     async findParticipantById() { return participant; },
-    async claimTemporaryPassword() { if (claimed) return false; claimed = true; return true; },
-    async updatePassword() { updated = true; },
+    async consumeTemporaryPasswordAndUpdatePassword() { if (claimed) return false; claimed = true; updated = true; return true; },
   };
   const result = await changeTemporaryPassword({
     username: "test_kid", temporary_password: temporary, new_password: "new-secure-pass-43",
