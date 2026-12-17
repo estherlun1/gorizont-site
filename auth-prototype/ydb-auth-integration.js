@@ -97,7 +97,7 @@ try {
     nickname: "CI " + randomBytes(4).toString("hex"),
     username: "ci_reg_" + randomBytes(5).toString("hex"),
     password: registrationPassword,
-  }, repository, registeredUserId, now);
+  }, repository, now);
   registeredUserId = registration.participant.id;
   const initialPassword = (await sql`SELECT password_hash FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`)[0][0].password_hash;
   assert.ok(initialPassword);
@@ -107,7 +107,7 @@ try {
   const changeResult = await changeParticipantPassword({
     current_password: registrationPassword,
     new_password: changedPassword,
-  }, repository, now);
+  }, repository, registeredUserId, now);
   assert.equal(changeResult.success, true);
 
   const afterChangeLogin = await loginWithLegacyBcrypt({
