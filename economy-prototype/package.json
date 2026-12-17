@@ -3,6 +3,17 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "test": "node --test" },
-  "engines": { "node": ">=22" }
+  "scripts": {
+    "test": "node --test",
+    "test:ydb": "node ydb-economy-integration.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@ydbjs/auth": "6.3.1",
+    "@ydbjs/core": "6.3.1",
+    "@ydbjs/query": "6.3.0",
+    "@ydbjs/value": "6.0.8"
+  }
 }
