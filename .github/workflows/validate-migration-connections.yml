@@ -61,6 +61,14 @@ jobs:
           const sourceUrl = new URL(process.env.SUPABASE_DB_URL);
           const sourceHost = sourceUrl.hostname;
           const ipv4 = await dns.lookup(sourceHost, { family: 4 });
+          const safeUsername = decodeURIComponent(sourceUrl.username);
+          console.log("Supabase connection target:", JSON.stringify({
+            host: sourceHost,
+            port: sourceUrl.port || "5432",
+            username: safeUsername,
+            database: sourceUrl.pathname.replace(/^\\//, ""),
+            ipv4: ipv4.address,
+          }));
           const client = new pg.Client({
             connectionString: process.env.SUPABASE_DB_URL,
             host: ipv4.address,
