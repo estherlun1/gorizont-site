@@ -1,0 +1,52 @@
+-- Guard tables for idempotent game rewards, hints, and achievements.
+-- Apply only to isolated gorizont-test. These tables contain no production data.
+-- Primary keys provide the uniqueness scopes that PostgreSQL constraints supplied.
+
+CREATE TABLE IF NOT EXISTS operation_idempotency (
+    scope Utf8 NOT NULL,
+    idempotency_key Utf8 NOT NULL,
+    participant_id Uuid NOT NULL,
+    operation_type Utf8 NOT NULL,
+    result_payload Utf8?,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (scope, idempotency_key)
+);
+
+CREATE TABLE IF NOT EXISTS daily_reward_claims (
+    participant_id Uuid NOT NULL,
+    game_id Uuid NOT NULL,
+    reward_date Date NOT NULL,
+    game_result_id Uuid NOT NULL,
+    points_awarded Int32 NOT NULL,
+    wallet_type Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, game_id, reward_date)
+);
+
+CREATE TABLE IF NOT EXISTS weekly_reward_claims (
+    participant_id Uuid NOT NULL,
+    game_id Uuid NOT NULL,
+    week_start Date NOT NULL,
+    game_result_id Uuid NOT NULL,
+    points_awarded Int32 NOT NULL,
+    wallet_type Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, game_id, week_start)
+);
+
+CREATE TABLE IF NOT EXISTS achievement_event_keys (
+    participant_id Uuid NOT NULL,
+    event_key Utf8 NOT NULL,
+    event_type Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, event_key)
+);
+
+CREATE TABLE IF NOT EXISTS hint_attempt_state (
+    participant_id Uuid NOT NULL,
+    game_slug Utf8 NOT NULL,
+    attempt_id Utf8 NOT NULL,
+    hints_used Int32 NOT NULL,
+    updated_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, game_slug, attempt_id)
+);
