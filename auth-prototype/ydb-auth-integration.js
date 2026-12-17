@@ -169,6 +169,7 @@ try {
       await sql`DELETE FROM auth_sessions WHERE session_id = ${sessionId}`;
     }
     if (registeredUserId) {
+      await sql`DELETE FROM auth_sessions WHERE user_id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM participants WHERE id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`;
