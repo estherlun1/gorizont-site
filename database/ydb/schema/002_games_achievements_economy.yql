@@ -5,8 +5,8 @@
 CREATE TABLE IF NOT EXISTS camp_sessions (
     id Uuid NOT NULL,
     name Utf8 NOT NULL,
-    start_date Date NOT NULL,
-    end_date Date NOT NULL,
+    start_date Date?,
+    end_date Date?,
     status Utf8 NOT NULL,
     created_at Timestamp NOT NULL,
     PRIMARY KEY (id)
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS point_transactions (
     participant_id Uuid NOT NULL,
     amount Int32 NOT NULL,
     transaction_type Utf8 NOT NULL,
-    description Utf8?,
+    description Utf8 NOT NULL,
     idempotency_key Utf8?,
     created_by Uuid?,
     created_at Timestamp NOT NULL,
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS game_weekly_rewards (
     game_id Uuid NOT NULL,
     week_start Date NOT NULL,
     points_awarded Int32 NOT NULL,
-    game_result_id Uuid?,
+    game_result_id Uuid NOT NULL,
     created_at Timestamp NOT NULL,
     PRIMARY KEY (id)
 );
