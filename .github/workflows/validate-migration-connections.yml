@@ -1,6 +1,11 @@
 name: Validate Supabase and YDB migration connections
 
 on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/validate-migration-connections.yml"
   workflow_dispatch:
 
 permissions:
