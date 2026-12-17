@@ -200,6 +200,12 @@ export function createYdbEconomyRepository(sql) {
             VALUES
               (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${initial}, ${now})
           `;
+          await tx`
+            INSERT INTO game_hint_sessions
+              (participant_id, game_slug, attempt_id, hints_used, created_at, updated_at)
+            VALUES
+              (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${initial}, ${now}, ${now})
+          `;
           state = { hints_used: initial };
         }
         const hintNumber = Number(state.hints_used) + 1;
@@ -211,15 +217,7 @@ export function createYdbEconomyRepository(sql) {
         `);
         const balance = Number(balanceRow?.balance ?? 0);
         if (balance < cost) {
-          const response = { status: "insufficient_funds", hintNumber, cost, balance, duplicate: false };
-          await tx`
-            INSERT INTO operation_idempotency
-              (scope, idempotency_key, participant_id, operation_type, result_payload, created_at)
-            VALUES
-              (${"game_hint"}, ${input.idempotencyKey}, ${participantId},
-               ${"hint"}, ${JSON.stringify(response)}, ${now})
-          `;
-          return response;
+          return { status: "insufficient_funds", hintNumber, cost, balance, duplicate: false };
         }
 
         const balanceAfter = balance - cost;
@@ -248,6 +246,12 @@ export function createYdbEconomyRepository(sql) {
             (participant_id, game_slug, attempt_id, hints_used, updated_at)
           VALUES
             (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${hintNumber}, ${now})
+        `;
+        await tx`
+          UPSERT INTO game_hint_sessions
+            (participant_id, game_slug, attempt_id, hints_used, created_at, updated_at)
+          VALUES
+            (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${hintNumber}, ${now}, ${now})
         `;
         const response = { status: "used", hintNumber, cost, balance: balanceAfter, duplicate: false };
         await tx`
