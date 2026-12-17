@@ -160,10 +160,7 @@ jobs:
           printf '%s\\n' "$SUPABASE_CA_CERT" > "$RUNNER_TEMP/supabase-jit/supabase-ca.crt"
           chmod 600 "$RUNNER_TEMP/supabase-jit/supabase-ca.crt"
 
-          # Check whether this token can read its own JIT/member-access configuration.
-          api_status="$(curl --silent --show-error --output "$RUNNER_TEMP/supabase-jit/jit-config.json" --write-out '%{http_code}' \\
-            --header "Authorization: Bearer $SUPABASE_DB_TOKEN" \\
-            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/jit" || true)"
+          api_status="$(curl --silent --show-error --output "$RUNNER_TEMP/supabase-jit/jit-config.json" --write-out '%{http_code}' --header "Authorization: Bearer $SUPABASE_DB_TOKEN" "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/jit" || true)"
           if [[ "$api_status" == "200" ]]; then
             echo "Supabase token API authentication and JIT access read: OK"
           elif [[ "$api_status" == "403" ]]; then
@@ -187,13 +184,13 @@ jobs:
           export PGSSLROOTCERT="$RUNNER_TEMP/supabase-jit/supabase-ca.crt"
           export PGOPTIONS="-c jit=true"
           echo "Testing JIT token authentication as the mapped read-only database role."
-          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align \\
-            --command "SELECT current_user, current_database(), current_setting('transaction_read_only');" \\
-            | while IFS='|' read -r db_user db_name read_only; do
-                [[ "$db_user" == "supabase_read_only_user" ]] || { echo "::error::Unexpected database role returned."; exit 1; }
-                [[ "$db_name" == "postgres" ]] || { echo "::error::Unexpected database name returned."; exit 1; }
-                echo "Database token access: OK (role=$db_user, database=$db_name, transaction_read_only=$read_only)"
-              done
+          query_result="$(psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --command "SELECT current_user, current_database(), current_setting('transaction_read_only');")"
+          IFS='|' read -r db_user db_name read_only <<< "$query_result"
+          if [[ "$db_user" != "supabase_read_only_user" || "$db_name" != "postgres" ]]; then
+            echo "::error::Connection succeeded but returned an unexpected database identity."
+            exit 1
+          fi
+          echo "Database token access: OK (role=$db_user, database=$db_name, transaction_read_only=$read_only)"
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
