@@ -17,7 +17,7 @@ export function validateRegistration(input) {
   const username = normalizeUsername(input.username);
   const password = typeof input.password === "string" ? input.password : "";
   if (fullName.length < 2 || fullName.length > 100) throw Object.assign(new Error("Проверьте имя"), { statusCode: 400 });
-  if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
+  if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX || !normalizeNickname(nickname)) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
   if (/[<>\x00-\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
   if (!USERNAME_RE.test(username)) throw Object.assign(new Error("Логин: 3–24 символа, только латинские буквы, цифры и _"), { statusCode: 400 });
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX || Buffer.byteLength(password, "utf8") > 72) {
@@ -55,18 +55,19 @@ export async function registerParticipant(input, repository, now = new Date()) {
   }};
 }
 
-export async function changeParticipantPassword({ user_id, current_password, new_password }, repository, now = new Date()) {
+export async function changeParticipantPassword({ current_password, new_password }, repository, authenticatedUserId, now = new Date()) {
+  if (typeof authenticatedUserId !== "string" || !authenticatedUserId) throw Object.assign(new Error("Требуется авторизация"), { statusCode: 401 });
   if (typeof new_password !== "string" || new_password.length < PASSWORD_MIN ||
       new_password.length > PASSWORD_MAX || Buffer.byteLength(new_password, "utf8") > 72) {
     throw Object.assign(new Error("Новый пароль должен содержать от 10 до 72 символов."), { statusCode: 400 });
   }
-  const account = await repository.findAccountById(user_id);
+  const account = await repository.findAccountById(authenticatedUserId);
   if (!account || account.auth_state !== "active" || !account.password_hash ||
       !await bcrypt.compare(String(current_password ?? ""), account.password_hash)) {
     throw genericCredentialsError();
   }
   const hash = await bcrypt.hash(new_password, 12);
-  await repository.updatePassword(user_id, hash, now, { clearTemporary: true });
+  await repository.updatePassword(authenticatedUserId, hash, now, { clearTemporary: true });
   return { success: true, message: "Пароль успешно изменён." };
 }
 
@@ -96,8 +97,9 @@ export async function changeTemporaryPassword({ username: rawUsername, temporary
   return { success: true, message: "Пароль изменён. Теперь войди с новым паролем." };
 }
 
-export async function adminResetParticipantPassword({ actor_user_id, username }, repository, now = new Date()) {
-  const staff = await repository.findStaffProfileById(actor_user_id);
+export async function adminResetParticipantPassword({ username }, repository, authenticatedActorId, now = new Date()) {
+  if (typeof authenticatedActorId !== "string" || !authenticatedActorId) throw Object.assign(new Error("Требуется авторизация"), { statusCode: 401 });
+  const staff = await repository.findStaffProfileById(authenticatedActorId);
   if (!staff || !staff.is_active || staff.role !== "admin") {
     throw Object.assign(new Error("Недостаточно прав"), { statusCode: 403 });
   }
