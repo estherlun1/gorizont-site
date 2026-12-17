@@ -102,6 +102,27 @@ try {
   const initialPassword = (await sql`SELECT password_hash FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`)[0][0].password_hash;
   assert.ok(initialPassword);
 
+  // A normal participant must never be able to invoke the admin reset path.
+  await assert.rejects(
+    adminResetParticipantPassword({ username: registration.participant.username }, repository, registeredUserId, now),
+    { statusCode: 403 },
+  );
+
+  // Concurrent duplicate login registration: exactly one transaction may reserve the key.
+  const duplicateUsername = "ci_dup_" + randomBytes(5).toString("hex");
+  const duplicateAttempts = await Promise.allSettled([1, 2].map(index => registerParticipant({
+    full_name: "CI Duplicate " + index,
+    nickname: "CI Duplicate " + randomBytes(4).toString("hex"),
+    username: duplicateUsername,
+    password: randomBytes(24).toString("base64url"),
+  }, repository, now)));
+  const duplicateWinners = duplicateAttempts.filter(item => item.status === "fulfilled");
+  assert.equal(duplicateWinners.length, 1, "concurrent duplicate username registration must have exactly one winner");
+  const duplicateUserId = duplicateWinners[0].value.participant.id;
+  await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(duplicateUserId)}`;
+  await sql`DELETE FROM participants WHERE id = ${new Uuid(duplicateUserId)}`;
+  await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(duplicateUserId)}`;
+
   const changedPassword = randomBytes(24).toString("base64url");
   // The registration password is generated explicitly to verify a real password transition.
   const changeResult = await changeParticipantPassword({
@@ -136,6 +157,11 @@ try {
     new_password: finalPassword,
   }, repository, now);
   assert.equal(temporaryChange.success, true);
+  await assert.rejects(changeTemporaryPassword({
+    username: registration.participant.username,
+    temporary_password: reset.temporary_password,
+    new_password: randomBytes(24).toString("base64url"),
+  }, repository, now), { statusCode: 401 });
   const finalLogin = await loginWithLegacyBcrypt({
     username: registration.participant.username, password: finalPassword,
   }, repository, now);
@@ -148,6 +174,8 @@ try {
     password_change: "passed",
     admin_reset: "passed",
     temporary_password_one_time_change: "passed",
+    participant_cannot_admin_reset: "passed",
+    concurrent_duplicate_username: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
