@@ -48,7 +48,7 @@ export function createYdbEconomyRepository(sql) {
       const resultId = new Uuid(input.resultId);
       const now = new Date(input.now ?? Date.now());
       const rewardDate = input.rewardDate;
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(rewardDate ?? "")) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rewardDate ?? "")) {
         throw new TypeError("rewardDate must be YYYY-MM-DD in Europe/Moscow");
       }
 
