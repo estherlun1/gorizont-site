@@ -327,7 +327,7 @@ export function createYdbEconomyRepository(sql) {
           const rewards = criteria.rewards ?? [Number(achievementRewardPoints)];
           const current = firstRow(await tx`
             SELECT progress, level FROM achievement_progress
-            WHERE participant_id = ${participantId} AND achievement_id = CAST(${achievementId} AS Uuid)
+            WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
             LIMIT 1
           `);
           const oldProgress = Number(current?.progress ?? 0);
@@ -338,12 +338,12 @@ export function createYdbEconomyRepository(sql) {
             UPSERT INTO achievement_progress
               (participant_id, achievement_id, progress, level, updated_at)
             VALUES
-              (${participantId}, CAST(${achievementId} AS Uuid), ${nextProgress}, ${nextLevel}, ${now})
+              (${participantId}, ${new Uuid(achievementId)}, ${nextProgress}, ${nextLevel}, ${now})
           `;
           if (nextLevel > oldLevel) {
             const existing = firstRow(await tx`
               SELECT id FROM participant_achievements
-              WHERE participant_id = ${participantId} AND achievement_id = CAST(${achievementId} AS Uuid)
+              WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
               LIMIT 1
             `);
             const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievementCode] ?? randomUUID());
@@ -369,7 +369,7 @@ export function createYdbEconomyRepository(sql) {
               UPSERT INTO participant_achievements
                 (id, participant_id, achievement_id, earned_at, level)
               VALUES
-                (${earnedId}, ${participantId}, CAST(${achievementId} AS Uuid), ${now}, ${nextLevel})
+                (${earnedId}, ${participantId}, ${new Uuid(achievementId)}, ${now}, ${nextLevel})
             `;
           }
         }
