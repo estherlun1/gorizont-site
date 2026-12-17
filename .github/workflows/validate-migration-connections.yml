@@ -89,6 +89,31 @@ jobs:
           }
           NODE
 
+      - name: Cross-check Supabase with libpq (psql)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          printf '%s\\n' "$SUPABASE_CA_CERT" > "$RUNNER_TEMP/supabase-check/supabase-ca.crt"
+          chmod 600 "$RUNNER_TEMP/supabase-check/supabase-ca.crt"
+          node --input-type=module <<'NODE'
+          import dns from 'node:dns/promises';
+          import { writeFileSync } from 'node:fs';
+          const u = new URL(process.env.SUPABASE_DB_URL);
+          const { address } = await dns.lookup(u.hostname, { family: 4 });
+          u.searchParams.set('hostaddr', address);
+          u.searchParams.set('sslmode', 'verify-full');
+          u.searchParams.set('sslrootcert', process.env.RUNNER_TEMP + '/supabase-check/supabase-ca.crt');
+          writeFileSync(process.env.RUNNER_TEMP + '/supabase-check/psql-uri', u.toString(), { mode: 0o600 });
+          console.log("Prepared independent libpq check; original hostname retained for TLS verification.");
+          NODE
+          chmod 600 "$RUNNER_TEMP/supabase-check/psql-uri"
+          psql "$(cat "$RUNNER_TEMP/supabase-check/psql-uri")" \\
+            --no-psqlrc --set ON_ERROR_STOP=1 \\
+            --command 'SELECT current_user, current_database();'
+          echo "Supabase libpq/psql connection: OK"
+
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
         uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
