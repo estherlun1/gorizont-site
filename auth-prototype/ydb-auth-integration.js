@@ -5,7 +5,7 @@ import { Driver } from "@ydbjs/core";
 import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
 import { Uuid } from "@ydbjs/value/primitive";
-import { loginWithLegacyBcrypt } from "./auth-core.js";
+import { loginWithLegacyBcrypt, registerParticipant, changeParticipantPassword, changeTemporaryPassword, adminResetParticipantPassword } from "./auth-core.js";
 import { logoutWithAccessToken, refreshSession, validateAccessToken } from "./session-core.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
 
@@ -25,6 +25,8 @@ const username = "ci_" + randomBytes(8).toString("hex");
 const testPassword = randomBytes(24).toString("base64url");
 const now = new Date();
 const sessionIds = new Set();
+let registeredUserId = null;
+let staffFixtureId = null;
 
 try {
   await driver.ready();
@@ -87,9 +89,66 @@ try {
     { statusCode: 401 },
   );
 
+  // Exercise registration, password change, admin reset and one-time temporary password
+  // with synthetic identities only. No existing participant rows are modified.
+  const registrationPassword = randomBytes(24).toString("base64url");
+  const registration = await registerParticipant({
+    full_name: "CI Registration Participant",
+    nickname: "CI " + randomBytes(4).toString("hex"),
+    username: "ci_reg_" + randomBytes(5).toString("hex"),
+    password: registrationPassword,
+  }, repository, now);
+  registeredUserId = registration.participant.id;
+  const initialPassword = (await sql`SELECT password_hash FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`)[0][0].password_hash;
+  assert.ok(initialPassword);
+
+  const changedPassword = randomBytes(24).toString("base64url");
+  // The registration password is generated explicitly to verify a real password transition.
+  const changeResult = await changeParticipantPassword({
+    user_id: registeredUserId,
+    current_password: registrationPassword,
+    new_password: changedPassword,
+  }, repository, now);
+  assert.equal(changeResult.success, true);
+
+  const afterChangeLogin = await loginWithLegacyBcrypt({
+    username: registration.participant.username, password: changedPassword,
+  }, repository, now);
+  assert.equal(afterChangeLogin.success, true);
+
+  staffFixtureId = randomUUID();
+  await sql`
+    INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
+    VALUES (${new Uuid(staffFixtureId)}, ${"CI Auth Admin"}, ${"admin"}, ${true}, ${now})
+  `;
+  const reset = await adminResetParticipantPassword({
+    actor_user_id: staffFixtureId, username: registration.participant.username,
+  }, repository, now);
+  const temporaryLogin = await loginWithLegacyBcrypt({
+    username: registration.participant.username, password: reset.temporary_password,
+  }, repository, now);
+  assert.equal(temporaryLogin.must_change_password, true);
+  assert.equal("session" in temporaryLogin, false);
+
+  const finalPassword = randomBytes(24).toString("base64url");
+  const temporaryChange = await changeTemporaryPassword({
+    username: registration.participant.username,
+    temporary_password: reset.temporary_password,
+    new_password: finalPassword,
+  }, repository, now);
+  assert.equal(temporaryChange.success, true);
+  const finalLogin = await loginWithLegacyBcrypt({
+    username: registration.participant.username, password: finalPassword,
+  }, repository, now);
+  assert.equal(finalLogin.success, true);
+
   console.log(JSON.stringify({
     integration: "passed",
-    fixture: "temporary synthetic account only",
+    fixture: "temporary synthetic accounts only",
+    registration: "passed",
+    password_change: "passed",
+    admin_reset: "passed",
+    temporary_password_one_time_change: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -110,6 +169,12 @@ try {
     for (const sessionId of sessionIds) {
       await sql`DELETE FROM auth_sessions WHERE session_id = ${sessionId}`;
     }
+    if (registeredUserId) {
+      await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(registeredUserId)}`;
+      await sql`DELETE FROM participants WHERE id = ${new Uuid(registeredUserId)}`;
+      await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`;
+    }
+    if (staffFixtureId) await sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(staffFixtureId)}`;
     await sql`DELETE FROM participants WHERE id = ${userUuid}`;
     await sql`DELETE FROM accounts WHERE user_id = ${userUuid}`;
   } finally {
