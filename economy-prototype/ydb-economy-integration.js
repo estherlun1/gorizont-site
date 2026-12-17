@@ -19,6 +19,7 @@ const driver = new Driver(connectionString, {
 
 const participantId = randomUUID();
 const gameId = randomUUID();
+const achievementId = randomUUID();
 const adminId = randomUUID();
 const suffix = randomBytes(8).toString("hex");
 const username = "ci_economy_" + suffix;
@@ -47,6 +48,12 @@ try {
     VALUES
       (${new Uuid(gameId)}, ${"backpack"}, ${"CI Backpack"},
        ${"Synthetic integration fixture"}, ${20}, ${true}, ${now})
+  `;
+  await sql`
+    INSERT INTO achievements
+      (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
+    VALUES
+      (${new Uuid(achievementId)}, ${"ci_two_level"}, ${"CI Two Level"}, ${"Synthetic achievement"}, ${3}, ${true}, ${"test"}, NULL, ${false}, NULL, ${1}, ${JSON.stringify({ event: "avatar_saved", thresholds: [1, 2], rewards: [3, 7] })})
   `;
   await sql`
     INSERT INTO point_transactions
@@ -117,12 +124,29 @@ try {
   assert.equal(secondCompletion.pointsAwarded, 0);
   assert.equal(secondCompletion.alreadyClaimedToday, true);
 
+  const attemptId = "ci-hint-attempt-" + suffix;
+  const hintOne = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 1, idempotencyKey: "ci-hint-one-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintTwo = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 2, idempotencyKey: "ci-hint-two-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintThreeKey = "ci-hint-three-" + suffix;
+  const hintThree = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  assert.equal(hintOne.cost, 0);
+  assert.equal(hintTwo.cost, 0);
+  assert.equal(hintThree.cost, 5);
+  const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  assert.equal(hintDuplicate.duplicate, true);
+  const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
+  const achievementFirst = await repository.recordAchievementEvent(achievementInput);
+  assert.equal(achievementFirst.unlocked.length, 1);
+  assert.equal(achievementFirst.unlocked[0].level, 1);
+  const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() });
+  assert.equal(achievementDuplicate.duplicate, true);
+  assert.equal(achievementDuplicate.unlocked.length, 0);
   const [balanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 40);
+  assert.equal(Number(balanceRows?.[0]?.balance), 38);
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -130,7 +154,7 @@ try {
     concurrent_penalties: "one accepted, one rejected; no overspend",
     repeated_game_request: "no duplicate result or reward",
     second_same_day_completion: "result accepted, reward not duplicated",
-    regular_wallet_balance: 40,
+    regular_wallet_balance: 38,
     production_data_touched: false,
   }));
 } finally {
@@ -138,6 +162,13 @@ try {
     const sql = query(driver);
     const participant = new Uuid(participantId);
     await sql`DELETE FROM operation_idempotency WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM hint_attempt_state WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM game_hint_uses WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM achievement_progress WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM participant_achievements WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM achievement_events WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM achievements WHERE id = ${new Uuid(achievementId)}`;
     await sql`DELETE FROM daily_reward_claims WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`;
     await sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`;
