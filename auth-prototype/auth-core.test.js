@@ -142,7 +142,7 @@ test("registration collapses whitespace and rejects control characters", () => {
   });
   assert.equal(value.nickname, "Test Kid");
   assert.throws(() => validateRegistration({
-    full_name: "Test Participant", nickname: "Bad\\nName",
+    full_name: "Test Participant", nickname: "Bad\nName",
     username: "test_kid", password: "correct-horse-42",
   }), { statusCode: 400 });
 });
