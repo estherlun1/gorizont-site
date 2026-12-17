@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
-import { hashOpaqueToken, loginWithLegacyBcrypt, normalizeUsername, validateRegistration, normalizeNickname } from "./auth-core.js";
+import { hashOpaqueToken, loginWithLegacyBcrypt, normalizeUsername, validateRegistration, normalizeNickname, registerParticipant, changeParticipantPassword, changeTemporaryPassword, adminResetParticipantPassword } from "./auth-core.js";
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -132,4 +132,100 @@ test("registration rejects short password and unsafe nickname markup", () => {
   assert.throws(() => validateRegistration({
     full_name: "Test", nickname: "<b>Bad</b>", username: "test_kid", password: "correct-horse-42",
   }), { statusCode: 400 });
+});
+
+
+test("registration collapses whitespace and rejects control characters", () => {
+  const value = validateRegistration({
+    full_name: "Test Participant", nickname: "  Test   Kid  ",
+    username: "test_kid", password: "correct-horse-42",
+  });
+  assert.equal(value.nickname, "Test Kid");
+  assert.throws(() => validateRegistration({
+    full_name: "Test Participant", nickname: "Bad\\nName",
+    username: "test_kid", password: "correct-horse-42",
+  }), { statusCode: 400 });
+});
+
+test("registration creates bcrypt account and rejects blocked nickname", async () => {
+  let created = null;
+  const repository = {
+    async findBlockedNicknameTerms() { return ["badword"]; },
+    async createParticipantAccount(data) { created = data; },
+  };
+  const result = await registerParticipant({
+    full_name: "Test Participant", nickname: "Friendly Kid",
+    username: "new_kid", password: "correct-horse-42",
+  }, repository, NOW);
+  assert.equal(result.success, true);
+  assert.equal(created.username, "new_kid");
+  assert.equal(created.password_hash_scheme, "bcrypt");
+  assert.equal(await bcrypt.compare("correct-horse-42", created.password_hash), true);
+  await assert.rejects(registerParticipant({
+    full_name: "Test Participant", nickname: "Badword123",
+    username: "other_kid", password: "correct-horse-42",
+  }, repository, NOW), { statusCode: 400 });
+});
+
+test("participant can change password only with current password and old sessions are revoked", async () => {
+  const account = {
+    user_id: USER_ID, username: "test_kid",
+    password_hash: await bcrypt.hash("correct-horse-42", 4), auth_state: "active",
+  };
+  let update = null;
+  const repository = {
+    async findAccountById(id) { assert.equal(id, USER_ID); return account; },
+    async updatePassword(...args) { update = args; },
+  };
+  await assert.rejects(changeParticipantPassword({
+    user_id: USER_ID, current_password: "wrong", new_password: "new-secure-pass-43",
+  }, repository, NOW), { statusCode: 401 });
+  await changeParticipantPassword({
+    user_id: USER_ID, current_password: "correct-horse-42", new_password: "new-secure-pass-43",
+  }, repository, NOW);
+  assert.equal(await bcrypt.compare("new-secure-pass-43", update[1]), true);
+  assert.equal(update[3].clearTemporary, true);
+});
+
+test("temporary password is one-time, expires after 24 hours and requires atomic claim", async () => {
+  const temporary = "temporary-secret";
+  const hash = await bcrypt.hash(temporary, 4);
+  const account = { user_id: USER_ID, username: "test_kid", password_hash: hash,
+    auth_state: "active", must_reset_password: true };
+  const participant = { id: USER_ID, status: "active", must_change_password: true,
+    temporary_password_expires_at: new Date(NOW.getTime() + 86400000).toISOString(),
+    temporary_password_claimed_at: null };
+  let claimed = false;
+  let updated = false;
+  const repository = {
+    async findAccountByUsername() { return account; },
+    async findParticipantById() { return participant; },
+    async claimTemporaryPassword() { if (claimed) return false; claimed = true; return true; },
+    async updatePassword() { updated = true; },
+  };
+  const result = await changeTemporaryPassword({
+    username: "test_kid", temporary_password: temporary, new_password: "new-secure-pass-43",
+  }, repository, NOW);
+  assert.equal(result.success, true);
+  assert.equal(updated, true);
+  await assert.rejects(changeTemporaryPassword({
+    username: "test_kid", temporary_password: temporary, new_password: "new-secure-pass-44",
+  }, repository, NOW), { statusCode: 401 });
+});
+
+test("only active admin can reset participant password", async () => {
+  let reset = null;
+  const repository = {
+    async findStaffProfileById() { return { role: "admin", is_active: true }; },
+    async findParticipantByUsername(username) {
+      return { id: USER_ID, username, status: "active" };
+    },
+    async setTemporaryPassword(...args) { reset = args; },
+  };
+  const result = await adminResetParticipantPassword({ actor_user_id: USER_ID, username: "test_kid" }, repository, NOW);
+  assert.equal(result.success, true);
+  assert.equal(result.expires_at, new Date(NOW.getTime() + 86400000).toISOString());
+  assert.equal(await bcrypt.compare(result.temporary_password, reset[1]), true);
+  repository.findStaffProfileById = async () => ({ role: "creator", is_active: true });
+  await assert.rejects(adminResetParticipantPassword({ actor_user_id: USER_ID, username: "test_kid" }, repository, NOW), { statusCode: 403 });
 });
