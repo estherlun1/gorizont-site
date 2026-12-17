@@ -90,6 +90,7 @@ jobs:
           NODE
 
       - name: Cross-check Supabase with libpq (psql)
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
