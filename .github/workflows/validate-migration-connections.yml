@@ -238,9 +238,14 @@ jobs:
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
             ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb-target.json"
           STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb-target.json")"
+          DB_ACTUAL_NAME="$(jq -r '.name' "$RUNNER_TEMP/ydb-target.json")"
+          DB_FOLDER_ID="$(jq -r '.folder_id' "$RUNNER_TEMP/ydb-target.json")"
           ENDPOINT="$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/ydb-target.json")"
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb-target.json")"
-          if [[ "$STATUS" != "RUNNING" || "$DB_PATH" != *"/$YDB_NAME" ]]; then
+          STORAGE_LIMIT="$(jq -r '.serverless_database.storage_size_limit // "unknown"' "$RUNNER_TEMP/ydb-target.json")"
+          RCU_LIMIT="$(jq -r '.serverless_database.throttling_rcu_limit // "unknown"' "$RUNNER_TEMP/ydb-target.json")"
+          echo "YDB target metadata: name=$DB_ACTUAL_NAME status=$STATUS folder=$DB_FOLDER_ID storage_limit_bytes=$STORAGE_LIMIT throttling_rcu_limit=$RCU_LIMIT"
+          if [[ "$STATUS" != "RUNNING" || "$DB_ACTUAL_NAME" != "$YDB_NAME" || "$DB_FOLDER_ID" != "$YC_FOLDER_ID" || -z "$DB_PATH" || "$DB_PATH" == "null" ]]; then
             echo "::error::The configured YDB target is not the expected running test database."
             exit 1
           fi
