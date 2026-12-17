@@ -1,4 +1,4 @@
-import { Uuid } from "@ydbjs/value/primitive";
+import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
 import { setTimeout as sleep } from "node:timers/promises";
 import { getDailyReward, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
 
@@ -52,6 +52,8 @@ export function createYdbEconomyRepository(sql) {
         throw new TypeError("rewardDate must be YYYY-MM-DD in Europe/Moscow");
       }
 
+      const rewardDateValue = new YdbDate(new Date(`${rewardDate}T00:00:00.000Z`));
+
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT result_payload FROM operation_idempotency
@@ -92,7 +94,7 @@ export function createYdbEconomyRepository(sql) {
           SELECT points_awarded FROM daily_reward_claims
           WHERE participant_id = ${participantId}
             AND game_id = ${gameId}
-            AND reward_date = CAST(${rewardDate} AS Date)
+            AND reward_date = ${rewardDateValue}
           LIMIT 1
         `);
 
@@ -104,7 +106,7 @@ export function createYdbEconomyRepository(sql) {
               (participant_id, game_id, reward_date, game_result_id,
                points_awarded, wallet_type, created_at)
             VALUES
-              (${participantId}, ${gameId}, CAST(${rewardDate} AS Date),
+              (${participantId}, ${gameId}, ${rewardDateValue},
                ${resultId}, ${reward}, ${walletType}, ${now})
           `;
           await tx`
@@ -113,7 +115,7 @@ export function createYdbEconomyRepository(sql) {
                game_result_id, created_at)
             VALUES
               (${new Uuid(input.rewardId)}, ${participantId}, ${gameId},
-               CAST(${rewardDate} AS Date), ${reward}, ${resultId}, ${now})
+               ${rewardDateValue}, ${reward}, ${resultId}, ${now})
           `;
           await tx`
             INSERT INTO point_transactions
