@@ -317,7 +317,7 @@ export function createYdbEconomyRepository(sql) {
           const achievementId = achievement.id;
           const achievementCode = achievement.code;
           const achievementName = achievement.name;
-          const achievementRewardPoints = achievementRewardPoints;
+          const achievementRewardPoints = Number(achievement.reward_points ?? 0);
           const achievementIconPath = achievement.icon_path;
           const criteriaValue = achievement.criteria instanceof Uint8Array
             ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
