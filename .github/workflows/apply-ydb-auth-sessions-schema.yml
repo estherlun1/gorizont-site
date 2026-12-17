@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/apply-ydb-auth-sessions-schema.yml"
       - "database/ydb/schema/004_auth_sessions.yql"
+      - "database/ydb/schema/006_auth_identity_keys.yql"
   workflow_dispatch:
 
 permissions:
@@ -82,8 +83,14 @@ jobs:
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
             table query execute --type scheme \
             --file database/ydb/schema/004_auth_sessions.yql
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \\
+            table query execute --type scheme \\
+            --file database/ydb/schema/006_auth_identity_keys.yql
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme ls
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
             table query execute --type data --format pretty \
             --query "SELECT COUNT(*) AS row_count FROM auth_sessions;"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \\
+            table query execute --type data --format pretty \\
+            --query "SELECT COUNT(*) AS row_count FROM auth_identity_keys;"
           echo "Auth sessions schema applied to gorizont-test. No production data was changed."
