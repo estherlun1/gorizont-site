@@ -137,7 +137,7 @@ export function createYdbAuthRepository(sql) {
           WHERE user_id = ${id} AND revoked_at IS NULL`;
       });
     },
-    async claimTemporaryPassword(userId, claimedAt) {
+    async consumeTemporaryPasswordAndUpdatePassword(userId, passwordHash, claimedAt) {
       const id = new Uuid(userId);
       return sql.begin(async (tx) => {
         const participant = firstRow(await tx`
@@ -148,8 +148,14 @@ export function createYdbAuthRepository(sql) {
             participant.temporary_password_claimed_at ||
             !participant.temporary_password_expires_at ||
             new Date(participant.temporary_password_expires_at).getTime() <= new Date(claimedAt).getTime()) return false;
-        await tx`UPDATE participants SET temporary_password_claimed_at = ${new Date(claimedAt)}
-          WHERE id = ${id}`;
+        await tx`UPDATE participants SET must_change_password = ${false},
+          temporary_password_claimed_at = ${new Date(claimedAt)},
+          temporary_password_expires_at = NULL WHERE id = ${id}`;
+        await tx`UPDATE accounts SET password_hash = ${passwordHash},
+          password_hash_scheme = ${"bcrypt"}, must_reset_password = ${false},
+          password_changed_at = ${new Date(claimedAt)} WHERE user_id = ${id}`;
+        await tx`UPDATE auth_sessions SET revoked_at = ${new Date(claimedAt)}
+          WHERE user_id = ${id} AND revoked_at IS NULL`;
         return true;
       });
     },
