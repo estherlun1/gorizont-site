@@ -1,0 +1,123 @@
+name: Validate Supabase and YDB migration connections
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: validate-migration-connections
+  cancel-in-progress: false
+
+jobs:
+  validate-connections:
+    name: Validate source and isolated target connections
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Check Supabase PostgreSQL connection
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
+            echo "::error::SUPABASE_DB_URL is missing or empty. Check repository Actions secrets."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/supabase-check"
+          cd "$RUNNER_TEMP/supabase-check"
+          npm init -y >/dev/null 2>&1
+          npm install --no-save --ignore-scripts pg@8.16.3 >/dev/null 2>&1
+          SUPABASE_DB_URL="$SUPABASE_DB_URL" node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({
+            connectionString: process.env.SUPABASE_DB_URL,
+            ssl: { rejectUnauthorized: false },
+            connectionTimeoutMillis: 15000,
+            statement_timeout: 10000,
+          });
+          try {
+            await client.connect();
+            const result = await client.query(
+              "SELECT current_database() AS database_name, current_schema() AS schema_name"
+            );
+            if (!result.rows[0]?.database_name) throw new Error("Database identity check returned no result");
+            console.log("Supabase PostgreSQL connection: OK");
+            console.log("Database identity returned; credentials and data were not printed.");
+          } finally {
+            await client.end().catch(() => {});
+          }
+          NODE
+
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh \
+            | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+
+      - name: Install YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$YDB_BIN" ]]; then
+            echo "::error::YDB CLI executable was not found."
+            exit 1
+          fi
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+          "$YDB_BIN" --help >/dev/null
+
+      - name: Verify isolated YDB target
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${YC_IAM_TOKEN:-}" ]]; then
+            echo "::error::Yandex Cloud did not return an IAM token."
+            exit 1
+          fi
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
+            ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb-target.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb-target.json")"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/ydb-target.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb-target.json")"
+          if [[ "$STATUS" != "RUNNING" || "$DB_PATH" != *"/$YDB_NAME" ]]; then
+            echo "::error::The configured YDB target is not the expected running test database."
+            exit 1
+          fi
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
+            table query execute --type data --format pretty \
+            --query 'SELECT 1 AS connectivity_check;'
+          echo "YDB target gorizont-test connection: OK"
+
+      - name: Cleanup temporary connection-check files
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/supabase-check" "$RUNNER_TEMP/ydb-target.json"
