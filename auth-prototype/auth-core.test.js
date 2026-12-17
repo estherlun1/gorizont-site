@@ -178,11 +178,11 @@ test("participant can change password only with current password and old session
     async updatePassword(...args) { update = args; },
   };
   await assert.rejects(changeParticipantPassword({
-    user_id: USER_ID, current_password: "wrong", new_password: "new-secure-pass-43",
-  }, repository, NOW), { statusCode: 401 });
+    current_password: "wrong", new_password: "new-secure-pass-43",
+  }, repository, USER_ID, NOW), { statusCode: 401 });
   await changeParticipantPassword({
     user_id: USER_ID, current_password: "correct-horse-42", new_password: "new-secure-pass-43",
-  }, repository, NOW);
+  }, repository, USER_ID, NOW);
   assert.equal(await bcrypt.compare("new-secure-pass-43", update[1]), true);
   assert.equal(update[3].clearTemporary, true);
 });
@@ -222,10 +222,10 @@ test("only active admin can reset participant password", async () => {
     },
     async setTemporaryPassword(...args) { reset = args; },
   };
-  const result = await adminResetParticipantPassword({ actor_user_id: USER_ID, username: "test_kid" }, repository, NOW);
+  const result = await adminResetParticipantPassword({ username: "test_kid" }, repository, USER_ID, NOW);
   assert.equal(result.success, true);
   assert.equal(result.expires_at, new Date(NOW.getTime() + 86400000).toISOString());
   assert.equal(await bcrypt.compare(result.temporary_password, reset[1]), true);
   repository.findStaffProfileById = async () => ({ role: "creator", is_active: true });
-  await assert.rejects(adminResetParticipantPassword({ actor_user_id: USER_ID, username: "test_kid" }, repository, NOW), { statusCode: 403 });
+  await assert.rejects(adminResetParticipantPassword({ username: "test_kid" }, repository, USER_ID, NOW), { statusCode: 403 });
 });
