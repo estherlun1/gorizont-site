@@ -85,11 +85,10 @@ export function createYdbAuthRepository(sql) {
         role: staffRow.role,
         is_active: staffRow.is_active,
       } : null;
-      if (participant?.status !== "active") {
-        if (participant) return null;
-      }
-      if (!participant && staff?.is_active !== true) return null;
-      return { participant, staff: staff?.is_active ? staff : null };
+      const activeParticipant = participant?.status === "active" ? participant : null;
+      const activeStaff = staff?.is_active === true ? staff : null;
+      if (!activeParticipant && !activeStaff) return null;
+      return { participant: activeParticipant, staff: activeStaff };
     },
     async createSessionPair(pair) {
       const userId = new Uuid(pair.user_id);
