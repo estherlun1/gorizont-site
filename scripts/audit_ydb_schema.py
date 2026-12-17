@@ -45,6 +45,7 @@ def main():
     fk_mapping_issues = []
     # Supabase Auth identities are represented by the custom YDB accounts table.
     table_map = {"auth.users": "accounts"}
+    column_map = {("auth.users", "id"): "user_id"}
     for name, table in src.items():
         if name not in ydb:
             continue
@@ -68,10 +69,11 @@ def main():
                 fk_mapping_issues.append(f"{name}: referenced YDB table {target_name} is missing")
                 continue
             for source_col, target_col in zip(fk["columns"], fk["target_columns"]):
+                mapped_target_col = column_map.get((fk["target_table"], target_col), target_col)
                 if source_col not in target["columns"]:
                     fk_mapping_issues.append(f"{name}.{source_col}: foreign-key source column is missing")
-                if target_col not in target_table["columns"]:
-                    fk_mapping_issues.append(f"{name}.{source_col} -> {target_name}.{target_col}: target column is missing")
+                if mapped_target_col not in target_table["columns"]:
+                    fk_mapping_issues.append(f"{name}.{source_col} -> {target_name}.{mapped_target_col}: target column is missing")
     issues = len(missing_tables)+len(extra_tables)+len(missing_columns)+len(type_mismatches)+len(nullable_mismatches)+len(pk_mismatches)+len(fk_mapping_issues)
     lines = [
         "# YDB schema audit", "",
