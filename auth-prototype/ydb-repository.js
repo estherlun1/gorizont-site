@@ -53,6 +53,119 @@ export function createYdbAuthRepository(sql) {
         role: row.role, is_active: row.is_active,
       };
     },
+    async findAccountById(userId) {
+      const row = firstRow(await sql`
+        SELECT user_id, username, password_hash, password_hash_scheme,
+               auth_state, must_reset_password
+        FROM accounts WHERE user_id = ${new Uuid(userId)} LIMIT 1
+      `);
+      if (!row) return null;
+      return {
+        user_id: uuidValue(row.user_id), username: row.username,
+        password_hash: textValue(row.password_hash),
+        password_hash_scheme: row.password_hash_scheme,
+        auth_state: row.auth_state, must_reset_password: row.must_reset_password,
+      };
+    },
+    async findParticipantByUsername(username) {
+      const row = firstRow(await sql`
+        SELECT id, full_name, nickname, username, status, must_change_password,
+               temporary_password_expires_at, temporary_password_claimed_at
+        FROM participants WHERE username = ${username} LIMIT 1
+      `);
+      if (!row) return null;
+      return { id: uuidValue(row.id), full_name: row.full_name, nickname: row.nickname,
+        username: row.username, status: row.status,
+        must_change_password: row.must_change_password,
+        temporary_password_expires_at: row.temporary_password_expires_at,
+        temporary_password_claimed_at: row.temporary_password_claimed_at };
+    },
+    async findBlockedNicknameTerms() {
+      const result = await sql`SELECT term FROM nickname_blocklist`;
+      return (result?.[0] ?? []).map(row => textValue(row.term));
+    },
+    async createParticipantAccount(data) {
+      const userId = new Uuid(data.user_id);
+      const now = new Date(data.created_at);
+      const normalizedNickname = data.nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
+      await sql.begin(async (tx) => {
+        await tx`
+          INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+          VALUES (${"username"}, ${data.username}, ${userId}, ${now})
+        `;
+        await tx`
+          INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+          VALUES (${"nickname"}, ${normalizedNickname}, ${userId}, ${now})
+        `;
+        await tx`
+          INSERT INTO accounts
+            (user_id, username, password_hash, password_hash_scheme, auth_state,
+             must_reset_password, created_at, password_changed_at)
+          VALUES
+            (${userId}, ${data.username}, ${data.password_hash}, ${data.password_hash_scheme},
+             ${data.auth_state}, ${data.must_reset_password}, ${now}, ${now})
+        `;
+        await tx`
+          INSERT INTO participants
+            (id, full_name, nickname, username, status, created_at,
+             must_change_password, temporary_password_expires_at,
+             temporary_password_claimed_at, avatar_url, avatar_config, access_role)
+          VALUES
+            (${userId}, ${data.full_name}, ${data.nickname}, ${data.username}, ${data.status},
+             ${now}, ${data.must_change_password}, NULL, NULL, NULL,
+             ${data.avatar_config}, ${data.access_role})
+        `;
+      });
+    },
+    async updatePassword(userId, passwordHash, changedAt, options = {}) {
+      const id = new Uuid(userId);
+      await sql.begin(async (tx) => {
+        await tx`
+          UPDATE accounts SET password_hash = ${passwordHash},
+            password_hash_scheme = ${"bcrypt"}, must_reset_password = ${false},
+            password_changed_at = ${new Date(changedAt)}
+          WHERE user_id = ${id}
+        `;
+        if (options.clearTemporary) {
+          await tx`
+            UPDATE participants SET must_change_password = ${false},
+              temporary_password_expires_at = NULL, temporary_password_claimed_at = NULL
+            WHERE id = ${id}
+          `;
+        }
+      });
+      await sql`UPDATE auth_sessions SET revoked_at = ${new Date(changedAt)}
+        WHERE user_id = ${id} AND revoked_at IS NULL`;
+    },
+    async claimTemporaryPassword(userId, claimedAt) {
+      const id = new Uuid(userId);
+      return sql.begin(async (tx) => {
+        const participant = firstRow(await tx`
+          SELECT must_change_password, temporary_password_claimed_at, temporary_password_expires_at
+          FROM participants WHERE id = ${id} LIMIT 1
+        `);
+        if (!participant || participant.must_change_password !== true ||
+            participant.temporary_password_claimed_at ||
+            !participant.temporary_password_expires_at ||
+            new Date(participant.temporary_password_expires_at).getTime() <= new Date(claimedAt).getTime()) return false;
+        await tx`UPDATE participants SET temporary_password_claimed_at = ${new Date(claimedAt)}
+          WHERE id = ${id}`;
+        return true;
+      });
+    },
+    async setTemporaryPassword(userId, passwordHash, expiresAt, changedAt) {
+      const id = new Uuid(userId);
+      await sql.begin(async (tx) => {
+        await tx`UPDATE accounts SET password_hash = ${passwordHash},
+          password_hash_scheme = ${"bcrypt"}, must_reset_password = ${true}
+          WHERE user_id = ${id}`;
+        await tx`UPDATE participants SET must_change_password = ${true},
+          temporary_password_expires_at = ${new Date(expiresAt)},
+          temporary_password_claimed_at = NULL WHERE id = ${id}`;
+        await tx`UPDATE auth_sessions SET revoked_at = ${new Date(changedAt)}
+          WHERE user_id = ${id} AND revoked_at IS NULL`;
+      });
+    },
     async getAuthenticatedProfile(userId) {
       const id = new Uuid(userId);
       const [participantResult, staffResult] = await Promise.all([
