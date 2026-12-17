@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
-import { hashOpaqueToken, loginWithLegacyBcrypt, normalizeUsername } from "./auth-core.js";
+import { hashOpaqueToken, loginWithLegacyBcrypt, normalizeUsername, validateRegistration, normalizeNickname } from "./auth-core.js";
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -112,4 +112,24 @@ test("invalid username and oversized password are rejected before database acces
 test("opaque token hash is deterministic SHA-256", () => {
   assert.equal(hashOpaqueToken("sample"), hashOpaqueToken("sample"));
   assert.notEqual(hashOpaqueToken("sample"), "sample");
+});
+
+test("registration validation normalizes username and nickname", () => {
+  const value = validateRegistration({
+    full_name: "  Test Participant  ", nickname: "  Test   Kid ",
+    username: " TEST_KID ", password: "correct-horse-42",
+  });
+  assert.equal(value.full_name, "Test Participant");
+  assert.equal(value.nickname, "Test Kid");
+  assert.equal(value.username, "test_kid");
+  assert.equal(normalizeNickname("Ёжик Test!"), "ёжикtest");
+});
+
+test("registration rejects short password and unsafe nickname markup", () => {
+  assert.throws(() => validateRegistration({
+    full_name: "Test", nickname: "Tester", username: "test_kid", password: "short",
+  }), { statusCode: 400 });
+  assert.throws(() => validateRegistration({
+    full_name: "Test", nickname: "<b>Bad</b>", username: "test_kid", password: "correct-horse-42",
+  }), { statusCode: 400 });
 });
