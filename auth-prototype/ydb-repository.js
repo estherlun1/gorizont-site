@@ -53,6 +53,44 @@ export function createYdbAuthRepository(sql) {
         role: row.role, is_active: row.is_active,
       };
     },
+    async getAuthenticatedProfile(userId) {
+      const id = new Uuid(userId);
+      const [participantResult, staffResult] = await Promise.all([
+        sql`
+          SELECT id, full_name, nickname, username, status, avatar_url,
+                 avatar_config, access_role, must_change_password
+          FROM participants WHERE id = ${id} LIMIT 1
+        `,
+        sql`
+          SELECT user_id, display_name, role, is_active
+          FROM staff_profiles WHERE user_id = ${id} LIMIT 1
+        `,
+      ]);
+      const participantRow = firstRow(participantResult);
+      const staffRow = firstRow(staffResult);
+      const participant = participantRow ? {
+        id: uuidValue(participantRow.id),
+        full_name: participantRow.full_name,
+        nickname: participantRow.nickname,
+        username: participantRow.username,
+        status: participantRow.status,
+        avatar_url: participantRow.avatar_url ?? null,
+        avatar_config: textValue(participantRow.avatar_config),
+        access_role: participantRow.access_role,
+        must_change_password: participantRow.must_change_password,
+      } : null;
+      const staff = staffRow ? {
+        user_id: uuidValue(staffRow.user_id),
+        display_name: staffRow.display_name,
+        role: staffRow.role,
+        is_active: staffRow.is_active,
+      } : null;
+      if (participant?.status !== "active") {
+        if (participant) return null;
+      }
+      if (!participant && staff?.is_active !== true) return null;
+      return { participant, staff: staff?.is_active ? staff : null };
+    },
     async createSessionPair(pair) {
       const userId = new Uuid(pair.user_id);
       await sql.begin(async (tx) => {
