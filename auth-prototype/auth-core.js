@@ -36,6 +36,11 @@ export async function registerParticipant(input, repository, now = new Date()) {
   const data = validateRegistration(input);
   const blocked = await repository.findBlockedNicknameTerms();
   const normalized = normalizeNickname(data.nickname);
+  const existingLogin = await repository.findAccountByUsername(data.username);
+  const existingNickname = await repository.findParticipantByNormalizedNickname(normalized);
+  if (existingLogin || existingNickname) {
+    throw Object.assign(new Error("Логин или никнейм уже заняты."), { statusCode: 409 });
+  }
   if (blocked.some(term => normalized.includes(normalizeNickname(term)))) {
     throw Object.assign(new Error("Выбери корректный ник без грубых слов, оскорблений и неприличных выражений."), { statusCode: 400 });
   }
