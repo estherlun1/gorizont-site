@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { randomBytes } from "node:crypto";
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
 const ACCESS_TTL_SECONDS = 15 * 60;
