@@ -24,6 +24,8 @@ jobs:
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
       YDB_NAME: gorizont-test
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
     steps:
       - name: Checkout migration branch
         uses: actions/checkout@v4
@@ -32,9 +34,6 @@ jobs:
 
       - name: Check Supabase PostgreSQL connection
         shell: bash
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
         run: |
           set -euo pipefail
           if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
