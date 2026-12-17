@@ -1,9 +1,119 @@
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+
+const PASSWORD_MIN = 10;
+const PASSWORD_MAX = 72;
+const NICKNAME_MIN = 2;
+const NICKNAME_MAX = 30;
+
+export function validateRegistration(input) {
+  const fullName = typeof input.full_name === "string" ? input.full_name.trim() : "";
+  const nickname = typeof input.nickname === "string" ? input.nickname.trim().replace(/\\s+/g, " ") : "";
+  const username = normalizeUsername(input.username);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (fullName.length < 2 || fullName.length > 100) throw Object.assign(new Error("Проверьте имя"), { statusCode: 400 });
+  if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
+  if (/[<>\\x00-\\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
+  if (!USERNAME_RE.test(username)) throw Object.assign(new Error("Логин: 3–24 символа, только латинские буквы, цифры и _"), { statusCode: 400 });
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX || Buffer.byteLength(password, "utf8") > 72) {
+    throw Object.assign(new Error("Пароль должен содержать от 10 до 72 символов"), { statusCode: 400 });
+  }
+  return { full_name: fullName, nickname, username, password };
+}
+
+export function normalizeNickname(value) {
+  return typeof value === "string"
+    ? value.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "")
+    : "";
+}
+
+export async function registerParticipant(input, repository, now = new Date()) {
+  const data = validateRegistration(input);
+  const blocked = await repository.findBlockedNicknameTerms();
+  const normalized = normalizeNickname(data.nickname);
+  if (blocked.some(term => normalized.includes(normalizeNickname(term)))) {
+    throw Object.assign(new Error("Выбери корректный ник без грубых слов, оскорблений и неприличных выражений."), { statusCode: 400 });
+  }
+  const id = (await import("node:crypto")).randomUUID();
+  const passwordHash = await bcrypt.hash(data.password, 12);
+  await repository.createParticipantAccount({
+    user_id: id, username: data.username, password_hash: passwordHash,
+    password_hash_scheme: "bcrypt", auth_state: "active",
+    must_reset_password: false, created_at: now.toISOString(),
+    password_changed_at: now.toISOString(), full_name: data.full_name,
+    nickname: data.nickname, status: "active", must_change_password: false,
+    temporary_password_expires_at: null, temporary_password_claimed_at: null,
+    avatar_config: "{}", access_role: "participant",
+  });
+  return { success: true, message: "Аккаунт успешно создан!", participant: {
+    id, full_name: data.full_name, nickname: data.nickname, username: data.username,
+  }};
+}
+
+export async function changeParticipantPassword({ user_id, current_password, new_password }, repository, now = new Date()) {
+  if (typeof new_password !== "string" || new_password.length < PASSWORD_MIN ||
+      new_password.length > PASSWORD_MAX || Buffer.byteLength(new_password, "utf8") > 72) {
+    throw Object.assign(new Error("Новый пароль должен содержать от 10 до 72 символов."), { statusCode: 400 });
+  }
+  const account = await repository.findAccountById(user_id);
+  if (!account || account.auth_state !== "active" || !account.password_hash ||
+      !await bcrypt.compare(String(current_password ?? ""), account.password_hash)) {
+    throw genericCredentialsError();
+  }
+  const hash = await bcrypt.hash(new_password, 12);
+  await repository.updatePassword(user_id, hash, now, { clearTemporary: true });
+  return { success: true, message: "Пароль успешно изменён." };
+}
+
+export async function changeTemporaryPassword({ username: rawUsername, temporary_password, new_password }, repository, now = new Date()) {
+  const username = normalizeUsername(rawUsername);
+  if (!USERNAME_RE.test(username) || typeof temporary_password !== "string" || !temporary_password) {
+    throw Object.assign(new Error("Временный пароль недействителен. Обратись к администратору."), { statusCode: 401 });
+  }
+  if (typeof new_password !== "string" || new_password.length < PASSWORD_MIN ||
+      new_password.length > PASSWORD_MAX || Buffer.byteLength(new_password, "utf8") > 72) {
+    throw Object.assign(new Error("Новый пароль должен содержать от 10 до 72 символов."), { statusCode: 400 });
+  }
+  const account = await repository.findAccountByUsername(username);
+  const participant = account ? await repository.findParticipantById(account.user_id) : null;
+  if (!account || account.auth_state !== "active" || !participant || participant.status !== "active" ||
+      !account.must_reset_password || !participant.must_change_password ||
+      participant.temporary_password_claimed_at ||
+      !participant.temporary_password_expires_at ||
+      new Date(participant.temporary_password_expires_at).getTime() <= now.getTime() ||
+      !await bcrypt.compare(temporary_password, account.password_hash ?? "")) {
+    throw Object.assign(new Error("Временный пароль недействителен. Обратись к администратору."), { statusCode: 401 });
+  }
+  const hash = await bcrypt.hash(new_password, 12);
+  const claimed = await repository.claimTemporaryPassword(account.user_id, now);
+  if (!claimed) throw Object.assign(new Error("Временный пароль уже использован. Обратись к администратору."), { statusCode: 409 });
+  await repository.updatePassword(account.user_id, hash, now, { clearTemporary: true });
+  return { success: true, message: "Пароль изменён. Теперь войди с новым паролем." };
+}
+
+export async function adminResetParticipantPassword({ actor_user_id, username }, repository, now = new Date()) {
+  const staff = await repository.findStaffProfileById(actor_user_id);
+  if (!staff || !staff.is_active || staff.role !== "admin") {
+    throw Object.assign(new Error("Недостаточно прав"), { statusCode: 403 });
+  }
+  const normalized = normalizeUsername(username);
+  if (!USERNAME_RE.test(normalized)) throw Object.assign(new Error("Проверь логин участника"), { statusCode: 400 });
+  const participant = await repository.findParticipantByUsername(normalized);
+  if (!participant || participant.status !== "active") {
+    throw Object.assign(new Error("Активный участник с таким логином не найден"), { statusCode: 404 });
+  }
+  const temporaryPassword = randomBytes(18).toString("base64url");
+  const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  await repository.setTemporaryPassword(participant.id, passwordHash, expiresAt, now);
+  return { success: true, username: normalized, temporary_password: temporaryPassword, expires_at: expiresAt.toISOString() };
+}
 
 export function normalizeUsername(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
