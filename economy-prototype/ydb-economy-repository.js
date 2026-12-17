@@ -1,6 +1,6 @@
 import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
 import { setTimeout as sleep } from "node:timers/promises";
-import { getDailyReward, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
+import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
 
 function firstRow(resultSets) {
   return resultSets?.[0]?.[0] ?? null;
@@ -144,6 +144,225 @@ export function createYdbEconomyRepository(sql) {
              ${"daily_game_reward"}, ${JSON.stringify(response)}, ${now})
         `;
         return response;
+      });
+    },
+
+
+    async useGameHint(input) {
+      requireKey(input.idempotencyKey);
+      if (!["find_difference", "find_difference_1", "find_difference_2", "find_difference_3", "find_difference_4"].includes(input.gameSlug) ||
+          typeof input.attemptId !== "string" || input.attemptId.length < 8 || input.attemptId.length > 128 ||
+          !Number.isInteger(input.hintNumber) || input.hintNumber < 1 || input.hintNumber > 100) {
+        const error = new Error("Invalid hint request");
+        error.code = "INVALID_HINT_REQUEST";
+        throw error;
+      }
+      const participantId = new Uuid(input.participantId);
+      const now = new Date(input.now ?? Date.now());
+      return runSerializable(sql, async (tx) => {
+        const previous = firstRow(await tx`
+          SELECT result_payload FROM operation_idempotency
+          WHERE scope = ${"game_hint"} AND idempotency_key = ${input.idempotencyKey}
+          LIMIT 1
+        `);
+        if (previous) {
+          const result = parsePayload(previous.result_payload);
+          if (previous.participant_id !== participantId) {
+            const error = new Error("Idempotency key already used");
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          return { ...result, duplicate: true };
+        }
+
+        const participant = firstRow(await tx`
+          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+        `);
+        if (!participant || participant.status !== "active") {
+          const error = new Error("Participant is not active");
+          error.code = "PARTICIPANT_NOT_ACTIVE";
+          throw error;
+        }
+
+        let state = firstRow(await tx`
+          SELECT hints_used FROM hint_attempt_state
+          WHERE participant_id = ${participantId}
+            AND game_slug = ${input.gameSlug}
+            AND attempt_id = ${input.attemptId}
+          LIMIT 1
+        `);
+        if (!state) {
+          const initial = Math.min(Math.max(input.hintNumber - 1, 0), 2);
+          await tx`
+            INSERT INTO hint_attempt_state
+              (participant_id, game_slug, attempt_id, hints_used, updated_at)
+            VALUES
+              (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${initial}, ${now})
+          `;
+          state = { hints_used: initial };
+        }
+        const hintNumber = Number(state.hints_used) + 1;
+        const cost = getHintCost(hintNumber);
+        const balanceRow = firstRow(await tx`
+          SELECT COALESCE(SUM(amount), 0) AS balance
+          FROM point_transactions
+          WHERE participant_id = ${participantId} AND wallet_type = ${"regular"}
+        `);
+        const balance = Number(balanceRow?.balance ?? 0);
+        if (balance < cost) {
+          const response = { status: "insufficient_funds", hintNumber, cost, balance, duplicate: false };
+          await tx`
+            INSERT INTO operation_idempotency
+              (scope, idempotency_key, participant_id, operation_type, result_payload, created_at)
+            VALUES
+              (${"game_hint"}, ${input.idempotencyKey}, ${participantId},
+               ${"hint"}, ${JSON.stringify(response)}, ${now})
+          `;
+          return response;
+        }
+
+        const balanceAfter = balance - cost;
+        if (cost > 0) {
+          await tx`
+            INSERT INTO point_transactions
+              (id, participant_id, amount, transaction_type, description,
+               idempotency_key, created_by, created_at, wallet_type)
+            VALUES
+              (${new Uuid(input.transactionId)}, ${participantId}, ${-cost},
+               ${"hint"}, ${"Подсказка в игре «Найди отличия»"},
+               ${input.idempotencyKey}, ${participantId}, ${now}, ${"regular"})
+          `;
+        }
+        await tx`
+          INSERT INTO game_hint_uses
+            (id, participant_id, game_slug, attempt_id, hint_number,
+             cost, idempotency_key, balance_after, created_at)
+          VALUES
+            (${new Uuid(input.hintUseId)}, ${participantId}, ${input.gameSlug},
+             ${input.attemptId}, ${hintNumber}, ${cost},
+             ${input.idempotencyKey}, ${balanceAfter}, ${now})
+        `;
+        await tx`
+          UPSERT INTO hint_attempt_state
+            (participant_id, game_slug, attempt_id, hints_used, updated_at)
+          VALUES
+            (${participantId}, ${input.gameSlug}, ${input.attemptId}, ${hintNumber}, ${now})
+        `;
+        const response = { status: "used", hintNumber, cost, balance: balanceAfter, duplicate: false };
+        await tx`
+          INSERT INTO operation_idempotency
+            (scope, idempotency_key, participant_id, operation_type, result_payload, created_at)
+          VALUES
+            (${"game_hint"}, ${input.idempotencyKey}, ${participantId},
+             ${"hint"}, ${JSON.stringify(response)}, ${now})
+        `;
+        return response;
+      });
+    },
+
+    async recordAchievementEvent(input) {
+      requireKey(input.eventKey);
+      const allowedEvents = new Set([
+        "backpack_completed", "backpack_forbidden_attempt", "map_item_found", "map_run_completed",
+        "difference_level_completed", "difference_all_completed", "memory_completed", "memory_perfect",
+        "maze_won", "maze_all_stars", "maze_no_traps", "fires_button_clicked", "character_completed",
+        "character_randomized", "avatar_saved", "letter_opened", "maze_star_collected", "maze_trap_triggered",
+        "maze_potion_speed", "maze_potion_reveal", "maze_potion_teleport", "maze_potion_phase",
+        "maze_all_potions", "maze_one_life", "maze_failed", "maze_recovery"
+      ]);
+      if (!allowedEvents.has(input.event)) {
+        const error = new Error("Invalid achievement event");
+        error.code = "INVALID_ACHIEVEMENT_EVENT";
+        throw error;
+      }
+      const participantId = new Uuid(input.participantId);
+      const now = new Date(input.now ?? Date.now());
+      return runSerializable(sql, async (tx) => {
+        const previous = firstRow(await tx`
+          SELECT event_type FROM achievement_event_keys
+          WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+          LIMIT 1
+        `);
+        if (previous) return { unlocked: [], duplicate: true };
+
+        const participant = firstRow(await tx`
+          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+        `);
+        if (!participant || participant.status !== "active") {
+          const error = new Error("Participant is not active");
+          error.code = "PARTICIPANT_NOT_ACTIVE";
+          throw error;
+        }
+        await tx`
+          INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
+          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
+        `;
+        await tx`
+          INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
+          VALUES (${new Uuid(input.eventId)}, ${participantId}, ${input.event},
+                  ${input.eventKey}, ${"{}"}, ${now})
+        `;
+
+        const defs = await tx`
+          SELECT id, code, name, reward_points, criteria, icon_path
+          FROM achievements WHERE is_active = true
+        `;
+        const unlocked = [];
+        for (const achievement of defs?.[0] ?? []) {
+          const criteria = typeof achievement.criteria === "string"
+            ? JSON.parse(achievement.criteria) : achievement.criteria;
+          if (criteria?.event !== input.event) continue;
+          const thresholds = criteria.thresholds ?? [1];
+          const rewards = criteria.rewards ?? [Number(achievement.reward_points ?? 0)];
+          const current = firstRow(await tx`
+            SELECT progress, level FROM achievement_progress
+            WHERE participant_id = ${participantId} AND achievement_id = ${achievement.id}
+            LIMIT 1
+          `);
+          const oldProgress = Number(current?.progress ?? 0);
+          const oldLevel = Number(current?.level ?? 0);
+          const nextProgress = oldProgress + 1;
+          const nextLevel = getAchievementLevel(nextProgress, thresholds);
+          await tx`
+            UPSERT INTO achievement_progress
+              (participant_id, achievement_id, progress, level, updated_at)
+            VALUES
+              (${participantId}, ${achievement.id}, ${nextProgress}, ${nextLevel}, ${now})
+          `;
+          if (nextLevel > oldLevel) {
+            const existing = firstRow(await tx`
+              SELECT id FROM participant_achievements
+              WHERE participant_id = ${participantId} AND achievement_id = ${achievement.id}
+              LIMIT 1
+            `);
+            const earnedId = existing?.id ?? new Uuid(input.earnedIds[achievement.code]);
+            for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
+              const amount = Number(rewards[level - 1] ?? achievement.reward_points ?? 0);
+              if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
+              if (amount > 0) {
+                await tx`
+                  INSERT INTO point_transactions
+                    (id, participant_id, amount, transaction_type, description,
+                     idempotency_key, created_by, created_at, wallet_type)
+                  VALUES
+                    (${new Uuid(input.transactionIds[achievement.code + ":" + level])},
+                     ${participantId}, ${amount}, ${"achievement"},
+                     ${"Достижение: " + achievement.name + (thresholds.length > 1 ? " · уровень " + level : "")},
+                     ${"achievement:" + input.participantId + ":" + achievement.code + ":" + level},
+                     NULL, ${now}, ${input.walletType ?? "regular"})
+                `;
+              }
+              unlocked.push({ code: achievement.code, name: achievement.name, icon_path: achievement.icon_path, reward_points: amount, level });
+            }
+            await tx`
+              UPSERT INTO participant_achievements
+                (id, participant_id, achievement_id, earned_at, level)
+              VALUES
+                (${earnedId}, ${participantId}, ${achievement.id}, ${now}, ${nextLevel})
+            `;
+          }
+        }
+        return { unlocked, duplicate: false };
       });
     },
 
