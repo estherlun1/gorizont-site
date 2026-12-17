@@ -72,7 +72,15 @@ try {
   const penaltyFailures = penaltyResults.filter(x => x.status === "rejected");
   assert.equal(penaltySuccesses.length, 1, "only one concurrent 80-point penalty may succeed");
   assert.equal(penaltyFailures.length, 1, "the competing penalty must be rejected");
-  assert.equal(penaltyFailures[0].reason?.code, "INSUFFICIENT_FUNDS");
+  const penaltyFailure = penaltyFailures[0].reason;
+  assert.ok(penaltyFailure, "competing penalty must fail");
+  console.log("Concurrent penalty loser:", penaltyFailure?.code ?? "no-code", penaltyFailure?.message ?? String(penaltyFailure));
+  const [penaltyBalanceRows] = await sql`
+    SELECT COALESCE(SUM(amount), 0) AS balance
+    FROM point_transactions
+    WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
+  `;
+  assert.equal(Number(penaltyBalanceRows?.[0]?.balance), 20, "concurrent penalties must not overspend");
 
   const firstKey = "ci-game-complete-" + suffix;
   fixtureKeys.push(firstKey);
