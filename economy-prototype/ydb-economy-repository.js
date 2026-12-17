@@ -1,4 +1,5 @@
 import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
 
@@ -167,7 +168,7 @@ export function createYdbEconomyRepository(sql) {
         `);
         if (previous) {
           const result = parsePayload(previous.result_payload);
-          if (previous.participant_id !== participantId) {
+          if (String(previous.participant_id) !== String(participantId)) {
             const error = new Error("Idempotency key already used");
             error.code = "IDEMPOTENCY_KEY_REUSED";
             throw error;
@@ -309,8 +310,9 @@ export function createYdbEconomyRepository(sql) {
         `;
         const unlocked = [];
         for (const achievement of defs?.[0] ?? []) {
-          const criteria = typeof achievement.criteria === "string"
-            ? JSON.parse(achievement.criteria) : achievement.criteria;
+          const criteriaValue = achievement.criteria instanceof Uint8Array
+            ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
+          const criteria = typeof criteriaValue === "string" ? JSON.parse(criteriaValue) : criteriaValue;
           if (criteria?.event !== input.event) continue;
           const thresholds = criteria.thresholds ?? [1];
           const rewards = criteria.rewards ?? [Number(achievement.reward_points ?? 0)];
@@ -335,7 +337,7 @@ export function createYdbEconomyRepository(sql) {
               WHERE participant_id = ${participantId} AND achievement_id = ${achievement.id}
               LIMIT 1
             `);
-            const earnedId = existing?.id ?? new Uuid(input.earnedIds[achievement.code]);
+            const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievement.code] ?? randomUUID());
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
               const amount = Number(rewards[level - 1] ?? achievement.reward_points ?? 0);
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
@@ -345,7 +347,7 @@ export function createYdbEconomyRepository(sql) {
                     (id, participant_id, amount, transaction_type, description,
                      idempotency_key, created_by, created_at, wallet_type)
                   VALUES
-                    (${new Uuid(input.transactionIds[achievement.code + ":" + level])},
+                    (${new Uuid(input.transactionIds?.[achievement.code + ":" + level] ?? randomUUID())},
                      ${participantId}, ${amount}, ${"achievement"},
                      ${"Достижение: " + achievement.name + (thresholds.length > 1 ? " · уровень " + level : "")},
                      ${"achievement:" + input.participantId + ":" + achievement.code + ":" + level},
