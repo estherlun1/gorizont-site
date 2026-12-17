@@ -97,7 +97,7 @@ try {
     nickname: "CI " + randomBytes(4).toString("hex"),
     username: "ci_reg_" + randomBytes(5).toString("hex"),
     password: registrationPassword,
-  }, repository, now);
+  }, repository, registeredUserId, now);
   registeredUserId = registration.participant.id;
   const initialPassword = (await sql`SELECT password_hash FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`)[0][0].password_hash;
   assert.ok(initialPassword);
@@ -105,7 +105,6 @@ try {
   const changedPassword = randomBytes(24).toString("base64url");
   // The registration password is generated explicitly to verify a real password transition.
   const changeResult = await changeParticipantPassword({
-    user_id: registeredUserId,
     current_password: registrationPassword,
     new_password: changedPassword,
   }, repository, now);
@@ -122,8 +121,8 @@ try {
     VALUES (${new Uuid(staffFixtureId)}, ${"CI Auth Admin"}, ${"admin"}, ${true}, ${now})
   `;
   const reset = await adminResetParticipantPassword({
-    actor_user_id: staffFixtureId, username: registration.participant.username,
-  }, repository, now);
+    username: registration.participant.username,
+  }, repository, staffFixtureId, now);
   const temporaryLogin = await loginWithLegacyBcrypt({
     username: registration.participant.username, password: reset.temporary_password,
   }, repository, now);
