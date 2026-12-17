@@ -141,12 +141,19 @@ try {
   const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() });
   assert.equal(achievementDuplicate.duplicate, true);
   assert.equal(achievementDuplicate.unlocked.length, 0);
+  const achievementSecond = await repository.recordAchievementEvent({
+    ...achievementInput, eventKey: "ci-achievement-event-2-" + suffix,
+    eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
+    transactionIds: { "ci_two_level:2": randomUUID() },
+  });
+  assert.equal(achievementSecond.unlocked.length, 1);
+  assert.equal(achievementSecond.unlocked[0].level, 2);
   const [balanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 38);
+  assert.equal(Number(balanceRows?.[0]?.balance), 45);
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -154,7 +161,7 @@ try {
     concurrent_penalties: "one accepted, one rejected; no overspend",
     repeated_game_request: "no duplicate result or reward",
     second_same_day_completion: "result accepted, reward not duplicated",
-    regular_wallet_balance: 38,
+    regular_wallet_balance: 45,
     production_data_touched: false,
   }));
 } finally {
