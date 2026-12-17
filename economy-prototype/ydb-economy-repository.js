@@ -155,7 +155,7 @@ export function createYdbEconomyRepository(sql) {
       const participantId = new Uuid(input.participantId);
       const now = new Date(input.now ?? Date.now());
 
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async (tx) => {
+      return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT result_payload FROM operation_idempotency
           WHERE scope = ${"admin_penalty"} AND idempotency_key = ${input.idempotencyKey}
