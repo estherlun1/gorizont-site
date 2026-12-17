@@ -91,9 +91,8 @@ export async function changeTemporaryPassword({ username: rawUsername, temporary
     throw Object.assign(new Error("Временный пароль недействителен. Обратись к администратору."), { statusCode: 401 });
   }
   const hash = await bcrypt.hash(new_password, 12);
-  const claimed = await repository.claimTemporaryPassword(account.user_id, now);
-  if (!claimed) throw Object.assign(new Error("Временный пароль уже использован. Обратись к администратору."), { statusCode: 409 });
-  await repository.updatePassword(account.user_id, hash, now, { clearTemporary: true });
+  const consumed = await repository.consumeTemporaryPasswordAndUpdatePassword(account.user_id, hash, now);
+  if (!consumed) throw Object.assign(new Error("Временный пароль уже использован. Обратись к администратору."), { statusCode: 409 });
   return { success: true, message: "Пароль изменён. Теперь войди с новым паролем." };
 }
 
