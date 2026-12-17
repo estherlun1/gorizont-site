@@ -1,0 +1,1729 @@
+{
+  "source": "Supabase public schema",
+  "captured_at": "2026-12-17",
+  "tables": [
+    {
+      "name": "participants",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "full_name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "nickname",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "username",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "must_change_password",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "temporary_password_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "temporary_password_claimed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "avatar_url",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "avatar_config",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "access_role",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "staff_profiles",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "user_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "camp_sessions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "start_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "end_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "enrollments",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "session_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "squad_name",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "session_id"
+          ],
+          "target_table": "camp_sessions",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "games",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "reward_points",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "game_results",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "game_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "score",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "completed",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "game_id"
+          ],
+          "target_table": "games",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "achievements",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "reward_points",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "icon_path",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "is_secret",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "hint",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "sort_order",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "criteria",
+          "type": "jsonb",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "participant_achievements",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "achievement_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "earned_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "level",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "achievement_id"
+          ],
+          "target_table": "achievements",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "point_transactions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "transaction_type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "wallet_type",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "created_by"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "price_points",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "stock_quantity",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "unit_price_points",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "total_points",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "product_id"
+          ],
+          "target_table": "products",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "activity_log",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "target_type",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "target_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "details",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "actor_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "game_weekly_rewards",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "game_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "week_start",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "points_awarded",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "game_result_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "game_id"
+          ],
+          "target_table": "games",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "game_result_id"
+          ],
+          "target_table": "game_results",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "game_daily_rewards",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "game_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "reward_date",
+          "type": "date",
+          "nullable": false
+        },
+        {
+          "name": "points_awarded",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "game_result_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "game_id"
+          ],
+          "target_table": "games",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "game_result_id"
+          ],
+          "target_table": "game_results",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "achievement_progress",
+      "columns": [
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "achievement_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "progress",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "level",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "participant_id",
+        "achievement_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "achievement_id"
+          ],
+          "target_table": "achievements",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "achievement_events",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "event_type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "event_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "friend_requests",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "sender_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "recipient_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "responded_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "recipient_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "sender_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "participant_friends",
+      "columns": [
+        {
+          "name": "user_low",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_high",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "user_low",
+        "user_high"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_low"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "user_high"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nickname_blocklist",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "term",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "nickname_moderation_log",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "old_nickname",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "new_nickname",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "penalty_amount",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "actor_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "game_hint_sessions",
+      "columns": [
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "game_slug",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "attempt_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "hints_used",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "participant_id",
+        "game_slug",
+        "attempt_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "game_hint_uses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "game_slug",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "attempt_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "hint_number",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "cost",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "balance_after",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stereogram_answers",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "image_number",
+          "type": "smallint",
+          "nullable": false
+        },
+        {
+          "name": "answer",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "site_access_settings",
+      "columns": [
+        {
+          "name": "id",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "mode",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_by",
+          "type": "uuid",
+          "nullable": true
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "developer_requests",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "topic",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "attachment_url",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "admin_note",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "developer_request_replies",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "request_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "author_role",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "author_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "developer_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "notification_preferences",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "friend_requests",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "friend_accepted",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "messages",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "developer_replies",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "admin_bug_reports",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "push_enabled",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "user_id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "actor_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "push_subscriptions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "endpoint",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "p256dh",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "auth",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "password_reset_requests",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "username",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "full_name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "nickname",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "participant_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "admin_note",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "handled_by",
+          "type": "uuid",
+          "nullable": true
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "columns": [
+            "handled_by"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "columns": [
+            "participant_id"
+          ],
+          "target_table": "participants",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    }
+  ]
+}
