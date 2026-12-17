@@ -34,18 +34,26 @@ jobs:
         shell: bash
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
         run: |
           set -euo pipefail
           if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
             echo "::error::SUPABASE_DB_URL is missing or empty. Check repository Actions secrets."
             exit 1
           fi
+          if [[ -z "${SUPABASE_CA_CERT:-}" ]]; then
+            echo "::error::SUPABASE_CA_CERT is missing or empty. Check repository Actions secrets."
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/supabase-check"
           cd "$RUNNER_TEMP/supabase-check"
           npm init -y >/dev/null 2>&1
           npm install --no-save --ignore-scripts pg@8.16.3 >/dev/null 2>&1
-          SUPABASE_DB_URL="$SUPABASE_DB_URL" node --input-type=module <<'NODE'
+          printf '%s\n' "$SUPABASE_CA_CERT" > "$RUNNER_TEMP/supabase-check/supabase-ca.crt"
+          chmod 600 "$RUNNER_TEMP/supabase-check/supabase-ca.crt"
+          SUPABASE_DB_URL="$SUPABASE_DB_URL" SUPABASE_CA_PATH="$RUNNER_TEMP/supabase-check/supabase-ca.crt" node --input-type=module <<'NODE'
           import pg from 'pg';
+          import { readFileSync } from 'node:fs';
           import dns from 'node:dns/promises';
           const sourceUrl = new URL(process.env.SUPABASE_DB_URL);
           const sourceHost = sourceUrl.hostname;
@@ -53,7 +61,7 @@ jobs:
           const client = new pg.Client({
             connectionString: process.env.SUPABASE_DB_URL,
             host: ipv4.address,
-            ssl: { rejectUnauthorized: true, servername: sourceHost },
+            ssl: { rejectUnauthorized: true, servername: sourceHost, ca: readFileSync(process.env.SUPABASE_CA_PATH, 'utf8') },
             connectionTimeoutMillis: 15000,
             statement_timeout: 10000,
           });
