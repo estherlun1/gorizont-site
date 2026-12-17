@@ -1,4 +1,4 @@
-name: YDB schema audit # read-only snapshot comparison
+name: YDB schema audit # read-only schema parity check
 
 on:
   workflow_dispatch:
