@@ -46,11 +46,14 @@ jobs:
           npm install --no-save --ignore-scripts pg@8.16.3 >/dev/null 2>&1
           SUPABASE_DB_URL="$SUPABASE_DB_URL" node --input-type=module <<'NODE'
           import pg from 'pg';
-          import dns from 'node:dns';
-          dns.setDefaultResultOrder('ipv4first');
+          import dns from 'node:dns/promises';
+          const sourceUrl = new URL(process.env.SUPABASE_DB_URL);
+          const sourceHost = sourceUrl.hostname;
+          const ipv4 = await dns.lookup(sourceHost, { family: 4 });
           const client = new pg.Client({
             connectionString: process.env.SUPABASE_DB_URL,
-            ssl: { rejectUnauthorized: true },
+            host: ipv4.address,
+            ssl: { rejectUnauthorized: true, servername: sourceHost },
             connectionTimeoutMillis: 15000,
             statement_timeout: 10000,
           });
