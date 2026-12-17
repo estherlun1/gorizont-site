@@ -5,6 +5,7 @@ import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
 import { Uuid } from "@ydbjs/value/primitive";
 import { createYdbEconomyRepository } from "./ydb-economy-repository.js";
+import { getMoscowCalendarDate } from "./economy-core.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
@@ -88,9 +89,7 @@ try {
     participantId, gameId, gameSlug: "backpack", score: 16,
     idempotencyKey: firstKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
-    rewardDate: new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(now),
+    rewardDate: getMoscowCalendarDate(now),
     now,
   });
   assert.equal(first.pointsAwarded, 20);
@@ -100,9 +99,7 @@ try {
     participantId, gameId, gameSlug: "backpack", score: 16,
     idempotencyKey: firstKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
-    rewardDate: new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(now),
+    rewardDate: getMoscowCalendarDate(now),
     now,
   });
   assert.equal(repeated.duplicate, true);
@@ -114,9 +111,7 @@ try {
     participantId, gameId, gameSlug: "backpack", score: 16,
     idempotencyKey: secondKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
-    rewardDate: new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
-    }).format(now),
+    rewardDate: getMoscowCalendarDate(now),
     now,
   });
   assert.equal(secondCompletion.pointsAwarded, 0);
