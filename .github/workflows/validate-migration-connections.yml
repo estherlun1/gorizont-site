@@ -66,12 +66,15 @@ jobs:
             host: sourceHost,
             port: sourceUrl.port || "5432",
             username: safeUsername,
-            database: sourceUrl.pathname.replace(/^\\//, ""),
+            database: sourceUrl.pathname.slice(1),
             ipv4: ipv4.address,
           }));
           const client = new pg.Client({
-            connectionString: process.env.SUPABASE_DB_URL,
             host: ipv4.address,
+            port: Number(sourceUrl.port || 5432),
+            user: safeUsername,
+            password: decodeURIComponent(sourceUrl.password),
+            database: sourceUrl.pathname.slice(1),
             ssl: { rejectUnauthorized: true, servername: sourceHost, ca: readFileSync(process.env.SUPABASE_CA_PATH, 'utf8') },
             connectionTimeoutMillis: 15000,
             statement_timeout: 10000,
