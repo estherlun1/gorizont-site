@@ -358,7 +358,7 @@ export function createYdbEconomyRepository(sql) {
               WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
               LIMIT 1
             `);
-            const earnedId = existing?.id ?? new Uuid(input.earnedIds?.[achievementCode] ?? randomUUID());
+            const earnedId = new Uuid(String(existing?.id ?? input.earnedIds?.[achievementCode] ?? randomUUID()));
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
               const amount = Number(rewards[level - 1] ?? achievementRewardPoints);
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
