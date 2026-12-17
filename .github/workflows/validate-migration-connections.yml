@@ -60,6 +60,21 @@ jobs:
           import dns from 'node:dns/promises';
           const sourceUrl = new URL(process.env.SUPABASE_DB_URL);
           const sourceHost = sourceUrl.hostname;
+          const rawPassword = sourceUrl.password;
+          const decodedPassword = decodeURIComponent(rawPassword);
+          const percentEscapes = (rawPassword.match(/%[0-9a-f]{2}/gi) || []).length;
+          const doubleEncodingMarkers = (rawPassword.match(/%25/gi) || []).length;
+          const parsed = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL });
+          const parsedPassword = parsed.connectionParameters.password;
+          console.log("Credential encoding diagnostics (no secret values):", JSON.stringify({
+            rawPasswordLength: rawPassword.length,
+            decodedPasswordLength: decodedPassword.length,
+            percentEscapeCount: percentEscapes,
+            percent25Count: doubleEncodingMarkers,
+            pgPasswordLength: parsedPassword?.length ?? 0,
+            pgMatchesSingleDecode: parsedPassword === decodedPassword,
+            pgMatchesRaw: parsedPassword === rawPassword,
+          }));
           // Prefer IPv4 on hosted runners while letting node-postgres parse
           // the original Supabase URI exactly as supplied in the repository secret.
           dns.setDefaultResultOrder("ipv4first");
