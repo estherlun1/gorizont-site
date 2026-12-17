@@ -13,12 +13,12 @@ const NICKNAME_MAX = 30;
 
 export function validateRegistration(input) {
   const fullName = typeof input.full_name === "string" ? input.full_name.trim() : "";
-  const nickname = typeof input.nickname === "string" ? input.nickname.trim().replace(/\\s+/g, " ") : "";
+  const nickname = typeof input.nickname === "string" ? input.nickname.trim().replace(/\s+/g, " ") : "";
   const username = normalizeUsername(input.username);
   const password = typeof input.password === "string" ? input.password : "";
   if (fullName.length < 2 || fullName.length > 100) throw Object.assign(new Error("Проверьте имя"), { statusCode: 400 });
   if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
-  if (/[<>\\x00-\\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
+  if (/[<>\x00-\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
   if (!USERNAME_RE.test(username)) throw Object.assign(new Error("Логин: 3–24 символа, только латинские буквы, цифры и _"), { statusCode: 400 });
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX || Buffer.byteLength(password, "utf8") > 72) {
     throw Object.assign(new Error("Пароль должен содержать от 10 до 72 символов"), { statusCode: 400 });
