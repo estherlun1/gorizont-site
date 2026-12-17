@@ -151,6 +151,8 @@ test("registration creates bcrypt account and rejects blocked nickname", async (
   let created = null;
   const repository = {
     async findBlockedNicknameTerms() { return ["badword"]; },
+    async findAccountByUsername(username) { return null; },
+    async findParticipantByNormalizedNickname() { return null; },
     async createParticipantAccount(data) { created = data; },
   };
   const result = await registerParticipant({
