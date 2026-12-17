@@ -42,6 +42,9 @@ def main():
     missing_tables = sorted(set(src) - set(ydb))
     extra_tables = sorted(set(ydb) - set(src) - {"accounts", "auth_sessions"})
     missing_columns, type_mismatches, nullable_mismatches, pk_mismatches = [], [], [], []
+    fk_mapping_issues = []
+    # Supabase Auth identities are represented by the custom YDB accounts table.
+    table_map = {"auth.users": "accounts"}
     for name, table in src.items():
         if name not in ydb:
             continue
@@ -58,7 +61,18 @@ def main():
                 nullable_mismatches.append(f"{name}.{col['name']}: source nullable={col['nullable']}, YDB nullable={actual['nullable']}")
         if sorted(table["primary_keys"]) != sorted(target["primary_key"]):
             pk_mismatches.append(f"{name}: source={table['primary_keys']}, YDB={target['primary_key']}")
-    issues = len(missing_tables)+len(extra_tables)+len(missing_columns)+len(type_mismatches)+len(nullable_mismatches)+len(pk_mismatches)
+        for fk in table.get("foreign_keys", []):
+            target_name = table_map.get(fk["target_table"], fk["target_table"])
+            target_table = ydb.get(target_name)
+            if target_table is None:
+                fk_mapping_issues.append(f"{name}: referenced YDB table {target_name} is missing")
+                continue
+            for source_col, target_col in zip(fk["columns"], fk["target_columns"]):
+                if source_col not in target["columns"]:
+                    fk_mapping_issues.append(f"{name}.{source_col}: foreign-key source column is missing")
+                if target_col not in target_table["columns"]:
+                    fk_mapping_issues.append(f"{name}.{source_col} -> {target_name}.{target_col}: target column is missing")
+    issues = len(missing_tables)+len(extra_tables)+len(missing_columns)+len(type_mismatches)+len(nullable_mismatches)+len(pk_mismatches)+len(fk_mapping_issues)
     lines = [
         "# YDB schema audit", "",
         f"- Source: {source['source']} (snapshot date: {source['captured_at']})",
@@ -73,6 +87,7 @@ def main():
         f"- Type mismatches: {len(type_mismatches)}",
         f"- Nullability mismatches: {len(nullable_mismatches)}",
         f"- Primary-key mismatches: {len(pk_mismatches)}",
+        f"- Foreign-key mapping issues: {len(fk_mapping_issues)}",
         "", "## Foreign keys",
         f"- Supabase foreign-key constraints captured: {sum(len(t['foreign_keys']) for t in src.values())}",
         "- YDB schema does not declare equivalent PostgreSQL-style foreign keys; application/backend validation and transactional integrity must enforce these relationships.",
@@ -82,6 +97,7 @@ def main():
         ("Missing tables", missing_tables), ("Unexpected tables", extra_tables),
         ("Missing columns", missing_columns), ("Type mismatches", type_mismatches),
         ("Nullability mismatches", nullable_mismatches), ("Primary-key mismatches", pk_mismatches),
+        ("Foreign-key mapping issues", fk_mapping_issues),
     ]:
         lines += ["", f"### {title}"]
         lines += [f"- {item}" for item in items] if items else ["- None"]
