@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS nickname_blocklist (
 CREATE TABLE IF NOT EXISTS nickname_moderation_log (
     id Uuid NOT NULL,
     participant_id Uuid NOT NULL,
-    old_nickname Utf8?,
-    new_nickname Utf8?,
+    old_nickname Utf8 NOT NULL,
+    new_nickname Utf8 NOT NULL,
     action Utf8 NOT NULL,
     penalty_amount Int32 NOT NULL,
     reason Utf8?,
@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
     id Uuid NOT NULL,
     actor_id Uuid?,
     action Utf8 NOT NULL,
-    target_type Utf8 NOT NULL,
+    target_type Utf8?,
     target_id Uuid?,
     details Utf8 NOT NULL,
     created_at Timestamp NOT NULL,
@@ -151,8 +151,8 @@ CREATE TABLE IF NOT EXISTS game_hint_uses (
     attempt_id Utf8 NOT NULL,
     hint_number Int32 NOT NULL,
     cost Int32 NOT NULL,
-    idempotency_key Utf8?,
-    balance_after Int32?,
+    idempotency_key Utf8 NOT NULL,
+    balance_after Int32 NOT NULL,
     created_at Timestamp NOT NULL,
     PRIMARY KEY (id)
 );
