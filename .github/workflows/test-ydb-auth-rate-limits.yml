@@ -3,7 +3,7 @@ name: Test YDB auth rate limits
 on:
   push:
     branches:
-      - feat/ydb-auth-rate-limits
+      - feat/yandex-serverless-migration
     paths:
       - "auth-prototype/**"
       - "database/ydb/schema/007_auth_rate_limits.yql"
