@@ -265,7 +265,7 @@ export function createYdbEconomyRepository(sql) {
               (id, participant_id, amount, transaction_type, description,
                idempotency_key, created_by, created_at, wallet_type)
             VALUES
-              (${new Uuid(input.transactionId)}, ${participantId}, ${-cost},
+              (${new Uuid(randomUUID())}, ${participantId}, ${-cost},
                ${"hint"}, ${"Подсказка в игре «Найди отличия»"},
                ${input.idempotencyKey}, ${participantId}, ${now}, ${"regular"})
           `;
