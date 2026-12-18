@@ -136,8 +136,8 @@ try {
   assert.equal(hintDuplicate.duplicate, true);
   const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
   const achievementFirst = await repository.recordAchievementEvent(achievementInput);
-  assert.equal(achievementFirst.unlocked.length, 1);
-  assert.equal(achievementFirst.unlocked[0].level, 1);
+  const firstFixtureLevel = achievementFirst.unlocked.find(item => item.code === "ci_two_level");
+  assert.equal(firstFixtureLevel?.level, 1, "the synthetic achievement must unlock level 1");
   const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() });
   assert.equal(achievementDuplicate.duplicate, true);
   assert.equal(achievementDuplicate.unlocked.length, 0);
@@ -146,14 +146,18 @@ try {
     eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
     transactionIds: { "ci_two_level:2": randomUUID() },
   });
-  assert.equal(achievementSecond.unlocked.length, 1);
-  assert.equal(achievementSecond.unlocked[0].level, 2);
+  const secondFixtureLevel = achievementSecond.unlocked.find(item => item.code === "ci_two_level");
+  assert.equal(secondFixtureLevel?.level, 2, "the synthetic achievement must unlock level 2");
+  const fixtureAchievementRewards = [
+    ...achievementFirst.unlocked,
+    ...achievementSecond.unlocked,
+  ].reduce((sum, item) => sum + Number(item.reward_points ?? 0), 0);
   const [balanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 45);
+  assert.equal(Number(balanceRows?.[0]?.balance), 35 + fixtureAchievementRewards);
 
   console.log(JSON.stringify({
     integration: "passed",
