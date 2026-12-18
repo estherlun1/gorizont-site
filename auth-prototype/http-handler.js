@@ -70,7 +70,7 @@ function parseBody(event) {
 
 function getBearerToken(event) {
   const value = getHeader(event?.headers, "authorization");
-  const match = /^Bearer\\s+([A-Za-z0-9_-]{20,200})$/i.exec(value);
+  const match = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/i.exec(value);
   if (!match) throw httpError("Требуется авторизация.", 401);
   return match[1];
 }
