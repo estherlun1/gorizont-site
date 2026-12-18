@@ -1,16 +1,27 @@
 import {
   adminResetParticipantPassword,
+  authConstants,
   changeParticipantPassword,
   changeTemporaryPassword,
   loginWithLegacyBcrypt,
   registerParticipant,
 } from "./auth-core.js";
+import { hashOpaqueToken } from "./auth-core.js";
 import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
   logoutWithAccessToken,
   refreshSession,
   validateAccessToken,
 } from "./session-core.js";
+import {
+  ACCESS_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  clearAuthCookies,
+  createCsrfToken,
+  readAuthCookies,
+  serializeAuthCookie,
+  verifyCsrfToken,
+} from "./cookie-session.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const ROUTE_METHODS = new Map([
@@ -19,6 +30,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/refresh", ["POST"]],
   ["/auth/logout", ["POST"]],
   ["/auth/me", ["GET"]],
+  ["/auth/csrf", ["GET"]],
   ["/auth/change-password", ["POST"]],
   ["/auth/change-temporary-password", ["POST"]],
   ["/auth/admin/reset-password", ["POST"]],
@@ -47,11 +59,11 @@ function getHeader(headers, name) {
 }
 
 function parseBody(event) {
-  if (!event?.body) return {};
   const contentType = getHeader(event?.headers, "content-type").split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") {
     throw httpError("Для запроса требуется Content-Type: application/json.", 415);
   }
+  if (!event?.body) return {};
   let raw = event.body;
   if (event.isBase64Encoded) raw = Buffer.from(String(raw), "base64").toString("utf8");
   if (typeof raw !== "string") throw httpError("Некорректное тело запроса.", 400);
@@ -69,14 +81,7 @@ function parseBody(event) {
   }
 }
 
-function getBearerToken(event) {
-  const value = getHeader(event?.headers, "authorization");
-  const match = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/i.exec(value);
-  if (!match) throw httpError("Требуется авторизация.", 401);
-  return match[1];
-}
-
-function response(statusCode, payload, origin = "", allowedOrigins = []) {
+function response(statusCode, payload, origin = "", allowedOrigins = [], cookies = []) {
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -85,11 +90,14 @@ function response(statusCode, payload, origin = "", allowedOrigins = []) {
   };
   if (origin && allowedOrigins.includes(origin)) {
     headers["access-control-allow-origin"] = origin;
+    headers["access-control-allow-credentials"] = "true";
     headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
-    headers["access-control-allow-headers"] = "Content-Type, Authorization";
+    headers["access-control-allow-headers"] = "Content-Type, X-CSRF-Token";
     headers["access-control-max-age"] = "600";
   }
-  return { statusCode, headers, body: JSON.stringify(payload) };
+  const result = { statusCode, headers, body: JSON.stringify(payload) };
+  if (cookies.length) result.multiValueHeaders = { "Set-Cookie": cookies };
+  return result;
 }
 
 function publicError(error) {
@@ -101,29 +109,91 @@ function publicError(error) {
   return { statusCode: 500, message: "Внутренняя ошибка сервера." };
 }
 
+function requireOrigin(origin, allowedOrigins) {
+  if (!origin || origin === "null" || !allowedOrigins.includes(origin)) {
+    throw httpError("Origin is not allowed.", 403);
+  }
+}
+
+function requireCsrfSecret(secret) {
+  if (typeof secret !== "string" || Buffer.byteLength(secret, "utf8") < 32) {
+    throw httpError("Сервис авторизации временно недоступен.", 503);
+  }
+}
+
+async function activeIdentityForRefreshToken(token, repository, now = new Date()) {
+  if (typeof token !== "string") throw httpError("Требуется авторизация.", 401);
+  const session = await repository.findSessionByTokenHash(hashOpaqueToken(token));
+  if (!session || session.token_type !== "refresh" || session.revoked_at ||
+      new Date(session.expires_at).getTime() <= now.getTime()) {
+    throw httpError("Сессия недействительна или истекла.", 401);
+  }
+  const [participant, staff] = await Promise.all([
+    repository.findParticipantById(session.user_id),
+    repository.findStaffProfileById(session.user_id),
+  ]);
+  if (participant?.status !== "active" && staff?.is_active !== true) {
+    throw httpError("Сессия недействительна или истекла.", 401);
+  }
+  return { user_id: session.user_id, session_id: session.session_id };
+}
+
+async function cookieIdentity(event, repository, { allowRefresh = false } = {}) {
+  const cookies = readAuthCookies(event);
+  if (cookies.accessToken) {
+    try {
+      return await validateAccessToken(cookies.accessToken, repository);
+    } catch (error) {
+      if (!allowRefresh || !cookies.refreshToken) throw error;
+    }
+  }
+  if (allowRefresh && cookies.refreshToken) {
+    return activeIdentityForRefreshToken(cookies.refreshToken, repository);
+  }
+  throw httpError("Требуется авторизация.", 401);
+}
+
+async function verifyRequestCsrf(event, repository, secret, { allowRefresh = false } = {}) {
+  requireCsrfSecret(secret);
+  const identity = await cookieIdentity(event, repository, { allowRefresh });
+  const supplied = getHeader(event?.headers, "x-csrf-token");
+  if (!verifyCsrfToken(identity.session_id, supplied, secret)) {
+    throw httpError("Проверка CSRF не пройдена.", 403);
+  }
+  return identity;
+}
+
+function sessionCookies(accessToken, refreshToken) {
+  return [
+    serializeAuthCookie(ACCESS_COOKIE_NAME, accessToken, authConstants.accessTtlSeconds),
+    serializeAuthCookie(REFRESH_COOKIE_NAME, refreshToken, authConstants.refreshTtlSeconds),
+  ];
+}
+
 export function createAuthHttpHandler(repository, options = {}) {
   if (!repository) throw new TypeError("An auth repository is required");
   const allowedOrigins = Array.isArray(options.allowedOrigins)
     ? options.allowedOrigins.filter(value => typeof value === "string" && value.length > 0)
     : [];
+  const csrfSecret = options.csrfSecret;
   const rateLimiter = options.rateLimitSecret
     ? createRateLimiter(repository, options.rateLimitSecret)
     : null;
 
   return async function authHttpHandler(event) {
     const origin = getHeader(event?.headers, "origin");
-    if (origin && !allowedOrigins.includes(origin)) {
-      return response(403, { error: "Origin is not allowed." });
-    }
-
     const method = getMethod(event);
     if (method === "OPTIONS") {
+      if (!origin || !allowedOrigins.includes(origin)) {
+        return response(403, { error: "Origin is not allowed." });
+      }
       const preflight = response(204, {}, origin, allowedOrigins);
       preflight.body = "";
       return preflight;
     }
 
     try {
+      requireOrigin(origin, allowedOrigins);
       const path = getPath(event);
       const supportedMethods = ROUTE_METHODS.get(path);
       if (!supportedMethods) return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
@@ -145,27 +215,55 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
       if (path === "/auth/login") {
         await enforceRateLimit("login", { username: body.username });
-        return response(200, await loginWithLegacyBcrypt(body, repository), origin, allowedOrigins);
+        const result = await loginWithLegacyBcrypt(body, repository);
+        // Temporary-password accounts must change their password before a session is issued.
+        if (!result.session) return response(200, result, origin, allowedOrigins);
+        const identity = await validateAccessToken(result.session.access_token, repository);
+        const csrfToken = createCsrfToken(identity.session_id, csrfSecret);
+        return response(200, {
+          success: true,
+          message: result.message,
+          participant: result.participant,
+          staff: result.staff,
+          expires_in: result.session.expires_in,
+          csrf_token: csrfToken,
+        }, origin, allowedOrigins, sessionCookies(
+          result.session.access_token, result.session.refresh_token,
+        ));
       }
       if (path === "/auth/refresh") {
         await enforceRateLimit("refresh");
-        if (typeof body.refresh_token !== "string") throw httpError("Требуется refresh-токен.", 401);
-        return response(200, { success: true, session: await refreshSession(body.refresh_token, repository) }, origin, allowedOrigins);
+        const cookies = readAuthCookies(event);
+        if (!cookies.refreshToken) throw httpError("Требуется refresh-сессия.", 401);
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        const rotated = await refreshSession(cookies.refreshToken, repository);
+        const nextIdentity = await validateAccessToken(rotated.access_token, repository);
+        const csrfToken = createCsrfToken(nextIdentity.session_id, csrfSecret);
+        return response(200, {
+          success: true, expires_in: rotated.expires_in, csrf_token: csrfToken,
+        }, origin, allowedOrigins, sessionCookies(rotated.access_token, rotated.refresh_token));
       }
       if (path === "/auth/logout") {
-        const token = getBearerToken(event);
-        return response(200, await logoutWithAccessToken(token, repository), origin, allowedOrigins);
+        const cookies = readAuthCookies(event);
+        if (!cookies.accessToken) throw httpError("Требуется авторизация.", 401);
+        await verifyRequestCsrf(event, repository, csrfSecret);
+        const result = await logoutWithAccessToken(cookies.accessToken, repository);
+        return response(200, result, origin, allowedOrigins, clearAuthCookies());
       }
       if (path === "/auth/me") {
-        const token = getBearerToken(event);
-        const identity = await validateAccessToken(token, repository);
+        const identity = await cookieIdentity(event, repository);
         const profile = await repository.getAuthenticatedProfile(identity.user_id);
         if (!profile) throw httpError("Сессия недействительна или истекла.", 401);
         return response(200, { success: true, user: profile }, origin, allowedOrigins);
       }
+      if (path === "/auth/csrf") {
+        const identity = await cookieIdentity(event, repository, { allowRefresh: true });
+        return response(200, {
+          success: true, csrf_token: createCsrfToken(identity.session_id, csrfSecret),
+        }, origin, allowedOrigins);
+      }
       if (path === "/auth/change-password") {
-        const token = getBearerToken(event);
-        const identity = await validateAccessToken(token, repository);
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("changePassword", { userId: identity.user_id });
         return response(200, await changeParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
@@ -174,8 +272,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         return response(200, await changeTemporaryPassword(body, repository), origin, allowedOrigins);
       }
       if (path === "/auth/admin/reset-password") {
-        const token = getBearerToken(event);
-        const identity = await validateAccessToken(token, repository);
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
