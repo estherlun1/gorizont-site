@@ -39,9 +39,14 @@ export function createAuthCloudFunctionHandler({
   return async function authCloudFunctionHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
     const rateLimitSecret = env.AUTH_RATE_LIMIT_HMAC_KEY;
+    const csrfSecret = env.AUTH_CSRF_HMAC_KEY;
+    const allowedOrigins = allowedOriginsFrom(env);
     const iamToken = context?.token?.access_token;
 
-    if (!connectionString || !rateLimitSecret || Buffer.byteLength(rateLimitSecret, "utf8") < 32 || !iamToken) {
+    if (!connectionString || !rateLimitSecret ||
+        Buffer.byteLength(rateLimitSecret, "utf8") < 32 ||
+        !csrfSecret || Buffer.byteLength(csrfSecret, "utf8") < 32 ||
+        allowedOrigins.length === 0 || !iamToken) {
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
     }
 
@@ -54,8 +59,9 @@ export function createAuthCloudFunctionHandler({
       const sql = queryFactory(driver);
       const repository = repositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
-        allowedOrigins: allowedOriginsFrom(env),
+        allowedOrigins,
         rateLimitSecret,
+        csrfSecret,
       });
       return await httpHandler(event);
     } catch {
