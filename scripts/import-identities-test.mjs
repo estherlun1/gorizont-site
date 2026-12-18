@@ -437,13 +437,13 @@ try {
       accounts: stableRows(accounts, "user_id", row => canonicalAccount(row)),
       participants: stableRows(participants, "id", row => canonicalParticipant(row)),
       staff_profiles: stableRows(staffProfiles, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(identityKeys, row => row.identity_type + "\\u0000" + row.normalized_value, row => canonicalIdentity(row)),
+      auth_identity_keys: stableRows(identityKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row)),
     };
     const targetCanonical = {
       accounts: stableRows(targetAccounts, "user_id", row => canonicalAccount(row, true)),
       participants: stableRows(targetParticipants, "id", row => canonicalParticipant(row, true)),
       staff_profiles: stableRows(targetStaff, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(targetKeys, row => row.identity_type + "\\u0000" + row.normalized_value, row => canonicalIdentity(row)),
+      auth_identity_keys: stableRows(targetKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row)),
     };
 
     for (const table of Object.keys(sourceCanonical)) {
@@ -483,7 +483,7 @@ try {
   console.error("Identity import stopped at stage:", stage,
     "error_type:", error?.name ?? "Error",
     "error_code:", error?.code ?? error?.cause?.code ?? "not-provided",
-    "details:", error instanceof Error ? error.message.replace(/[^\w .:_-]/g, "").slice(0, 120) : "redacted");
+    "details:", "redacted");
   process.exitCode = 1;
 } finally {
   if (sourceConnected) await source.end().catch(() => {});
