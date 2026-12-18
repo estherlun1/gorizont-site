@@ -122,9 +122,12 @@ async function insertCatalogRow(tx, table, row) {
 
 let sourceConnected = false;
 let ydbConnected = false;
+let stage = "initialize";
 try {
+  stage = "connect to Supabase";
   await source.connect();
   sourceConnected = true;
+  stage = "connect to YDB";
   await driver.ready();
   ydbConnected = true;
   const sql = query(driver);
@@ -132,6 +135,7 @@ try {
   const datasets = {};
   const sourceCounts = {};
   for (const item of catalog) {
+    stage = "read source table " + item.name;
     const result = await source.query(item.sql);
     datasets[item.name] = result.rows;
     sourceCounts[item.name] = result.rowCount;
@@ -139,14 +143,17 @@ try {
 
   // Never overwrite test data. This first proof-of-transfer only loads empty catalog tables.
   for (const item of catalog) {
+    stage = "check empty YDB target " + item.name;
     const existing = await countTarget(sql, item.name);
     if (existing !== 0) {
       throw new Error("Target table is not empty: " + item.name);
     }
   }
 
+  stage = "insert catalog transaction";
   await sql.begin(async tx => {
     for (const item of catalog) {
+      stage = "insert target table " + item.name;
       for (const row of datasets[item.name]) {
         await insertCatalogRow(tx, item.name, row);
       }
@@ -155,6 +162,7 @@ try {
 
   const verifiedCounts = {};
   for (const item of catalog) {
+    stage = "verify target row count " + item.name;
     verifiedCounts[item.name] = await countTarget(sql, item.name);
     if (verifiedCounts[item.name] !== sourceCounts[item.name]) {
       throw new Error("Row-count verification failed for " + item.name);
@@ -172,9 +180,11 @@ try {
     overwrite: false,
   }));
 } catch (error) {
-  console.error("Catalog transfer failed:", error?.name ?? "Error", error?.code ?? "no-code");
+  console.error("Catalog transfer failed at stage:", stage, "error:", error?.name ?? "Error", error?.code ?? "no-code");
   process.exitCode = 1;
 } finally {
   if (sourceConnected) await source.end().catch(() => {});
-  if (ydbConnected) await driver.close().catch(() => {});
+  if (ydbConnected) {
+    try { await driver.close(); } catch { /* best-effort connection cleanup */ }
+  }
 }
