@@ -18,15 +18,17 @@ export function validateAvatarConfig(input) {
   if (typeof input.character !== "string" || !/^[a-z0-9_-]{1,40}$/i.test(input.character)) {
     throw badRequest("Некорректный персонаж.");
   }
-  if (!ALLOWED_TOP_KINDS.has(input.topKind) ||
-      !ALLOWED_BOTTOM_KINDS.has(input.bottomKind)) {
+  if ((input.topKind !== null && !ALLOWED_TOP_KINDS.has(input.topKind)) ||
+      (input.bottomKind !== null && !ALLOWED_BOTTOM_KINDS.has(input.bottomKind))) {
     throw badRequest("Некорректный комплект одежды.");
   }
   const integerIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-  if (input.top !== null && !integerIn(input.top, 0, input.topKind === "dresses" ? 3 : input.topKind === "tshirts" ? 52 : 29)) {
+  if ((input.top === null) !== (input.topKind === null) ||
+      (input.top !== null && !integerIn(input.top, 0, input.topKind === "dresses" ? 3 : input.topKind === "tshirts" ? 52 : 29))) {
     throw badRequest("Некорректный верх одежды.");
   }
-  if (input.bottom !== null && !integerIn(input.bottom, 0, input.bottomKind === "skirts" ? 19 : 29)) {
+  if ((input.bottom === null && input.bottomKind !== null && input.bottomKind !== "dress") ||
+      (input.bottom !== null && (input.bottomKind === null || !integerIn(input.bottom, 0, input.bottomKind === "skirts" ? 19 : 29)))) {
     throw badRequest("Некорректный низ одежды.");
   }
   if (input.shoes !== null && !integerIn(input.shoes, 0, 23)) {
@@ -34,6 +36,9 @@ export function validateAvatarConfig(input) {
   }
   if (input.topKind === "dresses" && (input.bottom !== null || input.bottomKind !== "dress")) {
     throw badRequest("Для платья нельзя выбрать отдельный низ.");
+  }
+  if (input.bottomKind === "dress" && input.topKind !== "dresses") {
+    throw badRequest("Некорректный комплект одежды.");
   }
   if (input.personality !== undefined) {
     const p = input.personality;
