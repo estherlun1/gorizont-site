@@ -116,7 +116,7 @@ function normalizeValue(column, value) {
 function canonicalRows(table, rows) {
   return rows.map(row => Object.fromEntries(
     table.columns.map(column => [column, normalizeValue(column, row[column])])
-  ));
+  )).sort((left, right) => String(left[table.key]).localeCompare(String(right[table.key])));
 }
 
 function digest(value) {
@@ -148,6 +148,9 @@ try {
     const sourceHash = digest(sourceCanonical);
     const targetHash = digest(targetCanonical);
     const match = sourceRows.length === targetRows.length && sourceHash === targetHash;
+    const mismatchedColumns = table.columns.filter(column =>
+      digest(sourceCanonical.map(row => row[column])) !== digest(targetCanonical.map(row => row[column]))
+    );
 
     results.push({
       table: table.name,
@@ -160,7 +163,8 @@ try {
     console.log("Catalog content verification:", table.name,
       "source_rows:", sourceRows.length,
       "ydb_rows:", targetRows.length,
-      "sha256_match:", match);
+      "sha256_match:", match,
+      "mismatched_columns:", mismatchedColumns.length ? mismatchedColumns.join(",") : "none");
   }
 
   const mismatches = results.filter(result => !result.content_sha256_match);
