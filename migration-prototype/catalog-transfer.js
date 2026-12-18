@@ -8,8 +8,6 @@ import {
   Date as YdbDate, DateType, Timestamp
 } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
-import { Struct } from "@ydbjs/value/struct";
-import { List, ListType } from "@ydbjs/value/list";
 
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 const poolerHost = process.env.SUPABASE_POOLER_HOST;
@@ -83,16 +81,16 @@ async function readTargetCounts(sql) {
 }
 
 function rowsAsList(rows, mapper) {
-  if (rows.length === 0) return null;
-  const structs = rows.map(mapper);
-  return new List(structs, new ListType(structs[0].type));
+  // The query SDK infers the table parameter shape from plain JS objects.
+  // Keep explicit wrappers on primitive values where YDB needs exact types.
+  return rows.map(mapper);
 }
 
 async function insertCatalogBatch(tx, table, rows) {
   if (rows.length === 0) return;
   switch (table) {
     case "camp_sessions": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Uuid(row.id), name: new Text(row.name),
         start_date: asOptionalDate(row.start_date), end_date: asOptionalDate(row.end_date),
         status: new Text(row.status), created_at: asTimestamp(row.created_at),
@@ -104,7 +102,7 @@ async function insertCatalogBatch(tx, table, rows) {
       return;
     }
     case "games": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Uuid(row.id), slug: new Text(row.slug), name: new Text(row.name),
         description: asOptionalText(row.description), reward_points: new Int32(row.reward_points),
         is_active: new Bool(row.is_active), created_at: asTimestamp(row.created_at),
@@ -116,7 +114,7 @@ async function insertCatalogBatch(tx, table, rows) {
       return;
     }
     case "achievements": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Uuid(row.id), code: new Text(row.code), name: new Text(row.name),
         description: asOptionalText(row.description), reward_points: new Int32(row.reward_points),
         is_active: new Bool(row.is_active), category: new Text(row.category),
@@ -134,7 +132,7 @@ async function insertCatalogBatch(tx, table, rows) {
       return;
     }
     case "products": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Uuid(row.id), name: new Text(row.name),
         description: asOptionalText(row.description), price_points: new Int32(row.price_points),
         stock_quantity: new Int32(row.stock_quantity), is_active: new Bool(row.is_active),
@@ -147,7 +145,7 @@ async function insertCatalogBatch(tx, table, rows) {
       return;
     }
     case "nickname_blocklist": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Uuid(row.id), term: new Text(row.term), created_at: asTimestamp(row.created_at),
       }));
       await tx`
@@ -157,7 +155,7 @@ async function insertCatalogBatch(tx, table, rows) {
       return;
     }
     case "site_access_settings": {
-      const data = rowsAsList(rows, row => new Struct({
+      const data = rowsAsList(rows, row => ({
         id: new Bool(row.id), mode: new Text(row.mode),
         updated_at: asTimestamp(row.updated_at), updated_by: asOptionalUuid(row.updated_by),
       }));
