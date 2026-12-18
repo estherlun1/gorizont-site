@@ -123,10 +123,17 @@ function canonicalAccount(row, fromTarget = false) {
   };
 }
 
-function canonicalParticipant(row, fromTarget = false) {
-  const config = fromTarget
-    ? (typeof row.avatar_config === "string" ? JSON.parse(row.avatar_config) : row.avatar_config)
-    : row.avatar_config;
+function parseAvatarConfig(value) {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function canonicalParticipant(row) {
+  const config = parseAvatarConfig(row.avatar_config);
   return {
     id: uuidString(row.id),
     full_name: row.full_name,
@@ -519,7 +526,8 @@ try {
   if (/optional value|not null column|type mismatch|incompatible type/.test(diagnostic)) category = "ydb_type_mismatch";
   else if (/already exists|duplicate|unique constraint|primary key/.test(diagnostic)) category = "duplicate_key";
   else if (/resource_exhausted|overloaded|rate limit|throttl/.test(diagnostic)) category = "ydb_ru_limit";
-  else if (/checksum_mismatch|checksum|content verification mismatch/.test(diagnostic)) category = "content_checksum_mismatch";
+  else if (/checksum_mismatch|checksum|content verification mismatch/.test(diagnostic) ||
+           /^CHECKSUM_MISMATCH:/.test(String(error?.message ?? ""))) category = "content_checksum_mismatch";
   else if (/row count mismatch/.test(diagnostic)) category = "row_count_mismatch";
   else if (/not empty|refusing to import/.test(diagnostic)) category = "target_not_empty";
   console.error("Identity import stopped at stage:", stage,
