@@ -99,6 +99,7 @@ try {
   fixtureKeys.push(firstKey);
   const first = await repository.awardDailyGame({
     participantId, gameId, gameSlug: "backpack", score: 16,
+    itemIds: Array.from({ length: 16 }, (_, index) => `good_${String(index + 1).padStart(2, "0")}`),
     idempotencyKey: firstKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
     rewardDate: getMoscowCalendarDate(now),
@@ -109,6 +110,7 @@ try {
 
   const repeated = await repository.awardDailyGame({
     participantId: randomUUID(), gameId, gameSlug: "backpack", score: 16,
+    itemIds: Array.from({ length: 16 }, (_, index) => `good_${String(index + 1).padStart(2, "0")}`),
     idempotencyKey: firstKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
     rewardDate: getMoscowCalendarDate(now), now,
