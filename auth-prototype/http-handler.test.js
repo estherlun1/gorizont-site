@@ -12,7 +12,7 @@ function event(method, path, body, headers = {}) {
   return {
     httpMethod: method,
     path,
-    headers,
+    headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   };
 }
@@ -26,15 +26,19 @@ test("answers CORS preflight only for configured origins", async () => {
   assert.equal(denied.statusCode, 403);
 });
 
-test("rejects malformed and oversized JSON without calling application logic", async () => {
+test("rejects malformed, oversized and non-JSON request bodies", async () => {
   const handler = createAuthHttpHandler({});
-  const malformed = await handler({ httpMethod: "POST", path: "/auth/login", body: "{" });
+  const malformed = await handler({ httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "application/json" }, body: "{" });
   assert.equal(malformed.statusCode, 400);
   const oversized = await handler({
-    httpMethod: "POST", path: "/auth/login",
+    httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ password: "x".repeat(17 * 1024) }),
   });
   assert.equal(oversized.statusCode, 413);
+  const wrongType = await handler({
+    httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "text/plain" }, body: "{}",
+  });
+  assert.equal(wrongType.statusCode, 415);
 });
 
 test("login endpoint delegates to the legacy bcrypt auth core", async () => {
@@ -98,12 +102,15 @@ test("profile endpoint requires a valid bearer token and reads trusted profile",
   assert.equal(JSON.parse(valid.body).user.participant.nickname, "Tester");
 });
 
-test("unknown routes return 404 and unsupported methods do not mutate data", async () => {
+test("known routes return 405 for unsupported methods and unknown routes return 404", async () => {
   let called = false;
   const handler = createAuthHttpHandler({
     async createParticipantAccount() { called = true; },
   });
-  const result = await handler(event("DELETE", "/auth/register"));
-  assert.equal(result.statusCode, 404);
+  const wrongMethod = await handler(event("DELETE", "/auth/register"));
+  assert.equal(wrongMethod.statusCode, 405);
+  assert.equal(wrongMethod.headers.allow, "POST");
+  const unknown = await handler(event("GET", "/auth/not-real"));
+  assert.equal(unknown.statusCode, 404);
   assert.equal(called, false);
 });
