@@ -108,12 +108,11 @@ try {
   assert.equal(first.duplicate, false);
 
   const repeated = await repository.awardDailyGame({
-    participantId, gameId, gameSlug: "backpack", score: 16,
+    participantId: randomUUID(), gameId, gameSlug: "backpack", score: 16,
     idempotencyKey: firstKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
-    rewardDate: getMoscowCalendarDate(now),
-    now,
-  });
+    rewardDate: getMoscowCalendarDate(now), now,
+  }, { userId: participantId });
   assert.equal(repeated.duplicate, true);
   assert.equal(repeated.pointsAwarded, 20);
 
@@ -123,9 +122,8 @@ try {
     participantId, gameId, gameSlug: "backpack", score: 16,
     idempotencyKey: secondKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
-    rewardDate: getMoscowCalendarDate(now),
-    now,
-  });
+    rewardDate: getMoscowCalendarDate(now), now,
+  }, { userId: participantId });
   assert.equal(secondCompletion.pointsAwarded, 0);
   assert.equal(secondCompletion.alreadyClaimedToday, true);
 
