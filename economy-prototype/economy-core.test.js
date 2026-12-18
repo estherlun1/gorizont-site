@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calculateWalletBalance,
+  assertParticipantGameAccess,
+  resolveWalletType,
   getAchievementLevel,
   getDailyReward,
   getHintCost,
@@ -71,4 +73,20 @@ test("idempotency keys obey server length requirements", () => {
   assert.equal(validateIdempotencyKey("short"), false);
   assert.equal(validateIdempotencyKey("x".repeat(129)), false);
   assert.equal(validateIdempotencyKey(null), false);
+});
+
+
+test("wallet selection exactly follows the active site access mode", () => {
+  assert.equal(resolveWalletType("winter_test"), "winter_test");
+  assert.equal(resolveWalletType("open_all"), "regular");
+  assert.equal(resolveWalletType("closed_profile"), "regular");
+  assert.equal(resolveWalletType(null), "regular");
+});
+
+test("game access follows closed and winter-test modes with staff bypass", () => {
+  assert.doesNotThrow(() => assertParticipantGameAccess("open_all", "participant", false));
+  assert.throws(() => assertParticipantGameAccess("closed_profile", "participant", false), { code: "SITE_CLOSED" });
+  assert.throws(() => assertParticipantGameAccess("winter_test", "participant", false), { code: "WINTER_TEST_ACCESS_REQUIRED" });
+  assert.doesNotThrow(() => assertParticipantGameAccess("winter_test", "winter_test", false));
+  assert.doesNotThrow(() => assertParticipantGameAccess("closed_profile", "participant", true));
 });
