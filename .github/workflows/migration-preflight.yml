@@ -1,5 +1,5 @@
 name: Supabase to YDB migration preflight
-# Re-check target row counts after the cancelled catalog transfer attempt.
+# Inspect target row counts after the catalog transfer verification mismatch.
 
 on:
   workflow_dispatch:
@@ -177,6 +177,15 @@ jobs:
             echo "- Source public rows: $(awk -F'\t' '$1 != "auth.users" {s += $2} END {print s+0}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
             echo "- Supabase Auth users: $(awk -F'\t' '$1 == "auth.users" {print $2}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
             echo "- Required YDB tables: 38 (30 mapped application tables + 8 auth/idempotency tables)"
+            echo
+            echo "## Source catalog subset (aggregate counts only)"
+            echo
+            echo "| Table | Source rows |"
+            echo "|---|---:|"
+            for table in camp_sessions games achievements products nickname_blocklist site_access_settings; do
+              source_count="$(awk -F'\\t' -v t="$table" '$1 == t {print $2}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+              echo "| $table | ${source_count:-0} |"
+            done
             echo
             echo "## Supabase aggregate row counts"
             echo
