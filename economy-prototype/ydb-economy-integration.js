@@ -43,6 +43,11 @@ try {
        NULL, ${"{}"}, ${"participant"})
   `;
   await sql`
+    INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
+    VALUES (${new Uuid(adminId)}, ${"CI Economy Admin"}, ${"admin"}, ${true}, ${now})
+  `;
+
+  await sql`
     INSERT INTO games
       (id, slug, name, description, reward_points, is_active, created_at)
     VALUES
@@ -186,6 +191,7 @@ try {
     await sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_results WHERE participant_id = ${participant}`;
     await sql`DELETE FROM games WHERE id = ${new Uuid(gameId)}`;
+    await sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(adminId)}`;
     await sql`DELETE FROM participants WHERE id = ${participant}`;
   } finally {
     await driver.close();
