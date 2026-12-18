@@ -15,7 +15,7 @@ Status: auth core, YDB repository adapter, session lifecycle, and a framework-ne
 - HTTP routes in http-handler.js: register, login, refresh, logout, current profile, password change, temporary-password change, and admin password reset.
 - HTTP-level tests for CORS allowlisting, malformed/oversized JSON, login, authenticated profile reads, and unknown routes.
 
-The YDB auth integration test uses randomly generated synthetic identities and cleans them up. The last completed auth integration run before the HTTP handler was added passed on commit c83f73b; the auth core and YDB repository files were unchanged in the 16 commits after that point. The new HTTP handler has separate unit tests running in GitHub Actions.
+The YDB auth integration test uses randomly generated synthetic identities and cleans them up. Latest verification on 18 December 2026: auth integration run 50280405757 passed; isolated auth unit tests run 50280405668 passed (36/36); rate-limit integration run 50280405793 passed, including 8 concurrent increments with 8 unique counter values and final count 8. Earlier failures 50279195521 and 50279229273 were caused by a stale fixed-nickname assertion in the synthetic test fixture; the assertion was corrected and the latest integration run passed. These checks use only gorizont-test and synthetic test identities.
 
 ## YDB-backed rate limiting
 
@@ -35,9 +35,9 @@ The entry point expects the Yandex API Gateway Cloud Functions request format (v
 ## Important limitations before deployment
 
 - The Cloud Functions entry point exists and is unit-tested, but it has not been deployed or smoke-tested inside Yandex Cloud.
-- No API Gateway specification, rate limiting, abuse monitoring, or deployment workflow exists for the auth service.
-- Per-account/IP rate limiting, abuse monitoring, and operational alerting are not implemented. Do not expose login or registration publicly until these controls are added.
-- Cookie/session delivery and the browser-side token storage policy have not been integrated or security-reviewed.
+- No API Gateway specification or deployment workflow exists for the auth service. Rate limiting is implemented and integration-tested in YDB; operational abuse monitoring, alerting, and incident response remain outstanding.
+- Per-identity/IP fixed-window rate limiting is implemented for sensitive auth routes and fails closed if trusted client IP or limiter configuration is missing. Thresholds still require review against expected traffic; abuse monitoring and operational alerting are not implemented. Do not expose login or registration publicly until the remaining deployment and operational controls are added.
+- The handler currently returns opaque access/refresh tokens in JSON. Cookie/session delivery, CSRF protections, and the browser-side token storage policy have not been designed, integrated, or security-reviewed. This is the next security gate before frontend integration.
 - The API contract has not been connected to the existing website frontend.
 - Password hashing currently uses bcrypt cost 12 for new passwords. A migration/rehash policy and production password policy review remain outstanding.
 - The current handler is a prototype boundary, not a production-ready public API.
