@@ -1,0 +1,155 @@
+# Yandex API contract — первый согласованный слой
+
+Статус: проектный контракт, не production API и не обещание, что все маршруты уже реализованы.
+Ветка: `feat/yandex-serverless-migration`.
+Основа: предварительный аудит Supabase и текущие auth/economy prototypes.
+
+## 1. Базовые правила
+
+- Браузер обращается только к API, а не к YDB.
+- API определяет пользователя по серверной сессии; клиент не задаёт доверенные `user_id`, `participant_id`, `role`, `wallet_type`.
+- Запись в БД выполняется сервером с проверкой сессии, роли, статуса участника, режима сайта и idempotency key.
+- Все ответы JSON, `Cache-Control: no-store` для авторизованных данных.
+- Все изменяющие запросы требуют разрешённого `Origin`, JSON content type и CSRF token в `X-CSRF-Token`.
+- Cookies: `__Host-gorizont_access` (15 минут) и `__Host-gorizont_refresh` (30 дней), Secure, HttpOnly, SameSite=Lax, Path=/, без Domain.
+- Секреты и токены никогда не возвращаются в JSON и не логируются.
+- API versioning: начальный префикс `/api/v1`. На первом этапе можно сохранить gateway rewrite к текущим внутренним путям; публичный контракт остаётся версионированным.
+
+## 2. Формат ответов и ошибок
+
+Успех: JSON-объект с `success: true` и предметными полями.
+Ошибка: `{ "success": false, "error": { "code": "...", "message": "..." } }`.
+HTTP статусы:
+- 400 — некорректные данные;
+- 401 — нет действующей сессии;
+- 403 — роль/статус/режим/CSRF/Origin запрещает действие;
+- 404 — неизвестный маршрут или недоступный ресурс;
+- 409 — конфликт состояния, повторное выполнение или недостаток средств;
+- 413 — тело слишком большое;
+- 415 — неподдерживаемый Content-Type;
+- 429 — лимит запросов;
+- 500/503 — безопасная общая ошибка без SQL, stack trace и внутренних подробностей.
+
+Существующий прототип пока использует `{error: "message"}` для ошибок. Перед подключением UI нужно привести его к единому envelope или зафиксировать временный compatibility adapter.
+
+## 3. Авторизация и профиль
+
+| Метод | Путь | Назначение | Тело / ответ |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | Регистрация участника | `full_name, nickname, username, password`; возвращает результат регистрации |
+| POST | `/api/v1/auth/login` | Вход участника/сотрудника | `username, password`; устанавливает HttpOnly cookies, возвращает профиль/CSRF token |
+| POST | `/api/v1/auth/refresh` | Ротация refresh-сессии | cookie + CSRF; устанавливает новые cookies |
+| POST | `/api/v1/auth/logout` | Выход и отзыв семейства сессий | cookie + CSRF |
+| GET | `/api/v1/auth/me` | Текущая сессия и безопасный профиль | возвращает `user` |
+| GET | `/api/v1/auth/csrf` | Получить CSRF token для текущей сессии | возвращает `csrf_token` |
+| POST | `/api/v1/auth/change-password` | Смена пароля | текущий и новый пароль |
+| POST | `/api/v1/auth/change-temporary-password` | Смена временного пароля | логин, временный и новый пароль; уточнить UX/защиту по старому контракту |
+| POST | `/api/v1/auth/admin/reset-password` | Административный сброс | целевой participant и параметры сброса; роль проверяется сервером |
+| GET | `/api/v1/profile/me` | Расширенный профиль | профиль, настройки персонажа, доступные поля |
+| PATCH | `/api/v1/profile/me` | Изменение разрешённых полей профиля | allowlist полей, без role/balance/status |
+| PUT | `/api/v1/profile/me/avatar` | Обновление аватара | upload flow Object Storage; только собственный объект |
+
+Auth routes частично реализованы в `auth-prototype/http-handler.js`; profile/avatar routes пока только проектируются.
+
+## 4. Режим доступа сайта
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/v1/site/access` | Текущий режим и безопасные возможности текущего пользователя |
+
+Единый серверный policy layer обязан проверять `open_all`, `winter_test`, `closed_profile` на регистрации, входе, страницах и каждом защищённом API. Клиентский guard — только UX, не security boundary. Правило назначения ролей и допустимые исключения должны быть перенесены после точной сверки SQL/RPC.
+
+## 5. Игры и экономика
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/api/v1/games/daily/complete` | Результат ежедневной игры; slug/score/item_ids/idempotency_key |
+| POST | `/api/v1/games/map-hunt/complete` | Завершение карты; ровно map_01…map_08 |
+| POST | `/api/v1/games/backpack/complete` | Завершение рюкзака; ровно good_01…good_16 |
+| POST | `/api/v1/games/hints/use` | Использование подсказки |
+| POST | `/api/v1/achievements/events` | Событие достижения, серверная проверка |
+| GET | `/api/v1/economy/transactions` | История транзакций текущего пользователя |
+| GET | `/api/v1/economy/balance` | Баланс по допустимому текущему кошельку |
+| POST | `/api/v1/admin/participants/{id}/points/award` | Начисление сотрудником с правом |
+| POST | `/api/v1/admin/participants/{id}/points/deduct` | Штраф/списание сотрудником с правом |
+
+Правила наград, даты Europe/Moscow, daily idempotency, стоимость подсказок и выбор кошелька должны быть сверены с исходными SQL до объявления этих маршрутов готовыми. Клиент не может выбрать wallet_type или сумму награды. Для map hunt и backpack сервер проверяет полный набор предметов.
+
+## 6. Достижения и социальные функции
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/v1/achievements` | Каталог достижений |
+| GET | `/api/v1/achievements/me` | Достижения/прогресс текущего пользователя |
+| POST | `/api/v1/achievements/events` | Запись проверяемого события |
+| GET | `/api/v1/social/friends` | Список друзей |
+| GET | `/api/v1/social/friend-requests/incoming` | Входящие заявки |
+| GET | `/api/v1/social/friend-requests/outgoing` | Исходящие заявки |
+| POST | `/api/v1/social/friend-requests` | Отправить заявку |
+| POST | `/api/v1/social/friend-requests/{id}/accept` | Принять заявку |
+| POST | `/api/v1/social/friend-requests/{id}/reject` | Отклонить заявку |
+| DELETE | `/api/v1/social/friends/{id}` | Удалить дружбу |
+| GET | `/api/v1/social/search` | Поиск участника с безопасными ограничениями |
+| POST | `/api/v1/social/nickname` | Смена никнейма с модерацией |
+
+Точные action names и payloads из `gorizont-social-achievements` ещё нужно извлечь; таблица — целевой REST-контракт, а не утверждение о завершённой реализации.
+
+## 7. Уведомления, push и обращения
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/v1/notifications` | Список собственных уведомлений |
+| PATCH | `/api/v1/notifications/{id}` | Отметить собственное уведомление прочитанным |
+| PATCH | `/api/v1/notification-preferences` | Настройки текущего пользователя |
+| POST | `/api/v1/push/subscriptions` | Зарегистрировать push subscription |
+| DELETE | `/api/v1/push/subscriptions/current` | Удалить текущую подписку |
+| GET | `/api/v1/notifications/stream` | Опциональный SSE поток; решение отложено |
+| POST | `/api/v1/support/requests` | Создать обращение |
+| GET | `/api/v1/support/requests` | Список собственных обращений |
+| POST | `/api/v1/support/requests/{id}/replies` | Ответ в обращении |
+
+Начальная реализация может использовать безопасный polling вместо SSE, чтобы снизить стоимость и сложность. Push delivery выполняется сервером, browser subscription не считается доверенным источником личности.
+
+## 8. Администрирование
+
+Административные маршруты должны иметь отдельные permission checks на сервере; одной проверки факта входа недостаточно. Минимальный набор:
+- список участников и безопасная фильтрация;
+- смена роли с проверкой полномочий;
+- начисление/штраф и журналирование;
+- управление режимом сайта;
+- модерация никнеймов;
+- сброс пароля;
+- просмотр истории операций;
+- управление заявками/обращениями;
+- настройки уведомлений, если это административная функция.
+
+Точные методы/поля фиксируются после построчного аудита admin Edge Functions и UI. Роли `administrator`, `creator`, `winter_test` не должны приниматься от браузера как доказательство полномочий.
+
+## 9. Файлы и Object Storage
+
+- Бакет аватаров переносится отдельно после dry-run инвентаризации.
+- Ключ объекта формируется сервером с префиксом ID владельца.
+- Разрешить только WebP и размер не более 2 MiB, пока это соответствует UX.
+- Public/private доступ не менять автоматически: текущий Supabase bucket public, но запись ограничена owner policy. Перед переносом подтвердить, действительно ли публичное чтение требуется.
+- Не возвращать клиенту credentials Object Storage. Предпочтительно выдавать короткоживущий presigned upload URL или принимать upload через ограниченный backend endpoint.
+- Вложения обращений — отдельная инвентаризация, не считать их частью bucket аватаров без подтверждения.
+
+## 10. Единый frontend adapter
+
+Один модуль `api-client.js` должен владеть:
+- `api.get/post/patch/delete`;
+- `auth.me/login/register/logout/refresh/changePassword`;
+- автоматическим получением CSRF token и добавлением `X-CSRF-Token` для изменяющих запросов;
+- `credentials: "include"`;
+- обработкой 401 (одна попытка refresh, защита от параллельного refresh storm);
+- нормализацией ошибок и совместимостью с текущими UI ожиданиями;
+- событиями `auth:changed` для модулей интерфейса.
+
+Важно: HttpOnly cookies нельзя читать JavaScript. Нельзя пытаться восстановить старую Supabase модель, в которой скрипты напрямую читают access_token. Профиль текущего пользователя должен запрашиваться через `/auth/me`.
+
+## 11. Статус реализации
+
+- Auth/session prototype: частично реализован, unit/integration prototype tests ранее проходили; не развёрнут в production Yandex Cloud.
+- Economy prototype: частично реализован, тесты на изолированной YDB ранее проходили; требуется сверка бизнес-правил и подключение к API.
+- Profile, avatar Object Storage, site access policy, social, notifications, admin, support, shop, stereogram, realtime replacement: не реализованы как полный API.
+- Этот документ задаёт целевую карту, не означает готовность любого незаконченного маршрута.
