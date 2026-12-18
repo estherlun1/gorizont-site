@@ -19,6 +19,7 @@ const driver = new Driver(connectionString, {
 
 const participantId = randomUUID();
 const gameId = randomUUID();
+const mapGameId = randomUUID();
 const achievementId = randomUUID();
 const adminId = randomUUID();
 const suffix = randomBytes(8).toString("hex");
@@ -54,6 +55,14 @@ try {
       (${new Uuid(gameId)}, ${"backpack"}, ${"CI Backpack"},
        ${"Synthetic integration fixture"}, ${20}, ${true}, ${now})
   `;
+  await sql`
+    INSERT INTO games
+      (id, slug, name, description, reward_points, is_active, created_at)
+    VALUES
+      (${new Uuid(mapGameId)}, ${"map_hunt"}, ${"CI Map Hunt"},
+       ${"Synthetic daily map-hunt fixture"}, ${20}, ${true}, ${now})
+  `;
+
   await sql`
     INSERT INTO achievements
       (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
@@ -130,6 +139,24 @@ try {
   assert.equal(secondCompletion.pointsAwarded, 0);
   assert.equal(secondCompletion.alreadyClaimedToday, true);
 
+  // Treasure map is a DAILY reward too: one claim per participant/game/Moscow date.
+  const mapItems = Array.from({ length: 8 }, (_, index) => `map_${String(index + 1).padStart(2, "0")}`);
+  const mapFirstKey = "ci-map-first-" + suffix;
+  fixtureKeys.push(mapFirstKey);
+  const mapFirst = await repository.awardDailyGame({
+    gameSlug: "map_hunt", score: 8, itemIds: mapItems, idempotencyKey: mapFirstKey,
+  }, { userId: participantId });
+  assert.equal(mapFirst.pointsAwarded, 20, "the first map-hunt completion of the Moscow day awards 20 horizons");
+  assert.equal(mapFirst.alreadyClaimedToday, false);
+
+  const mapSecondKey = "ci-map-second-" + suffix;
+  fixtureKeys.push(mapSecondKey);
+  const mapSecond = await repository.awardDailyGame({
+    gameSlug: "map_hunt", score: 8, itemIds: mapItems, idempotencyKey: mapSecondKey,
+  }, { userId: participantId });
+  assert.equal(mapSecond.pointsAwarded, 0, "a second map-hunt completion on the same day must not award again");
+  assert.equal(mapSecond.alreadyClaimedToday, true);
+
   const attemptId = "ci-hint-attempt-" + suffix;
   const hintOne = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 1, idempotencyKey: "ci-hint-one-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
   const hintTwo = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 2, idempotencyKey: "ci-hint-two-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
@@ -163,7 +190,7 @@ try {
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 35 + fixtureAchievementRewards);
+  assert.equal(Number(balanceRows?.[0]?.balance), 55 + fixtureAchievementRewards);
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -171,6 +198,7 @@ try {
     concurrent_penalties: "one accepted, one rejected; no overspend",
     repeated_game_request: "no duplicate result or reward",
     second_same_day_completion: "result accepted, reward not duplicated",
+    map_hunt_daily_limit: "first completion awards 20; second same-day completion awards 0",
     regular_wallet_balance: 45,
     production_data_touched: false,
   }));
@@ -191,6 +219,7 @@ try {
     await sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`;
     await sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_results WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM games WHERE id = ${new Uuid(mapGameId)}`;
     await sql`DELETE FROM games WHERE id = ${new Uuid(gameId)}`;
     await sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(adminId)}`;
     await sql`DELETE FROM participants WHERE id = ${participant}`;
