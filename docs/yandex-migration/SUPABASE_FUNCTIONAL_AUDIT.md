@@ -223,3 +223,31 @@ Push в браузере использует Service Worker `sw.js`, VAPID publ
 5. Проверить все HTML script tags и динамически подгружаемые модули, чтобы не пропустить код, не найденный простым поиском по основным файлам.
 6. Проверить Service Worker lifecycle, push payload contract и повторную регистрацию subscriptions после смены API/domain.
 7. Подготовить единый frontend adapter, чтобы убрать дублирующиеся клиенты и зависимости от Supabase SDK централизованно, после завершения инвентаризации.
+
+
+## 14. Дополнительная проверка HTML, Storage и Realtime
+### HTML / динамические модули
+Проверены HTML-страницы `index.html`, `admin.html`, `album.html`, `backpack.html`, `bear-runner-preview.html`, `character/index.html`, `find-difference.html`, `legends-new.html`, `maze.html`, `memory-game.html`, `stereograms.html`.
+- На главной странице подключаются auth-ui, map-hunt-rewards, achievement-tracker, site-access-guard, developer-requests, notifications и другие визуальные модули.
+- `character/index.html` содержит собственный inline Supabase client, читает/обновляет `participants`, сохраняет аватар в Storage bucket `participant-avatars` и получает public URL. Этот отдельный клиент нужно заменить общим frontend API adapter.
+- На `stereograms.html` подтверждены прямые RPC/table обращения (см. выше).
+- В проверенных контентных страницах album / bear-runner-preview / legends-new прямых Supabase вызовов не найдено.
+- Это статический анализ известных HTML/JS файлов; дополнительно требуется проверить загружаемые через Tilda блоки, внешние скрипты и runtime network trace.
+
+### Supabase Storage
+Подтверждён bucket:
+- ID/name: `participant-avatars`
+- Public: `true`
+- Limit: 2 MiB
+- Allowed MIME: `image/webp`
+
+В `character/index.html` аватар загружается в `participant-avatars` по пути с папкой пользователя, после чего используется public URL. Storage policies для authenticated разрешают select/insert/update/delete только если первая папка объекта равна `auth.uid()`. При переносе нужно сохранить ownership path и ограничения записи. Поскольку bucket public, публичная выдача по URL может быть доступна без пользовательской сессии; это следует осознанно сохранить или изменить после проверки требований приватности. Нельзя случайно сделать все будущие пользовательские файлы публичными по умолчанию.
+
+### Realtime
+В публикации `supabase_realtime` обнаружена таблица `public.notifications`. Подтверждённый frontend listener использует INSERT filter по user_id. Для Yandex реализации требуется scoped delivery: пользователь должен получать только собственные события. Возможные реализации: polling как наиболее простой/дешёвый старт; SSE/WebSocket — если будет подтверждена необходимость почти мгновенного обновления.
+
+### Важные замечания для миграции
+- Нельзя оставить `SUPABASE_URL`, Supabase SDK и старые `/functions/v1/*` маршруты в production bundle после cutover.
+- Публичный Supabase publishable key сам по себе не является серверным секретом, но он не должен оставаться маркером того, что клиент продолжает ходить в старую базу.
+- Нужно отдельно перенести файлы аватаров из Storage в Yandex Object Storage и проверить, что сохранённые `avatar_url` обновлены или совместимо перенаправляются. Сначала провести инвентаризацию и dry-run; не менять исходные объекты.
+- После смены домена cookie/session и push subscription могут потребовать повторного входа и повторной подписки. UUID и парольные хеши при этом должны сохраняться, если формат хеширования и алгоритм входа совместимы.
