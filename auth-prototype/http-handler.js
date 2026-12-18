@@ -9,7 +9,6 @@ import {
 import { hashOpaqueToken } from "./auth-core.js";
 import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
-  logoutWithAccessToken,
   refreshSession,
   validateAccessToken,
 } from "./session-core.js";
@@ -236,7 +235,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         await enforceRateLimit("refresh");
         const cookies = readAuthCookies(event);
         if (!cookies.refreshToken) throw httpError("Требуется refresh-сессия.", 401);
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
         const rotated = await refreshSession(cookies.refreshToken, repository);
         const nextIdentity = await validateAccessToken(rotated.access_token, repository);
         const csrfToken = createCsrfToken(nextIdentity.session_id, csrfSecret);
@@ -245,11 +244,9 @@ export function createAuthHttpHandler(repository, options = {}) {
         }, origin, allowedOrigins, sessionCookies(rotated.access_token, rotated.refresh_token));
       }
       if (path === "/auth/logout") {
-        const cookies = readAuthCookies(event);
-        if (!cookies.accessToken) throw httpError("Требуется авторизация.", 401);
-        await verifyRequestCsrf(event, repository, csrfSecret);
-        const result = await logoutWithAccessToken(cookies.accessToken, repository);
-        return response(200, result, origin, allowedOrigins, clearAuthCookies());
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        await repository.revokeSessionFamily(identity.session_id, new Date().toISOString());
+        return response(200, { success: true }, origin, allowedOrigins, clearAuthCookies());
       }
       if (path === "/auth/me") {
         const identity = await cookieIdentity(event, repository);
@@ -266,7 +263,8 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/auth/change-password") {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("changePassword", { userId: identity.user_id });
-        return response(200, await changeParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
+        const result = await changeParticipantPassword(body, repository, identity.user_id);
+        return response(200, result, origin, allowedOrigins, clearAuthCookies());
       }
       if (path === "/auth/change-temporary-password") {
         await enforceRateLimit("temporaryPassword", { username: body.username });
