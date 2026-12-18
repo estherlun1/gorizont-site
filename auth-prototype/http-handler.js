@@ -194,6 +194,7 @@ export function createAuthHttpHandler(repository, options = {}) {
 
     try {
       requireOrigin(origin, allowedOrigins);
+      requireCsrfSecret(csrfSecret);
       const path = getPath(event);
       const supportedMethods = ROUTE_METHODS.get(path);
       if (!supportedMethods) return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
