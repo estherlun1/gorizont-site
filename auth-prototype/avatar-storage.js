@@ -96,7 +96,7 @@ export async function deleteOwnAvatarFromObjectStorage({
     key = decodeURIComponent(new URL(avatarUrl).pathname.split("/").slice(-3).join("/"));
   } catch { return false; }
   if (!key.startsWith(`participant-avatars/${userId}/`) ||
-      !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/i.test(key.slice("participant-avatars/".length + userId.length + 1))) {
+      !/^[0-9a-f-]{36}\.webp$/i.test(key.slice("participant-avatars/".length + userId.length + 1))) {
     return false;
   }
   const url = `https://storage.yandexcloud.net/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
