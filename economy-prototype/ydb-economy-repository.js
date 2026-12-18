@@ -60,6 +60,15 @@ async function getParticipantAccess(tx, participantId) {
   return { participant, mode, walletType: resolveWalletType(mode) };
 }
 
+function requirePrincipal(principal) {
+  if (!principal || typeof principal.userId !== "string" || principal.userId.length < 36) {
+    const error = new Error("Authenticated principal is required");
+    error.code = "UNAUTHENTICATED";
+    throw error;
+  }
+  return new Uuid(principal.userId);
+}
+
 function requireKey(key) {
   if (!validateIdempotencyKey(key)) {
     const error = new Error("A valid idempotency key is required");
@@ -74,14 +83,15 @@ export function createYdbEconomyRepository(sql) {
   }
 
   return {
-    async awardDailyGame(input) {
+    async awardDailyGame(input, principal) {
       requireKey(input.idempotencyKey);
       const reward = getDailyReward(input.gameSlug, input.score);
-      const participantId = new Uuid(input.participantId);
-      const gameId = new Uuid(input.gameId);
-      const resultId = new Uuid(input.resultId);
-      const now = new Date(input.now ?? Date.now());
-      const rewardDate = input.rewardDate;
+      const participantId = requirePrincipal(principal);
+      const now = new Date();
+      const rewardDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
+      }).format(now);
+      const resultId = new Uuid(randomUUID());
       if (!/^\d{4}-\d{2}-\d{2}$/.test(rewardDate ?? "")) {
         throw new TypeError("rewardDate must be YYYY-MM-DD in Europe/Moscow");
       }
@@ -107,7 +117,7 @@ export function createYdbEconomyRepository(sql) {
 
         const game = firstRow(await tx`
           SELECT id FROM games
-          WHERE id = ${gameId} AND slug = ${input.gameSlug} AND is_active = true
+          WHERE slug = ${input.gameSlug} AND is_active = true
           LIMIT 1
         `);
         if (!game) {
@@ -115,6 +125,8 @@ export function createYdbEconomyRepository(sql) {
           error.code = "GAME_NOT_ACTIVE";
           throw error;
         }
+
+        const gameId = new Uuid(String(game.id));
 
         await tx`
           INSERT INTO game_results
@@ -164,7 +176,7 @@ export function createYdbEconomyRepository(sql) {
         }
 
         const response = {
-          resultId: input.resultId,
+          resultId: String(resultId),
           pointsAwarded,
           alreadyClaimedToday: Boolean(claim),
           duplicate: false,
@@ -182,7 +194,7 @@ export function createYdbEconomyRepository(sql) {
     },
 
 
-    async useGameHint(input) {
+    async useGameHint(input, principal) {
       requireKey(input.idempotencyKey);
       if (!["find_difference", "find_difference_1", "find_difference_2", "find_difference_3", "find_difference_4"].includes(input.gameSlug) ||
           typeof input.attemptId !== "string" || input.attemptId.length < 8 || input.attemptId.length > 128 ||
@@ -191,8 +203,8 @@ export function createYdbEconomyRepository(sql) {
         error.code = "INVALID_HINT_REQUEST";
         throw error;
       }
-      const participantId = new Uuid(input.participantId);
-      const now = new Date(input.now ?? Date.now());
+      const participantId = requirePrincipal(principal);
+      const now = new Date();
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT participant_id, result_payload FROM operation_idempotency
@@ -291,7 +303,7 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
-    async recordAchievementEvent(input) {
+    async recordAchievementEvent(input, principal) {
       requireKey(input.eventKey);
       const allowedEvents = new Set([
         "backpack_completed", "backpack_forbidden_attempt", "map_item_found", "map_run_completed",
@@ -306,8 +318,8 @@ export function createYdbEconomyRepository(sql) {
         error.code = "INVALID_ACHIEVEMENT_EVENT";
         throw error;
       }
-      const participantId = new Uuid(input.participantId);
-      const now = new Date(input.now ?? Date.now());
+      const participantId = requirePrincipal(principal);
+      const now = new Date();
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT event_type FROM achievement_event_keys
@@ -365,7 +377,7 @@ export function createYdbEconomyRepository(sql) {
               WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
               LIMIT 1
             `);
-            const earnedId = new Uuid(String(existing?.id ?? input.earnedIds?.[achievementCode] ?? randomUUID()));
+            const earnedId = new Uuid(String(existing?.id ?? randomUUID()));
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
               const amount = Number(rewards[level - 1] ?? achievementRewardPoints);
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
@@ -375,10 +387,10 @@ export function createYdbEconomyRepository(sql) {
                     (id, participant_id, amount, transaction_type, description,
                      idempotency_key, created_by, created_at, wallet_type)
                   VALUES
-                    (${new Uuid(input.transactionIds?.[achievementCode + ":" + level] ?? randomUUID())},
+                    (${new Uuid(randomUUID())},
                      ${participantId}, ${amount}, ${"achievement"},
                      ${"Достижение: " + achievementName + (thresholds.length > 1 ? " · уровень " + level : "")},
-                     ${"achievement:" + input.participantId + ":" + achievementCode + ":" + level},
+                     ${"achievement:" + String(participantId) + ":" + achievementCode + ":" + level},
                      NULL, ${now}, ${accessContext.walletType})
                 `;
               }
@@ -396,15 +408,16 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
-    async deductRegularPoints(input) {
+    async deductRegularPoints(input, principal) {
       requireKey(input.idempotencyKey);
       if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 100) {
         const error = new Error("Penalty amount must be between 1 and 100");
         error.code = "INVALID_AMOUNT";
         throw error;
       }
+      const adminId = requirePrincipal(principal);
       const participantId = new Uuid(input.participantId);
-      const now = new Date(input.now ?? Date.now());
+      const now = new Date();
 
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
@@ -456,9 +469,9 @@ export function createYdbEconomyRepository(sql) {
             (id, participant_id, amount, transaction_type, description,
              idempotency_key, created_by, created_at, wallet_type)
           VALUES
-            (${new Uuid(input.transactionId)}, ${participantId}, ${-input.amount},
+            (${new Uuid(randomUUID())}, ${participantId}, ${-input.amount},
              ${"penalty"}, ${input.description ?? "Штраф администратора"},
-             ${"penalty:" + input.idempotencyKey}, ${new Uuid(input.adminId)},
+             ${"penalty:" + input.idempotencyKey}, ${adminId},
              ${now}, ${"regular"})
         `;
 
