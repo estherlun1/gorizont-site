@@ -235,7 +235,11 @@ export function createAuthHttpHandler(repository, options = {}) {
         await enforceRateLimit("refresh");
         const cookies = readAuthCookies(event);
         if (!cookies.refreshToken) throw httpError("Требуется refresh-сессия.", 401);
-        await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        const csrfIdentity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        const refreshIdentity = await activeIdentityForRefreshToken(cookies.refreshToken, repository);
+        if (csrfIdentity.session_id !== refreshIdentity.session_id) {
+          throw httpError("Сессия недействительна или истекла.", 401);
+        }
         const rotated = await refreshSession(cookies.refreshToken, repository);
         const nextIdentity = await validateAccessToken(rotated.access_token, repository);
         const csrfToken = createCsrfToken(nextIdentity.session_id, csrfSecret);
@@ -244,7 +248,14 @@ export function createAuthHttpHandler(repository, options = {}) {
         }, origin, allowedOrigins, sessionCookies(rotated.access_token, rotated.refresh_token));
       }
       if (path === "/auth/logout") {
+        const cookies = readAuthCookies(event);
         const identity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
+        if (cookies.refreshToken) {
+          const refreshIdentity = await activeIdentityForRefreshToken(cookies.refreshToken, repository);
+          if (identity.session_id !== refreshIdentity.session_id) {
+            throw httpError("Сессия недействительна или истекла.", 401);
+          }
+        }
         await repository.revokeSessionFamily(identity.session_id, new Date().toISOString());
         return response(200, { success: true }, origin, allowedOrigins, clearAuthCookies());
       }
