@@ -105,8 +105,17 @@ function response(statusCode, payload, origin = "", allowedOrigins = [], cookies
 
 function publicError(error) {
   const status = Number(error?.statusCode);
-  if (status >= 400 && status < 500) {
-    return { statusCode: status, message: error.message, retryAfter: error.retryAfter };
+  const domainStatus = new Map([
+    ["INVALID_GAME_RESULT", 400], ["INVALID_GAME_ITEMS", 400],
+    ["INVALID_HINT_REQUEST", 400], ["INVALID_ACHIEVEMENT_EVENT", 400],
+    ["INVALID_IDEMPOTENCY_KEY", 400], ["GAME_NOT_ACTIVE", 409],
+    ["PARTICIPANT_NOT_ACTIVE", 403], ["SITE_CLOSED", 403],
+    ["WINTER_TEST_ACCESS_REQUIRED", 403], ["FORBIDDEN", 403],
+    ["INSUFFICIENT_FUNDS", 409],
+  ]).get(error?.code);
+  const safeStatus = status >= 400 && status < 500 ? status : domainStatus;
+  if (safeStatus >= 400 && safeStatus < 500) {
+    return { statusCode: safeStatus, message: error.message, retryAfter: error.retryAfter };
   }
   // Do not expose database errors, stack traces, SQL, credentials, or tokens.
   return { statusCode: 500, message: "Внутренняя ошибка сервера." };
