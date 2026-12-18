@@ -1,0 +1,88 @@
+name: Transfer non-personal catalog tables to YDB test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "migration-prototype/**"
+      - ".github/workflows/catalog-transfer-smoke.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: catalog-transfer-smoke
+  cancel-in-progress: false
+
+jobs:
+  transfer:
+    name: Transfer non-personal catalog tables to isolated gorizont-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+      SUPABASE_PROJECT_REF: jrvukdqqrmfjbtskrayy
+      SUPABASE_POOLER_HOST: aws-1-eu-central-1.pooler.supabase.com
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned transfer dependencies
+        working-directory: migration-prototype
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund pg@8.16.3 @ydbjs/auth@6.3.1 @ydbjs/core@6.3.1 @ydbjs/query@6.3.0 @ydbjs/value@6.0.8
+
+      - name: Discover isolated YDB target
+        id: db
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$YC_IAM_TOKEN" ]]; then
+            echo "::error::Yandex Cloud did not return an IAM token."
+            exit 1
+          fi
+          echo "::add-mask::$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb-target.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb-target.json")"
+          DB_NAME="$(jq -r '.name' "$RUNNER_TEMP/ydb-target.json")"
+          DB_FOLDER="$(jq -r '.folder_id' "$RUNNER_TEMP/ydb-target.json")"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb-target.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb-target.json")"
+          if [[ "$STATUS" != "RUNNING" || "$DB_NAME" != "$YDB_NAME" || "$DB_FOLDER" != "$YC_FOLDER_ID" ]]; then
+            echo "::error::YDB target does not match the expected running test database."
+            exit 1
+          fi
+          echo "connection_string=$ENDPOINT$DB_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Import non-personal catalog tables and verify counts
+        working-directory: migration-prototype
+        shell: bash
+        env:
+          SUPABASE_DB_TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+          YDB_CONNECTION_STRING: ${{ steps.db.outputs.connection_string }}
+          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
+          node catalog-transfer.js
+
