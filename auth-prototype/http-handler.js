@@ -224,7 +224,11 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
 
       const contentType = getHeader(event?.headers, "content-type").split(";")[0].trim().toLowerCase();
-      const body = ["POST", "PATCH", "PUT"].includes(method) && contentType === "application/json" ? parseBody(event) : {};
+      const hasBody = ["POST", "PATCH", "PUT"].includes(method);
+      if (hasBody && path !== "/profile/me/avatar" && contentType !== "application/json") {
+        throw httpError("Требуется JSON-тело запроса.", 415);
+      }
+      const body = hasBody && contentType === "application/json" ? parseBody(event) : {};
       const enforceRateLimit = async (policy, identity = {}) => {
         if (!rateLimiter) throw httpError("Сервис авторизации временно недоступен.", 503);
         await rateLimiter.consume(policy, { ...identity, ip: trustedClientIp(event) });
