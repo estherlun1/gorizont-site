@@ -92,7 +92,8 @@ function jsonText(value) {
 }
 
 function stableRows(rows, key, mapper) {
-  return rows.map(mapper).sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+  const keyOf = typeof key === "function" ? key : row => row[key];
+  return rows.map(mapper).sort((a, b) => String(keyOf(a)).localeCompare(String(keyOf(b))));
 }
 
 function isoOrNull(value) {
@@ -161,15 +162,17 @@ function canonicalIdentity(row) {
   };
 }
 
-async function targetRows(tx, sqlText) {
-  const result = await tx.unsafe(sqlText);
-  return result?.[0] ?? [];
-}
-
 async function targetCount(tx, table) {
-  const result = await tx`SELECT COUNT(*) AS row_count FROM ${tx.identifier(table)}`;
-  const value = result?.[0]?.[0]?.row_count;
-  return Number(value ?? 0);
+  let result;
+  switch (table) {
+    case "accounts": result = await tx`SELECT COUNT(*) AS row_count FROM accounts`; break;
+    case "participants": result = await tx`SELECT COUNT(*) AS row_count FROM participants`; break;
+    case "staff_profiles": result = await tx`SELECT COUNT(*) AS row_count FROM staff_profiles`; break;
+    case "auth_sessions": result = await tx`SELECT COUNT(*) AS row_count FROM auth_sessions`; break;
+    case "auth_identity_keys": result = await tx`SELECT COUNT(*) AS row_count FROM auth_identity_keys`; break;
+    default: throw new Error("Unexpected target table");
+  }
+  return Number(result?.[0]?.[0]?.row_count ?? 0);
 }
 
 function buildAccountStruct(row) {
@@ -434,13 +437,13 @@ try {
       accounts: stableRows(accounts, "user_id", row => canonicalAccount(row)),
       participants: stableRows(participants, "id", row => canonicalParticipant(row)),
       staff_profiles: stableRows(staffProfiles, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(identityKeys, "identity_type", row => canonicalIdentity(row)),
+      auth_identity_keys: stableRows(identityKeys, row => row.identity_type + "\\u0000" + row.normalized_value, row => canonicalIdentity(row)),
     };
     const targetCanonical = {
       accounts: stableRows(targetAccounts, "user_id", row => canonicalAccount(row, true)),
       participants: stableRows(targetParticipants, "id", row => canonicalParticipant(row, true)),
       staff_profiles: stableRows(targetStaff, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(targetKeys, "identity_type", row => canonicalIdentity(row)),
+      auth_identity_keys: stableRows(targetKeys, row => row.identity_type + "\\u0000" + row.normalized_value, row => canonicalIdentity(row)),
     };
 
     for (const table of Object.keys(sourceCanonical)) {
