@@ -91,30 +91,30 @@ async function insertCatalogRow(tx, table, row) {
   switch (table) {
     case "camp_sessions":
       return tx`INSERT INTO camp_sessions (id, name, start_date, end_date, status, created_at)
-        VALUES (${new Uuid(row.id)${, ${row.name${, ${asDate(row.start_date)${,
-                ${asDate(row.end_date)${, ${row.status${, ${asTimestamp(row.created_at)${)`;
+        VALUES (${new Uuid(row.id)}, ${row.name}, ${asDate(row.start_date)},
+                ${asDate(row.end_date)}, ${row.status}, ${asTimestamp(row.created_at)})`;
     case "games":
       return tx`INSERT INTO games (id, slug, name, description, reward_points, is_active, created_at)
-        VALUES (${new Uuid(row.id)${, ${row.slug${, ${row.name${, ${row.description${,
-                ${row.reward_points${, ${row.is_active${, ${asTimestamp(row.created_at)${)`;
+        VALUES (${new Uuid(row.id)}, ${row.slug}, ${row.name}, ${row.description},
+                ${row.reward_points}, ${row.is_active}, ${asTimestamp(row.created_at)})`;
     case "achievements":
       return tx`INSERT INTO achievements
         (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
-        VALUES (${new Uuid(row.id)${, ${row.code${, ${row.name${, ${row.description${,
-                ${row.reward_points${, ${row.is_active${, ${row.category${,
-                ${row.icon_path${, ${row.is_secret${, ${row.hint${,
-                ${row.sort_order${, ${JSON.stringify(row.criteria ?? {})${)`;
+        VALUES (${new Uuid(row.id)}, ${row.code}, ${row.name}, ${row.description},
+                ${row.reward_points}, ${row.is_active}, ${row.category},
+                ${row.icon_path}, ${row.is_secret}, ${row.hint},
+                ${row.sort_order}, ${JSON.stringify(row.criteria ?? {})})`;
     case "products":
       return tx`INSERT INTO products (id, name, description, price_points, stock_quantity, is_active, created_at)
-        VALUES (${new Uuid(row.id)${, ${row.name${, ${row.description${,
-                ${row.price_points${, ${row.stock_quantity${, ${row.is_active${,
-                ${asTimestamp(row.created_at)${)`;
+        VALUES (${new Uuid(row.id)}, ${row.name}, ${row.description},
+                ${row.price_points}, ${row.stock_quantity}, ${row.is_active},
+                ${asTimestamp(row.created_at)})`;
     case "nickname_blocklist":
       return tx`INSERT INTO nickname_blocklist (id, term, created_at)
-        VALUES (${new Uuid(row.id)${, ${row.term${, ${asTimestamp(row.created_at)${)`;
+        VALUES (${new Uuid(row.id)}, ${row.term}, ${asTimestamp(row.created_at)})`;
     case "site_access_settings":
       return tx`INSERT INTO site_access_settings (id, mode, updated_at, updated_by)
-        VALUES (${row.id${, ${row.mode${, ${asTimestamp(row.updated_at)${, ${asUuid(row.updated_by)${)`;
+        VALUES (${row.id}, ${row.mode}, ${asTimestamp(row.updated_at)}, ${asUuid(row.updated_by)})`;
     default:
       throw new Error("Unsupported catalog table");
   }
