@@ -7,6 +7,7 @@ import {
   registerParticipant,
 } from "./auth-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
+import { buildOwnProfilePatch } from "./profile-core.js";
 import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
   refreshSession,
@@ -29,6 +30,8 @@ const ROUTE_METHODS = new Map([
   ["/auth/refresh", ["POST"]],
   ["/auth/logout", ["POST"]],
   ["/auth/me", ["GET"]],
+  ["/profile/me", ["GET"]],
+  ["/profile/me/avatar-config", ["PATCH"]],
   ["/auth/csrf", ["GET"]],
   ["/auth/change-password", ["POST"]],
   ["/auth/change-temporary-password", ["POST"]],
@@ -278,6 +281,19 @@ export function createAuthHttpHandler(repository, options = {}) {
         const profile = await repository.getAuthenticatedProfile(identity.user_id);
         if (!profile) throw httpError("Сессия недействительна или истекла.", 401);
         return response(200, { success: true, user: profile }, origin, allowedOrigins);
+      }
+      if (path === "/profile/me") {
+        const identity = await cookieIdentity(event, repository);
+        const profile = await repository.getOwnProfile(identity.user_id);
+        if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
+        return response(200, { success: true, profile }, origin, allowedOrigins);
+      }
+      if (path === "/profile/me/avatar-config") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const patch = buildOwnProfilePatch(body);
+        const profile = await repository.updateOwnAvatarConfig(identity.user_id, patch.avatar_config);
+        if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
+        return response(200, { success: true, profile }, origin, allowedOrigins);
       }
       if (path === "/auth/csrf") {
         const identity = await cookieIdentity(event, repository, { allowRefresh: true });
