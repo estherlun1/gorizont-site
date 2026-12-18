@@ -122,6 +122,7 @@ try {
   fixtureKeys.push(secondKey);
   const secondCompletion = await repository.awardDailyGame({
     participantId, gameId, gameSlug: "backpack", score: 16,
+    itemIds: Array.from({ length: 16 }, (_, index) => `good_${String(index + 1).padStart(2, "0")}`),
     idempotencyKey: secondKey, resultId: randomUUID(),
     rewardId: randomUUID(), transactionId: randomUUID(),
     rewardDate: getMoscowCalendarDate(now), now,
