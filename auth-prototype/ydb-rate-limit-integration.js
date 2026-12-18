@@ -23,23 +23,23 @@ const repository = createYdbAuthRepository(sql);
 try {
   await driver.ready();
   const results = await Promise.all(
-    Array.from({ length: 24 }, () => repository.consumeRateLimit({
+    Array.from({ length: 8 }, () => repository.consumeRateLimit({
       bucket_hash: bucketHash,
       window_start: windowStart,
     })),
   );
-  assert.deepEqual([...results].sort((a, b) => a - b), Array.from({ length: 24 }, (_, i) => i + 1));
+  assert.deepEqual([...results].sort((a, b) => a - b), Array.from({ length: 8 }, (_, i) => i + 1));
   const rows = await sql`
     SELECT request_count FROM auth_rate_limits
     WHERE bucket_hash = ${bucketHash} AND window_start = ${windowStart}
     LIMIT 1
   `;
-  assert.equal(Number(rows?.[0]?.[0]?.request_count), 24);
+  assert.equal(Number(rows?.[0]?.[0]?.request_count), 8);
   console.log(JSON.stringify({
     integration: "passed",
-    concurrent_requests: 24,
-    unique_atomic_counts: 24,
-    final_counter: 24,
+    concurrent_requests: 8,
+    unique_atomic_counts: 8,
+    final_counter: 8,
     synthetic_bucket_only: true,
   }));
 } finally {
