@@ -410,3 +410,59 @@ test("profile routes reject caller-supplied identity and arbitrary avatar URLs",
   ]));
   assert.equal(result.statusCode, 400);
 });
+
+
+test("avatar upload is authenticated, WebP-only, and stored under the session participant", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, status: 200 };
+  };
+  const profile = { id: USER_ID, status: "active", avatar_url: null, avatar_config: {} };
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async getOwnProfile(id) { assert.equal(id, USER_ID); return profile; },
+    async updateOwnAvatarUrl(id, url) {
+      assert.equal(id, USER_ID);
+      profile.avatar_url = url;
+      return profile;
+    },
+  };
+  try {
+    const handler = createAuthHttpHandler(repository, options({
+      avatarStorageBucket: "gorizont-avatars",
+      avatarPublicBaseUrl: "https://storage.yandexcloud.net/gorizont-avatars",
+    }));
+    const bytes = Buffer.alloc(16);
+    bytes.write("RIFF", 0, "ascii");
+    bytes.write("WEBP", 8, "ascii");
+    const result = await handler({
+      httpMethod: "POST",
+      path: "/profile/me/avatar",
+      headers: {
+        Origin: ALLOWED_ORIGIN,
+        "Content-Type": "image/webp",
+        "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
+      },
+      cookies: [`__Host-gorizont_access=${ACCESS_TOKEN}`],
+      isBase64Encoded: true,
+      body: bytes.toString("base64"),
+    }, { token: { access_token: "test-iam-token" } });
+    assert.equal(result.statusCode, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].options.method, "PUT");
+    assert.equal(calls[0].options.headers.Authorization, "Bearer test-iam-token");
+    assert.match(calls[0].url, new RegExp("/participant-avatars/" + USER_ID + "/"));
+    assert.match(profile.avatar_url, /^https:\/\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
