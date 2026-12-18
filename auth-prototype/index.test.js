@@ -48,7 +48,7 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     ["ready"],
     ["query", true],
     ["repository", "sql-client"],
-    ["http", true, ["https://gorizont.example", "https://staging.gorizont.example"]],
+    ["http", true, ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes"],
     ["close"],
   ]);
 });
@@ -79,7 +79,7 @@ test("hides YDB connection errors and still closes the driver", async () => {
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
     AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
-    env: { YDB_CONNECTION_STRING: "grpcs://example.test/db" },
+    env: { YDB_CONNECTION_STRING: "grpcs://example.test/db", AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes" },
   });
   const result = await run(event, { token: { access_token: "token" } });
   assert.equal(result.statusCode, 503);
