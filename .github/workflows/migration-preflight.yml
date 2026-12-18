@@ -164,6 +164,10 @@ jobs:
           echo "YDB current identity/catalog/economy/guard row counts (test data only):"
           awk -F'\t' '{printf "  %s=%s\n", $1, $2}' "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
 
+          HINT_FIXTURE_RESULT="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM game_hint_sessions WHERE attempt_id LIKE 'ci-hint-attempt-%';")"
+          HINT_FIXTURE_COUNT="$(printf '%s\\n' "$HINT_FIXTURE_RESULT" | awk -F'│' '/│[[:space:]]*[0-9]+[[:space:]]*│/ {gsub(/[[:space:]]/, "", $2); value=$2} END {print value}')"
+          HINT_TOTAL="$(awk -F'\\t' '$1 == "game_hint_sessions" {print $2}' "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv")"
+          echo "Synthetic hint-session fixture rows: ${HINT_FIXTURE_COUNT:-unknown} of total ${HINT_TOTAL:-unknown}"
       - name: Build metadata-only preflight report
         shell: bash
         run: |
