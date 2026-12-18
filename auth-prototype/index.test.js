@@ -27,7 +27,7 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     repositoryFactory(sql) { calls.push(["repository", sql]); return { marker: true }; },
     httpHandlerFactory(repository, options) {
-      calls.push(["http", repository.marker, options.allowedOrigins]);
+      calls.push(["http", repository.marker, options.allowedOrigins, options.rateLimitSecret]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
