@@ -34,3 +34,13 @@ test("profile patch cannot change identity, role, balance or avatar URL", () => 
     { avatar_config: valid, access_role: "admin" },
   ]) assert.throws(() => buildOwnProfilePatch(body), { statusCode: 400 });
 });
+
+test("accepts a saved character with no clothing selected", () => {
+  const result = validateAvatarConfig({
+    version: 2, character: "bear", top: null, topKind: null,
+    bottom: null, bottomKind: null, shoes: null,
+    personality: { primary: "curious", secondary: "dreamy" },
+  });
+  assert.equal(result.top, null);
+  assert.equal(result.topKind, null);
+});
