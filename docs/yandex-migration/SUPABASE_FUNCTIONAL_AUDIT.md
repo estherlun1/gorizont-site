@@ -147,3 +147,79 @@
 
 ## 10. Следующий этап
 Составить матрицу «экран/функция → текущий JS → Edge Function / SQL / таблица → новая Cloud Function/API → тест». После завершения матрицы уточнить целевую схему YDB и план реализации по вертикальным срезам: auth/profile, access control, economy/games, social/achievements, admin, notifications/push, shop/developer requests, storage/assets.
+
+
+## 11. Frontend: подтверждённые точки связи с Supabase
+Аудит выполнен по файлам миграционной ветки на commit `efdb66871fccd2797ed99ae234cb562048c3e097`. Это анализ кода, не сетевой runtime-тест всех страниц.
+
+### Клиентские модули
+- `auth-ui.js`: создаёт основной Supabase client; использует Auth session lifecycle; напрямую читает `point_transactions`, `achievements`, `achievement_progress`, `participant_achievements`; обновляет `participants.avatar_config`; вызывает Edge Function `gorizont-social-achievements`; вызывает динамические Edge Functions через общий helper; после регистрации/входа устанавливает Supabase access/refresh session и затем повторно читает профиль из `participants`.
+- `site-access-guard.js`: читает Supabase Auth session и вызывает `site-access-status`; реагирует на `onAuthStateChange`.
+- `notifications.js`: напрямую читает/обновляет `notifications`; читает/обновляет `notification_preferences`; создаёт/удаляет `push_subscriptions`; читает `staff_profiles` для определения admin UI; подписывается на Supabase Realtime INSERT в `notifications`.
+- `developer-requests.js`: использует Auth session и Edge Function `developer-requests`.
+- `achievement-tracker.js`: отправляет события в `gorizont-social-achievements`.
+- `backpack.js`: использует Auth session и Edge Function `complete-game`.
+- `map-hunt-rewards.js`: использует Auth session и Edge Function `complete-map-hunt`.
+- `daily-game-rewards.js`, `find-difference.js`, `memory-game.js`, `maze.html`: используют Auth session и Edge Function `complete-daily-game`.
+- `find-difference.js`: дополнительно вызывает Edge Function `use-game-hint`.
+- `stereograms.html`: напрямую вызывает SQL RPC `submit_stereogram_answer` и читает `stereogram_answers`.
+- `admin.html`: использует Supabase Auth для административной сессии; вызывает admin Edge Functions; напрямую читает/обновляет `notification_preferences` и `password_reset_requests`.
+
+### Прямые обращения к таблицам из браузера
+Подтверждённые таблицы:
+- Профиль и аватар: `participants`.
+- Экономика: `point_transactions`.
+- Достижения: `achievements`, `achievement_progress`, `participant_achievements`.
+- Уведомления и push: `notifications`, `notification_preferences`, `push_subscriptions`.
+- Права персонала для UI: `staff_profiles`.
+- Восстановление пароля в админке: `password_reset_requests`.
+- Прогресс стереограмм: `stereogram_answers`.
+
+Это важный объём работ: эти вызовы нельзя просто оставить после перехода на YDB. Их нужно заменить на методы нового API, где сервер определяет пользователя по сессии и сам ограничивает доступ к записям. Клиент не должен передавать доверенные `participant_id`, `user_id`, `role` или `wallet_type`.
+
+### Текущие сетевые API-контракты
+Фронтенд вызывает следующие Edge Function routes:
+- `site-access-status`
+- `gorizont-social-achievements`
+- `developer-requests`
+- `complete-game`
+- `complete-map-hunt`
+- `complete-daily-game`
+- `use-game-hint`
+- административные функции, вызываемые через общий helper `call(name, payload)`.
+
+При переписывании следует сохранить совместимые request/response semantics там, где это возможно, чтобы минимизировать изменения игрового UI. Однако формат авторизации будет заменён на собственные сессии Yandex API; нельзя продолжать принимать Supabase access tokens после cutover.
+
+### Auth/session coupling
+Сейчас `auth-ui.js` после успешного ответа register/login вызывает `supabase.auth.setSession`, затем запрашивает профиль через PostgREST. Другие скрипты самостоятельно вызывают `supabase.auth.getSession()`, `refreshSession()` и `onAuthStateChange()`. Для новой системы нужен единый frontend auth client/adapter с эквивалентными методами: получить текущего пользователя, восстановить сессию, обновить сессию, выйти, уведомить UI об изменении состояния. Хранение токенов и CSRF-защиту следует оставить серверно-контролируемыми; HttpOnly cookies не должны читаться JavaScript. Нужно отдельно согласовать замену всех прямых чтений session access_token на cookie-based запросы.
+
+### Realtime replacement
+`notifications.js` подписывается на Postgres Changes для новых уведомлений текущего пользователя. YDB сама по себе не предоставляет тот же Supabase Realtime API. Нужен отдельный канал обновлений — например, server-sent events или WebSocket через поддерживаемую инфраструктуру — либо безопасный polling. Выбор зависит от стоимости, поддержки Yandex Cloud и требований к оперативности; пока решение не принято.
+
+### Вложения обращений и push
+В админском интерфейсе обращения могут содержать `attachment_url`, который открывается напрямую. Нужна проверка источника и текущего способа загрузки вложений: Storage bucket, политика доступа, сроки хранения и доступ к приватным файлам.
+Push в браузере использует Service Worker `sw.js`, VAPID public key и сохранённые subscription keys. Эти функции должны сохраниться; endpoint и ключи подписок должны быть доступны только серверу, а отправка push должна быть повторяемой.
+
+## 12. Матрица frontend → новая система (первый проход)
+| Frontend | Текущая зависимость | Целевой серверный контракт |
+|---|---|---|
+| auth-ui.js | Auth + participants + transactions + achievements + social Edge Function | `/auth/*`, `/profile/me`, `/economy/transactions`, `/achievements/*`, `/social/*` |
+| site-access-guard.js | Auth + site-access-status | `/auth/me` + `/site/access` |
+| backpack.js | Auth + complete-game | `/games/backpack/complete` |
+| map-hunt-rewards.js | Auth + complete-map-hunt | `/games/map-hunt/complete` |
+| daily-game-rewards.js / find-difference.js / memory-game.js / maze.html | Auth + complete-daily-game | `/games/daily/complete` |
+| find-difference.js | Auth + use-game-hint | `/games/hints/use` |
+| achievement-tracker.js | Auth + social achievement events | `/achievements/events` |
+| notifications.js | Auth + notifications/preferences/push + Realtime | `/notifications/*`, `/push/subscriptions`, SSE/WebSocket/polling |
+| developer-requests.js | Auth + developer-requests | `/support/requests/*` |
+| admin.html | Auth + admin Edge Functions + direct reset/preference tables | `/admin/*`, `/admin/password-resets/*`, `/admin/preferences` |
+| stereograms.html | Auth + RPC + direct progress table | `/games/stereograms/answer`, `/games/stereograms/progress` |
+
+## 13. Открытые вопросы frontend-аудита
+1. Пройти все действия в `auth-ui.js` и перечислить точные social action names / request fields / response shapes; сопоставить их с Edge Function implementation.
+2. Проверить полный список admin helper вызовов и payloads, включая роли, ручные начисления/штрафы, доступ сайта и историю транзакций.
+3. Проверить все оставшиеся HTML/JS-файлы, включая страницы профиля, магазина, альбомов и контентные блоки, на Supabase URL, REST/Auth/Storage/Realtime.
+4. Установить фактическое использование Storage: где загружаются аватары, вложения обращений и другие файлы; проверить bucket policies и public/private режимы.
+5. Проверить все HTML script tags и динамически подгружаемые модули, чтобы не пропустить код, не найденный простым поиском по основным файлам.
+6. Проверить Service Worker lifecycle, push payload contract и повторную регистрацию subscriptions после смены API/domain.
+7. Подготовить единый frontend adapter, чтобы убрать дублирующиеся клиенты и зависимости от Supabase SDK централизованно, после завершения инвентаризации.
