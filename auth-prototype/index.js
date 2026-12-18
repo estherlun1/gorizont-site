@@ -1,0 +1,73 @@
+import { Driver } from "@ydbjs/core";
+import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
+import { query } from "@ydbjs/query";
+import { createAuthHttpHandler } from "./http-handler.js";
+import { createYdbAuthRepository } from "./ydb-repository.js";
+
+function jsonResponse(statusCode, message) {
+  return {
+    statusCode,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+    body: JSON.stringify({ error: message }),
+  };
+}
+
+function allowedOriginsFrom(env) {
+  return String(env.AUTH_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Build an injectable Cloud Functions handler. A fresh YDB Driver is created
+ * per invocation so the short-lived IAM token from that invocation context is
+ * never retained beyond it. The driver is always closed after the request.
+ */
+export function createAuthCloudFunctionHandler({
+  DriverClass = Driver,
+  queryFactory = query,
+  AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
+  repositoryFactory = createYdbAuthRepository,
+  httpHandlerFactory = createAuthHttpHandler,
+  env = process.env,
+} = {}) {
+  return async function authCloudFunctionHandler(event, context) {
+    const connectionString = env.YDB_CONNECTION_STRING;
+    const iamToken = context?.token?.access_token;
+
+    if (!connectionString || !iamToken) {
+      return jsonResponse(503, "Сервис авторизации временно недоступен.");
+    }
+
+    let driver;
+    try {
+      const credentialsProvider = new AccessTokenCredentialsProviderClass({ token: iamToken });
+      driver = new DriverClass(connectionString, { credentialsProvider });
+      await driver.ready();
+
+      const sql = queryFactory(driver);
+      const repository = repositoryFactory(sql);
+      const httpHandler = httpHandlerFactory(repository, {
+        allowedOrigins: allowedOriginsFrom(env),
+      });
+      return await httpHandler(event);
+    } catch {
+      // Never return or log IAM tokens, database errors, credentials, or SQL.
+      return jsonResponse(503, "Сервис авторизации временно недоступен.");
+    } finally {
+      try {
+        driver?.close();
+      } catch {
+        // Cleanup failures must not expose internal connection details.
+      }
+    }
+  };
+}
+
+// Yandex Cloud Functions entry point: index.handler
+export const handler = createAuthCloudFunctionHandler();
