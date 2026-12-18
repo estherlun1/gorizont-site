@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createApiClient } from "./api-client.js";
+
+function jsonResponse(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("login does not require a pre-existing CSRF token", async () => {
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, {
+        success: true,
+        csrf_token: "csrf-login-token-123456789",
+        participant: { id: "participant-1" },
+      });
+    },
+  });
+
+  const result = await api.login({ username: "child", password: "secret" });
+  assert.equal(result.success, true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/auth\/login$/);
+  assert.equal(calls[0].options.credentials, "include");
+  assert.equal(calls[0].options.headers.has("X-CSRF-Token"), false);
+});
+
+test("mutating authenticated requests fetch and attach CSRF token", async () => {
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "/api/v1",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-token-123456789" });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.post("/profile/me", { nickname: "Tester" });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/auth\/csrf$/);
+  assert.equal(calls[1].options.headers.get("X-CSRF-Token"), "csrf-token-123456789");
+  assert.equal(calls[1].options.credentials, "include");
+  assert.equal(calls[1].options.cache, "no-store");
+});
+
+test("temporary password change is allowed before a session exists", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.changeTemporaryPassword({
+    username: "child",
+    temporary_password: "temporary",
+    new_password: "new-password",
+  });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/auth\/change-temporary-password$/);
+  assert.equal(calls[0].options.headers.has("X-CSRF-Token"), false);
+});
+
+test("HTTP errors preserve status and safe error code", async () => {
+  const api = createApiClient({
+    fetchImpl: async () => jsonResponse(403, {
+      success: false,
+      error: { code: "FORBIDDEN", message: "Недостаточно прав." },
+    }),
+  });
+
+  await assert.rejects(api.get("/admin/participants"), error => {
+    assert.equal(error.status, 403);
+    assert.equal(error.code, "FORBIDDEN");
+    assert.equal(error.message, "Недостаточно прав.");
+    return true;
+  });
+});
