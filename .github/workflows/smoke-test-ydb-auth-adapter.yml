@@ -49,8 +49,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned dependencies
+      - name: Install pinned authentication dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install economy dependencies imported by the shared API
+        run: npm --prefix ../economy-prototype install --ignore-scripts --no-audit --no-fund
       - name: Discover test database endpoint
         id: db
         shell: bash
