@@ -55,3 +55,17 @@ test("fails closed when the storage identity or public URL is missing", async ()
     bucket: "gorizont-avatars", publicBaseUrl: "https://storage.yandexcloud.net/gorizont-avatars",
   }), { statusCode: 503 });
 });
+
+test("does not delete another participant's avatar", async () => {
+  let called = false;
+  const result = await (await import("./avatar-storage.js")).deleteOwnAvatarFromObjectStorage({
+    avatarUrl: "https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/00000000-0000-4000-8000-000000000099/00000000-0000-4000-8000-000000000002.webp",
+    userId: USER_ID,
+    context: { token: "iam-token" },
+    bucket: "gorizont-avatars",
+    publicBaseUrl: "https://storage.yandexcloud.net/gorizont-avatars",
+    fetchImpl: async () => { called = true; return { ok: true, status: 204 }; },
+  });
+  assert.equal(result, false);
+  assert.equal(called, false);
+});
