@@ -74,7 +74,7 @@ try {
   assert.equal(login.participant.id, userId);
   const profile = await repository.getAuthenticatedProfile(userId);
   assert.equal(profile.participant.id, userId);
-  assert.equal(profile.participant.nickname, "CI Test");
+  assert.equal(profile.participant.nickname, syntheticNickname);
   assert.equal(profile.participant.status, "active");
   assert.equal(profile.staff, null);
   assert.ok(login.session?.access_token);
