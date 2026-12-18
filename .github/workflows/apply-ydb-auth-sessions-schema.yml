@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/apply-ydb-auth-sessions-schema.yml"
       - "database/ydb/schema/004_auth_sessions.yql"
+      - "database/ydb/schema/004_auth_sessions.yql"
       - "database/ydb/schema/006_auth_identity_keys.yql"
   workflow_dispatch:
 
@@ -80,6 +81,7 @@ jobs:
           fi
           ENDPOINT="$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/ydb.json")"
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/004_auth_sessions.yql
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/006_auth_identity_keys.yql
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme ls
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM auth_sessions;"
