@@ -1,120 +1,99 @@
 # Authentication migration plan: Supabase Auth to YDB-backed auth
 
-Status: discovery complete; implementation intentionally not started.
+Status: isolated identity import completed; production authentication remains on Supabase.
 
-## Existing behavior verified
+## Existing production behavior
 
-Inspected active Supabase Edge Functions: register-user, login-user, change-participant-password, admin-reset-participant-password, request-participant-password-reset. Also inspected auth-ui.js.
+Inspected the active Supabase Edge Functions and frontend auth integration:
 
-Current flow:
-1. Registration creates a Supabase Auth user with synthetic email <username>@login.gorizont.invalid, then creates a participants row using the same UUID.
-2. Login checks that the participant is active, then exchanges username/password for Supabase Auth access and refresh tokens.
-3. The browser stores a Supabase session using supabase-js; it depends on getSession, setSession, refreshSession, signOut, and onAuthStateChange.
-4. The browser also directly reads participants and point_transactions using Supabase Data API/RLS, and calls other Edge Functions with the Supabase bearer token.
-5. Password recovery is admin-mediated. Administrators issue a one-use temporary password with a 24-hour expiry; the participant must replace it.
+- Registration creates a Supabase Auth user with a synthetic email `<username>@login.gorizont.invalid`, then creates a `participants` row using the same UUID.
+- The current participant login flow checks `participants.username` and active participant status before exchanging username/password for Supabase Auth access and refresh tokens.
+- The browser currently uses Supabase sessions and Supabase Data API/RLS calls. Changing only the login endpoint would not be a complete cutover: session lifecycle, profile reads, balance/history reads, and protected Edge Function calls must move together.
+- Password recovery is admin-mediated. Admins can issue a one-use temporary password with expiry; the participant must replace it.
+- Staff authorization is stored in `staff_profiles` and must be checked server-side. The staff role must never be accepted from the browser as an authorization claim.
 
 ## Critical migration constraints
 
-- The normal Supabase Auth Admin user-list API does not provide portable plaintext passwords or a ready-to-import custom-auth credential set. Supabase documents that auth.users can be queried through the SQL Editor and exported; if password-hash migration is considered, first inspect the actual encrypted_password values, algorithm/version/parameters, and compatibility under a controlled offline test. Never assume hashes are portable, and never expose them in logs, repository files, or browser code.
+- Preserve every existing user UUID. `participants.id` and `staff_profiles.user_id` link to `auth.users.id`, and application tables refer to participant IDs.
 - Never store plaintext passwords or reversible password values in YDB, logs, GitHub Actions output, or browser storage.
-- The current auth-ui.js is coupled to Supabase sessions and Data API calls. Merely changing the login endpoint is insufficient; session lifecycle, profile reads, balance/history reads, and every protected Edge Function call must move to the new auth/API layer together.
-- Existing user UUIDs must remain unchanged because participants.id is referenced by many other tables and by the current auth identity.
-- Do not use editable profile/user metadata as an authorization source. Roles must be read from trusted server-side records (staff_profiles, participants.access_role) on privileged operations.
-- Current registration checks nickname blocklist, duplicate nickname, username format, and password length. Preserve these validations and Russian user-facing messages.
-- Current login rejects inactive participants and returns generic invalid-credentials errors. Preserve this to avoid account enumeration.
-- Temporary-password flow includes expiry, one-time claim, admin-only reset, and mandatory password replacement. Preserve all of these rules.
-- Admin reset authorization requires an active staff_profiles row with role admin; never trust a role supplied by the browser.
-
-## Recommended phased approach
-
-### Phase A — keep production auth untouched
-Do not alter Supabase Auth, existing Edge Functions, auth-ui.js, production records, or current website configuration.
-
-### Phase B — build an isolated YDB auth prototype
-Implement only in a separate test endpoint/workflow. Use Argon2id with a maintained pinned library; random high-entropy opaque session and refresh tokens with only token hashes stored; short-lived access sessions and refresh-token rotation/revocation; server-side account status and staff-role checks; rate limiting and generic authentication failures; protected runtime secrets; HTTPS, strict CORS allowlist and abuse controls before public exposure.
-
-### Phase C — preserve existing users
-Existing password hashes cannot simply be exported. Choose and test one approach before migration: (1) keep Supabase Auth temporarily as identity provider while application data/API moves gradually; or (2) use a controlled first-login password reset/activation flow after validating identity and preserving UUIDs. Do not bulk-reset users or force password changes until the product owner approves the impact.
-
-### Phase D — frontend and API cutover
-Replace Supabase-specific session code and direct Data API access in a dedicated test build. Move profile/balance reads and protected actions behind authenticated backend endpoints. Migrate each Edge Function only after its authorization and data dependencies are mapped.
-
-### Phase E — verification
-Test registration, duplicate username/nickname, invalid credentials, blocked/archived account, session refresh, logout/revocation, expired/reused temporary password, admin reset authorization, participant ID preservation, and session expiry. Only after all pass should a production cutover plan be considered.
-
-## Current decision
-No auth code has been deployed to Yandex Cloud. No Supabase production settings or user data were changed. The next implementation step is a test-only auth design and security review, not a production cutover.
-
-## Cost guardrail
-Do not create paid or always-on infrastructure. Before deploying a function or gateway, verify current pricing and free quotas for the exact billing account and configure no provisioned instances. If free operation cannot be confidently maintained, stop before deployment and ask for approval.
+- Do not copy `auth.users` wholesale. Confirmation/recovery tokens, email, phone, provider identities, and other Auth metadata are not needed by the replacement username/password flow and must not be copied.
+- Supabase Auth sessions and refresh tokens are not portable. Existing sessions are intentionally not imported; after a future cutover, users will need to sign in again.
+- Do not use editable profile metadata as an authorization source. Roles are read from trusted server-side records (`staff_profiles`, `participants.access_role`).
+- Preserve registration validation: blocked/duplicate nickname, duplicate username, username format, and password checks.
+- Preserve inactive-account rejection and generic invalid-credential errors.
+- Preserve the one-time temporary-password flow, expiry, mandatory password replacement, and admin-only reset.
+- YDB does not enforce PostgreSQL-style foreign keys; referential integrity must be enforced inside backend transactions and import preflight checks.
 
 ## Source Auth audit (read-only; 2026-12-18)
 
-Queried aggregate metadata and relationship counts only. No emails, UUIDs, plaintext passwords, or hash values were selected or emitted.
+Only aggregate metadata and relationship counts were emitted. No email, UUID, plaintext password, or hash value was logged.
 
 - `auth.users`: 6 accounts.
-- `public.participants`: 5 rows; all 5 have a matching `auth.users` row.
-- `public.staff_profiles`: 3 rows; all 3 have a matching `auth.users` row.
-- 2 Auth identities have both a participant profile and a staff profile.
-- 0 Auth identities are missing both profile types; 0 participant rows and 0 staff rows are orphaned from `auth.users`.
-- Hash family count: all 6 non-empty `encrypted_password` values use bcrypt prefix `$2a# Authentication migration plan: Supabase Auth to YDB-backed auth
+- `public.participants`: 5 rows; all 5 link to `auth.users`.
+- `public.staff_profiles`: 3 rows; all 3 link to `auth.users`.
+- 2 identities have both a participant profile and a staff profile.
+- 1 identity has a staff profile but no participant profile. Its internal username alias is valid and does not collide with participant usernames.
+- 0 Auth users are missing both profile types; 0 participant/staff rows are orphaned from Auth.
+- All 6 password hashes are non-empty bcrypt `$2a$` hashes. Only the algorithm prefix and count were inspected in the audit; full hash values were not logged.
+- All six Auth email addresses use the internal `@login.gorizont.invalid` alias pattern. The address itself is not imported.
+- Required profile fields and timestamps were present for all rows in the audited source snapshot.
 
-Status: discovery complete; implementation intentionally not started.
+## Isolated YDB authentication prototype
 
-## Existing behavior verified
+The following behavior has been implemented and exercised using temporary synthetic identities only:
 
-Inspected active Supabase Edge Functions: register-user, login-user, change-participant-password, admin-reset-participant-password, request-participant-password-reset. Also inspected auth-ui.js.
+- bcrypt verification for legacy `$2a$` hashes.
+- Indexed username and normalized-nickname lookup through `auth_identity_keys`; no full participant-table scan is required.
+- Participant login and staff-only login (a staff identity without a `participants` row).
+- Server-side staff authorization.
+- Registration and duplicate username protection.
+- Password change and admin reset.
+- One-time temporary password with mandatory replacement.
+- Opaque access/refresh sessions with token hashes only, refresh rotation, reuse rejection, and logout revocation.
 
-Current flow:
-1. Registration creates a Supabase Auth user with synthetic email <username>@login.gorizont.invalid, then creates a participants row using the same UUID.
-2. Login checks that the participant is active, then exchanges username/password for Supabase Auth access and refresh tokens.
-3. The browser stores a Supabase session using supabase-js; it depends on getSession, setSession, refreshSession, signOut, and onAuthStateChange.
-4. The browser also directly reads participants and point_transactions using Supabase Data API/RLS, and calls other Edge Functions with the Supabase bearer token.
-5. Password recovery is admin-mediated. Administrators issue a one-use temporary password with a 24-hour expiry; the participant must replace it.
+Latest synthetic integration test: [GitHub Actions run 50252927728](https://github.com/estherlun1/gorizont-site/actions/runs/50252927728). The test used randomly generated synthetic accounts and confirmed `production_data_touched: false`.
 
-## Critical migration constraints
+## Isolated identity import completed
 
-- The normal Supabase Auth Admin user-list API does not provide portable plaintext passwords or a ready-to-import custom-auth credential set. Supabase documents that auth.users can be queried through the SQL Editor and exported; if password-hash migration is considered, first inspect the actual encrypted_password values, algorithm/version/parameters, and compatibility under a controlled offline test. Never assume hashes are portable, and never expose them in logs, repository files, or browser code.
-- Never store plaintext passwords or reversible password values in YDB, logs, GitHub Actions output, or browser storage.
-- The current auth-ui.js is coupled to Supabase sessions and Data API calls. Merely changing the login endpoint is insufficient; session lifecycle, profile reads, balance/history reads, and every protected Edge Function call must move to the new auth/API layer together.
-- Existing user UUIDs must remain unchanged because participants.id is referenced by many other tables and by the current auth identity.
-- Do not use editable profile/user metadata as an authorization source. Roles must be read from trusted server-side records (staff_profiles, participants.access_role) on privileged operations.
-- Current registration checks nickname blocklist, duplicate nickname, username format, and password length. Preserve these validations and Russian user-facing messages.
-- Current login rejects inactive participants and returns generic invalid-credentials errors. Preserve this to avoid account enumeration.
-- Temporary-password flow includes expiry, one-time claim, admin-only reset, and mandatory password replacement. Preserve all of these rules.
-- Admin reset authorization requires an active staff_profiles row with role admin; never trust a role supplied by the browser.
+On 18 December 2026, the six existing identities and their profiles were copied into the isolated YDB database `gorizont-test`:
 
-## Recommended phased approach
+| Target table | Rows imported | Verification |
+|---|---:|---|
+| `accounts` | 6 | All row contents matched source |
+| `participants` | 5 | All row contents matched source |
+| `staff_profiles` | 3 | All row contents matched source |
+| `auth_identity_keys` | 11 | All row contents matched source |
+| `auth_sessions` | 0 | Existing sessions intentionally not imported |
 
-### Phase A — keep production auth untouched
-Do not alter Supabase Auth, existing Edge Functions, auth-ui.js, production records, or current website configuration.
+Import guarantees and checks:
 
-### Phase B — build an isolated YDB auth prototype
-Implement only in a separate test endpoint/workflow. Use Argon2id with a maintained pinned library; random high-entropy opaque session and refresh tokens with only token hashes stored; short-lived access sessions and refresh-token rotation/revocation; server-side account status and staff-role checks; rate limiting and generic authentication failures; protected runtime secrets; HTTPS, strict CORS allowlist and abuse controls before public exposure.
+- All 6 Auth UUIDs were preserved exactly.
+- The 6 bcrypt `$2a$` password hashes were written as binary YDB `String` values and matched the source byte-for-byte in the in-memory read-back checksum comparison.
+- Usernames were taken from participant records where present; the staff-only identity uses its validated internal alias as the username.
+- Nickname and username lookup keys were populated for the 5 participant accounts and the 1 staff-only account.
+- Email addresses, Supabase Auth metadata, recovery/confirmation tokens, and session/refresh tokens were not copied.
+- Read-back count and content checksums were verified inside the same YDB transaction before commit. Any mismatch would roll back the entire import.
+- GitHub Actions logs contain aggregate counts and pass/fail flags only; no personal values or password hashes were logged.
 
-### Phase C — preserve existing users
-Existing password hashes cannot simply be exported. Choose and test one approach before migration: (1) keep Supabase Auth temporarily as identity provider while application data/API moves gradually; or (2) use a controlled first-login password reset/activation flow after validating identity and preserving UUIDs. Do not bulk-reset users or force password changes until the product owner approves the impact.
+Import workflow: [GitHub Actions run 50255555360](https://github.com/estherlun1/gorizont-site/actions/runs/50255555360).
 
-### Phase D — frontend and API cutover
-Replace Supabase-specific session code and direct Data API access in a dedicated test build. Move profile/balance reads and protected actions behind authenticated backend endpoints. Migrate each Edge Function only after its authorization and data dependencies are mapped.
+## Current production boundary
 
-### Phase E — verification
-Test registration, duplicate username/nickname, invalid credentials, blocked/archived account, session refresh, logout/revocation, expired/reused temporary password, admin reset authorization, participant ID preservation, and session expiry. Only after all pass should a production cutover plan be considered.
+- Production continues to use Supabase Auth, the current Supabase Edge Functions, and the existing frontend integration.
+- No production code, Auth settings, live data, or traffic routing was changed.
+- The imported identity/profile data exists only in the isolated YDB test database `gorizont-test`.
+- The new YDB auth prototype has not been deployed as a public login service and is not serving website traffic.
 
-## Current decision
-No auth code has been deployed to Yandex Cloud. No Supabase production settings or user data were changed. The next implementation step is a test-only auth design and security review, not a production cutover.
+## Next phases
 
-## Cost guardrail
-Do not create paid or always-on infrastructure. Before deploying a function or gateway, verify current pricing and free quotas for the exact billing account and configure no provisioned instances. If free operation cannot be confidently maintained, stop before deployment and ask for approval.
+1. Transfer and verify participant-linked operational data: balances/transactions, game results, achievements, friendships, notifications, and related records. Keep UUIDs and transaction semantics intact.
+2. Build the full YDB-backed API and session layer for the frontend and protected operations.
+3. Test real profile/role mapping against the isolated database without exposing credentials or user values.
+4. Only after all data and API tests pass, prepare a separate production cutover and rollback plan. No production switch happens automatically.
 
-. Only the prefix category and count were queried; full hashes were not selected.
-- `auth.users` contains additional security-sensitive columns (confirmation/recovery tokens, email, phone, metadata, sign-in state). They must not be copied wholesale; define an explicit allowlist for fields required by the replacement auth flow.
-- Before any identity import, the YDB target `accounts`, `participants`, `staff_profiles`, `auth_sessions`, and `auth_identity_keys` must remain empty. The latest metadata-only preflight confirmed these are still empty; only the six non-personal catalog tables were copied.
+## Cost and security guardrails
 
-### Consequence for password preservation
-
-Keeping existing passwords is technically feasible if the replacement auth service can verify bcrypt `$2a$` hashes using a vetted bcrypt implementation and preserves each user's existing UUID. On successful login, the service should rehash to its preferred current algorithm (e.g. Argon2id) and update the stored credential atomically. Do not copy bcrypt hashes into a browser, log them, or place them in GitHub artifacts.
-
-### Required next design decision
-
-The new YDB auth implementation must include both participant accounts and staff accounts. Do not limit credential migration to participants: two accounts have both profile types, and one account is staff-only; all UUIDs and the trusted staff roles must be preserved. The prototype already uses a maintained bcrypt implementation for synthetic legacy-hash login tests, but add an explicit staff-only login test before importing real credentials. Build a read-only export/validation path first; do not import real hashes or profile rows until the isolated target schema, bcrypt verifier, staff authorization checks, and field allowlist are reviewed.
+- Keep the YDB target Serverless with the current 1 GiB storage cap and 1 RU/s throttling limit. Do not raise limits or create provisioned/always-on infrastructure without explicit approval.
+- Keep Supabase source access read-only during migration.
+- Keep CI secrets in GitHub Actions secrets and use ephemeral runners. Never publish exports, password hashes, profile values, or tokens as artifacts.
+- The current test database now contains personal profile information and bcrypt hashes. Restrict its access to trusted migration operators and the required CI service account.
