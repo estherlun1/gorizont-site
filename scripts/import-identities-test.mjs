@@ -124,12 +124,10 @@ function canonicalAccount(row, fromTarget = false) {
 }
 
 function parseAvatarConfig(value) {
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
+  let parsed = value ?? {};
+  if (parsed instanceof Uint8Array) parsed = new TextDecoder().decode(parsed);
+  if (typeof parsed === "string") parsed = JSON.parse(parsed);
+  return JSON.parse(JSON.stringify(parsed));
 }
 
 function canonicalParticipant(row) {
