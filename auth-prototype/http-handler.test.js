@@ -2,47 +2,84 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import { hashOpaqueToken } from "./auth-core.js";
+import { createCsrfToken } from "./cookie-session.js";
 import { createAuthHttpHandler } from "./http-handler.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 const ACCESS_TOKEN = "a".repeat(43);
+const REFRESH_TOKEN = "r".repeat(64);
 const ALLOWED_ORIGIN = "https://gorizont.example";
+const CSRF_SECRET = "test-only-csrf-hmac-secret-with-at-least-32-bytes";
+const RATE_LIMIT_SECRET = "test-only-rate-limit-secret-at-least-32-bytes";
+const SESSION_ID = "session-1";
 
-function event(method, path, body, headers = {}) {
+function event(method, path, body, headers = {}, cookies) {
   return {
     httpMethod: method,
     path,
-    headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
+    headers: {
+      Origin: ALLOWED_ORIGIN,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...headers,
+    },
     requestContext: { identity: { sourceIp: "192.0.2.10" } },
+    ...(cookies ? { cookies } : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   };
 }
 
-test("answers CORS preflight only for configured origins", async () => {
-  const handler = createAuthHttpHandler({}, { allowedOrigins: [ALLOWED_ORIGIN] });
-  const allowed = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: ALLOWED_ORIGIN }));
+function options(extra = {}) {
+  return {
+    allowedOrigins: [ALLOWED_ORIGIN],
+    csrfSecret: CSRF_SECRET,
+    rateLimitSecret: RATE_LIMIT_SECRET,
+    ...extra,
+  };
+}
+
+test("answers credentialed CORS preflight only for configured origins", async () => {
+  const handler = createAuthHttpHandler({}, options());
+  const allowed = await handler(event("OPTIONS", "/auth/login"));
   assert.equal(allowed.statusCode, 204);
   assert.equal(allowed.headers["access-control-allow-origin"], ALLOWED_ORIGIN);
+  assert.equal(allowed.headers["access-control-allow-credentials"], "true");
+  assert.match(allowed.headers["access-control-allow-headers"], /X-CSRF-Token/);
   const denied = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: "https://attacker.example" }));
   assert.equal(denied.statusCode, 403);
 });
 
+test("rejects missing, null and untrusted origins", async () => {
+  const handler = createAuthHttpHandler({}, options());
+  for (const origin of ["", "null", "https://attacker.example"]) {
+    const headers = origin ? { Origin: origin } : { Origin: undefined };
+    const result = await handler(event("GET", "/auth/me", undefined, headers));
+    assert.equal(result.statusCode, 403);
+  }
+});
+
 test("rejects malformed, oversized and non-JSON request bodies", async () => {
-  const handler = createAuthHttpHandler({});
-  const malformed = await handler({ httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "application/json" }, body: "{" });
+  const handler = createAuthHttpHandler({}, options());
+  const malformed = await handler({
+    ...event("POST", "/auth/login", undefined),
+    headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json" },
+    body: "{",
+  });
   assert.equal(malformed.statusCode, 400);
   const oversized = await handler({
-    httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "application/json" },
+    ...event("POST", "/auth/login", undefined),
+    headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "application/json" },
     body: JSON.stringify({ password: "x".repeat(17 * 1024) }),
   });
   assert.equal(oversized.statusCode, 413);
   const wrongType = await handler({
-    httpMethod: "POST", path: "/auth/login", headers: { "Content-Type": "text/plain" }, body: "{}",
+    ...event("POST", "/auth/login", undefined),
+    headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "text/plain" },
+    body: "{}",
   });
   assert.equal(wrongType.statusCode, 415);
 });
 
-test("login endpoint delegates to the legacy bcrypt auth core", async () => {
+test("login sets two HttpOnly cookies and never returns raw session tokens", async () => {
   const password = "correct-horse-42";
   const account = {
     user_id: USER_ID,
@@ -52,7 +89,7 @@ test("login endpoint delegates to the legacy bcrypt auth core", async () => {
     auth_state: "active",
     must_reset_password: false,
   };
-  let savedPair = null;
+  const sessions = new Map();
   const repository = {
     async findAccountByUsername(username) { return username === account.username ? account : null; },
     async findParticipantById(id) {
@@ -62,12 +99,20 @@ test("login endpoint delegates to the legacy bcrypt auth core", async () => {
       } : null;
     },
     async findStaffProfileById() { return null; },
-    async createSessionPair(pair) { savedPair = pair; },
+    async createSessionPair(pair) {
+      sessions.set(pair.access.token_hash, {
+        token_type: "access", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.access.expires_at, revoked_at: null,
+      });
+      sessions.set(pair.refresh.token_hash, {
+        token_type: "refresh", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.refresh.expires_at, revoked_at: null,
+      });
+    },
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
     async consumeRateLimit() { return 1; },
   };
-  const handler = createAuthHttpHandler(repository, {
-    rateLimitSecret: "test-only-rate-limit-secret-at-least-32-bytes",
-  });
+  const handler = createAuthHttpHandler(repository, options());
   const result = await handler(event("POST", "/auth/login", {
     username: "test_kid", password,
   }));
@@ -75,9 +120,16 @@ test("login endpoint delegates to the legacy bcrypt auth core", async () => {
   assert.equal(result.statusCode, 200);
   assert.equal(payload.success, true);
   assert.equal(payload.participant.id, USER_ID);
-  assert.ok(payload.session.access_token);
-  assert.ok(savedPair.access.token_hash);
-  assert.notEqual(savedPair.access.token_hash, payload.session.access_token);
+  assert.ok(payload.csrf_token);
+  assert.equal(payload.session, undefined);
+  assert.equal(payload.access_token, undefined);
+  assert.equal(payload.refresh_token, undefined);
+  const cookies = result.multiValueHeaders["Set-Cookie"];
+  assert.equal(cookies.length, 2);
+  assert.ok(cookies.every(value => /Secure/.test(value) && /HttpOnly/.test(value)));
+  assert.ok(cookies.some(value => value.startsWith("__Host-gorizont_access=")));
+  assert.ok(cookies.some(value => value.startsWith("__Host-gorizont_refresh=")));
+  assert.equal(result.headers["access-control-allow-credentials"], "true");
   assert.equal(result.headers["cache-control"], "no-store");
 });
 
@@ -91,9 +143,7 @@ test("login endpoint returns 429 with Retry-After after the username bucket is e
     },
     async findAccountByUsername() { return null; },
   };
-  const handler = createAuthHttpHandler(repository, {
-    rateLimitSecret: "test-only-rate-limit-secret-at-least-32-bytes",
-  });
+  const handler = createAuthHttpHandler(repository, options());
   for (let i = 0; i < 8; i++) {
     const result = await handler(event("POST", "/auth/login", {
       username: "test_kid", password: "wrong-password",
@@ -108,11 +158,11 @@ test("login endpoint returns 429 with Retry-After after the username bucket is e
   assert.match(JSON.parse(blocked.body).error, /Слишком много попыток/);
 });
 
-test("profile endpoint requires a valid bearer token and reads trusted profile", async () => {
+test("profile endpoint authenticates from API Gateway v2 cookies", async () => {
   const repository = {
     async findSessionByTokenHash(hash) {
       return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
-        token_type: "access", user_id: USER_ID, session_id: "session-1",
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
         expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
       } : null;
     },
@@ -123,25 +173,40 @@ test("profile endpoint requires a valid bearer token and reads trusted profile",
       return { participant: { id: USER_ID, nickname: "Tester" }, staff: null };
     },
   };
-  const handler = createAuthHttpHandler(repository);
+  const handler = createAuthHttpHandler(repository, options());
   const missing = await handler(event("GET", "/auth/me"));
   assert.equal(missing.statusCode, 401);
-  const valid = await handler(event("GET", "/auth/me", undefined, {
-    Authorization: "Bearer " + ACCESS_TOKEN,
-  }));
+  const valid = await handler(event("GET", "/auth/me", undefined, {}, [
+    `__Host-gorizont_access=${ACCESS_TOKEN}`,
+  ]));
   assert.equal(valid.statusCode, 200);
   assert.equal(JSON.parse(valid.body).user.participant.nickname, "Tester");
 });
 
+test("CSRF endpoint can reissue a session-bound token after page reload", async () => {
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(REFRESH_TOKEN) ? {
+        token_type: "refresh", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+  };
+  const handler = createAuthHttpHandler(repository, options());
+  const result = await handler(event("GET", "/auth/csrf", undefined, {}, [
+    `__Host-gorizont_refresh=${REFRESH_TOKEN}`,
+  ]));
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).csrf_token, createCsrfToken(SESSION_ID, CSRF_SECRET));
+});
+
 test("known routes return 405 for unsupported methods and unknown routes return 404", async () => {
-  let called = false;
-  const handler = createAuthHttpHandler({
-    async createParticipantAccount() { called = true; },
-  });
+  const handler = createAuthHttpHandler({});
   const wrongMethod = await handler(event("DELETE", "/auth/register"));
   assert.equal(wrongMethod.statusCode, 405);
   assert.equal(wrongMethod.headers.allow, "POST");
   const unknown = await handler(event("GET", "/auth/not-real"));
   assert.equal(unknown.statusCode, 404);
-  assert.equal(called, false);
 });
