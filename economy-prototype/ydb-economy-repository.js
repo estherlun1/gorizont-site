@@ -1,7 +1,7 @@
 import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess, validateGameCompletionItems } from "./economy-core.js";
+import { getDailyReward, getHintCost, getAchievementLevel, getMoscowCalendarDate, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess, validateGameCompletionItems } from "./economy-core.js";
 
 function firstRow(resultSets) {
   return resultSets?.[0]?.[0] ?? null;
@@ -89,9 +89,7 @@ export function createYdbEconomyRepository(sql) {
       validateGameCompletionItems(input.gameSlug, input.itemIds);
       const participantId = requirePrincipal(principal);
       const now = new Date();
-      const rewardDate = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
-      }).format(now);
+      const rewardDate = getMoscowCalendarDate(now);
       const resultId = new Uuid(randomUUID());
       if (!/^\d{4}-\d{2}-\d{2}$/.test(rewardDate ?? "")) {
         throw new TypeError("rewardDate must be YYYY-MM-DD in Europe/Moscow");
