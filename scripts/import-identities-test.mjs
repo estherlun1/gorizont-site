@@ -475,12 +475,13 @@ try {
         throw new Error("CHECKSUM_MISMATCH:" + table + ":row_count");
       }
       const fields = Object.keys(sourceCanonical[table][0] ?? {});
-      const mismatchedFields = fields.filter(field =>
-        hashCanonical(sourceCanonical[table].map(row => row[field])) !==
-        hashCanonical(targetCanonical[table].map(row => row[field]))
-      );
-      if (mismatchedFields.length) {
-        throw new Error("CHECKSUM_MISMATCH:" + table + ":" + mismatchedFields.join(","));
+      for (const field of fields) {
+        stage = "verify read-back field: " + table + "." + field;
+        const sourceFieldHash = hashCanonical(sourceCanonical[table].map(row => row[field]));
+        const targetFieldHash = hashCanonical(targetCanonical[table].map(row => row[field]));
+        if (sourceFieldHash !== targetFieldHash) {
+          throw new Error("CHECKSUM_MISMATCH:" + table + ":" + field);
+        }
       }
     }
 
