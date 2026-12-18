@@ -7,6 +7,7 @@
  */
 const DEFAULT_BASE_URL = "/api/v1";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password"]);
 
 function normalizeBaseUrl(value) {
   const raw = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_BASE_URL;
@@ -71,7 +72,7 @@ export function createApiClient({
     if (body !== undefined && !requestHeaders.has("Content-Type")) {
       requestHeaders.set("Content-Type", "application/json");
     }
-    if (MUTATING_METHODS.has(upperMethod)) {
+    if (MUTATING_METHODS.has(upperMethod) && !CSRF_EXEMPT_PATHS.has(path)) {
       const token = await ensureCsrfToken();
       requestHeaders.set("X-CSRF-Token", token);
     }
