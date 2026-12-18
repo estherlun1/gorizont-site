@@ -172,6 +172,7 @@ try {
     await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${participant}`;
     await sql`DELETE FROM hint_attempt_state WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_hint_uses WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM game_hint_sessions WHERE participant_id = ${participant}`;
     await sql`DELETE FROM achievement_progress WHERE participant_id = ${participant}`;
     await sql`DELETE FROM participant_achievements WHERE participant_id = ${participant}`;
     await sql`DELETE FROM achievement_events WHERE participant_id = ${participant}`;
