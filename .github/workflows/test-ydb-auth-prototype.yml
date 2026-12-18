@@ -29,7 +29,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned dependency
+      - name: Install pinned authentication dependencies
         run: npm install --ignore-scripts --package-lock=false
+      - name: Install pinned economy dependencies used by the shared API
+        run: npm --prefix ../economy-prototype install --ignore-scripts --package-lock=false
       - name: Run authentication tests
         run: npm test
