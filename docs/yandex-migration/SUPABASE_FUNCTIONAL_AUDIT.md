@@ -76,7 +76,7 @@
 - `admin-list-point-transactions` — история транзакций участника.
 - `developer-requests` — обращения, ответы, статусы и уведомления.
 
-## 3. SQL-функции (18)
+## 3. SQL-функции (19)
 - `admin_deduct_points`
 - `admin_get_site_access_mode`
 - `admin_set_site_access_mode`
