@@ -157,7 +157,34 @@ try {
     for (const item of catalog) {
       stage = "insert target table " + item.name;
       for (const row of datasets[item.name]) {
-        await insertCatalogRow(tx, item.name, row);
+        try {
+          await insertCatalogRow(tx, item.name, row);
+        } catch (insertError) {
+          const sanitize = value => String(value ?? "")
+            .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, "[uuid]")
+            .replace(/'[^']*'/g, "'[value]'")
+            .replace(/\b\d+\b/g, "[number]")
+            .slice(0, 180);
+          const nestedIssues = [];
+          const visit = (issue, depth = 0) => {
+            if (!issue || depth > 3) return;
+            nestedIssues.push({
+              code: issue.issueCode ?? issue.code ?? null,
+              severity: issue.severity ?? null,
+              message: sanitize(issue.message),
+            });
+            for (const child of issue.issues ?? []) visit(child, depth + 1);
+          };
+          for (const issue of insertError?.issues ?? insertError?.cause?.issues ?? []) visit(issue);
+          console.error("YDB row insert diagnostic:", JSON.stringify({
+            table: item.name,
+            errorName: insertError?.name ?? "Error",
+            errorCode: insertError?.code ?? null,
+            errorMessage: sanitize(insertError?.message),
+            issues: nestedIssues,
+          }));
+          throw insertError;
+        }
       }
     }
   });
