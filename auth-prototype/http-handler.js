@@ -100,7 +100,9 @@ export function createAuthHttpHandler(repository, options = {}) {
 
     const method = getMethod(event);
     if (method === "OPTIONS") {
-      return response(204, {}, origin, allowedOrigins);
+      const preflight = response(204, {}, origin, allowedOrigins);
+      preflight.body = "";
+      return preflight;
     }
 
     try {
