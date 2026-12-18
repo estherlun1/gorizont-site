@@ -330,3 +330,81 @@ test("economy routes derive participant identity from the HttpOnly session, not 
   assert.equal(calls[1].input.adminId, undefined);
   assert.equal(calls[1].input.participantId, "00000000-0000-4000-8000-000000000099");
 });
+
+
+test("profile GET and avatar-config PATCH use the authenticated session identity", async () => {
+  const calls = [];
+  const profile = {
+    id: USER_ID, nickname: "Tester", username: "test_kid",
+    avatar_url: null, avatar_config: {},
+  };
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async getOwnProfile(id) {
+      calls.push(["get", id]);
+      assert.equal(id, USER_ID);
+      return profile;
+    },
+    async updateOwnAvatarConfig(id, config) {
+      calls.push(["update", id, config]);
+      assert.equal(id, USER_ID);
+      profile.avatar_config = config;
+      return profile;
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options());
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const loaded = await handler(event("GET", "/profile/me", undefined, {}, cookies));
+  assert.equal(loaded.statusCode, 200);
+  assert.equal(JSON.parse(loaded.body).profile.id, USER_ID);
+
+  const avatarConfig = {
+    version: 2, character: "bear", top: 2, topKind: "tshirts",
+    bottom: 3, bottomKind: "pants", shoes: 1,
+    personality: { primary: "curious", secondary: "dreamy" },
+  };
+  const denied = await handler(event("PATCH", "/profile/me/avatar-config", {
+    avatar_config: avatarConfig,
+  }, {}, cookies));
+  assert.equal(denied.statusCode, 403);
+
+  const saved = await handler(event("PATCH", "/profile/me/avatar-config", {
+    avatar_config: avatarConfig,
+    participant_id: "00000000-0000-4000-8000-000000000099",
+  }, { "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, cookies));
+  assert.equal(saved.statusCode, 400, "unknown fields must be rejected");
+
+  const valid = await handler(event("PATCH", "/profile/me/avatar-config", {
+    avatar_config: avatarConfig,
+  }, { "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, cookies));
+  assert.equal(valid.statusCode, 200);
+  assert.equal(calls.at(-1)[1], USER_ID);
+  assert.deepEqual(calls.at(-1)[2], avatarConfig);
+});
+
+test("profile routes reject caller-supplied identity and arbitrary avatar URLs", async () => {
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+  };
+  const handler = createAuthHttpHandler(repository, options());
+  const result = await handler(event("PATCH", "/profile/me/avatar-config", {
+    avatar_url: "https://attacker.example/avatar.webp",
+  }, { "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, [
+    `__Host-gorizont_access=${ACCESS_TOKEN}`,
+  ]));
+  assert.equal(result.statusCode, 400);
+});
