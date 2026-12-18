@@ -13,6 +13,7 @@ function event(method, path, body, headers = {}) {
     httpMethod: method,
     path,
     headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
+    requestContext: { identity: { sourceIp: "192.0.2.10" } },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   };
 }
@@ -62,8 +63,11 @@ test("login endpoint delegates to the legacy bcrypt auth core", async () => {
     },
     async findStaffProfileById() { return null; },
     async createSessionPair(pair) { savedPair = pair; },
+    async consumeRateLimit() { return 1; },
   };
-  const handler = createAuthHttpHandler(repository);
+  const handler = createAuthHttpHandler(repository, {
+    rateLimitSecret: "test-only-rate-limit-secret-at-least-32-bytes",
+  });
   const result = await handler(event("POST", "/auth/login", {
     username: "test_kid", password,
   }));
