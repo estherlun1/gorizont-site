@@ -1,4 +1,5 @@
 name: Supabase to YDB migration preflight
+# Final read-only confirmation after catalog batch insert.
 # Inspect target row counts after the catalog transfer verification mismatch.
 
 on:
