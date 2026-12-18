@@ -17,10 +17,16 @@ Status: auth core, YDB repository adapter, session lifecycle, and a framework-ne
 
 The YDB auth integration test uses randomly generated synthetic identities and cleans them up. The last completed auth integration run before the HTTP handler was added passed on commit c83f73b; the auth core and YDB repository files were unchanged in the 16 commits after that point. The new HTTP handler has separate unit tests running in GitHub Actions.
 
+## Cloud Functions adapter
+
+- Yandex Cloud Functions entry point in index.js: reads the invocation IAM token from the function context, creates a per-invocation YDB Driver, and closes it after the request. Runtime tests cover token handoff, missing configuration, safe errors, and driver cleanup.
+
+The entry point expects the Yandex API Gateway Cloud Functions request format (v1.0 or v2.0-compatible HTTP fields), a function service account that can access YDB, and environment variables YDB_CONNECTION_STRING and optionally AUTH_ALLOWED_ORIGINS (comma-separated exact origins). It uses the IAM access token supplied in the invocation context and creates/closes a driver for each invocation to avoid retaining an expired token between calls.
+
 ## Important limitations before deployment
 
-- The HTTP handler is not yet connected to a Yandex Cloud Function entrypoint or API Gateway.
-- No runtime credential-refresh configuration or deployment workflow exists for the auth service.
+- The Cloud Functions entry point exists and is unit-tested, but it has not been deployed or smoke-tested inside Yandex Cloud.
+- No API Gateway specification, rate limiting, abuse monitoring, or deployment workflow exists for the auth service.
 - Per-account/IP rate limiting, abuse monitoring, and operational alerting are not implemented. Do not expose login or registration publicly until these controls are added.
 - Cookie/session delivery and the browser-side token storage policy have not been integrated or security-reviewed.
 - The API contract has not been connected to the existing website frontend.
