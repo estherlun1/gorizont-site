@@ -26,7 +26,7 @@ const testPassword = randomBytes(24).toString("base64url");
 const now = new Date();
 const sessionIds = new Set();
 let registeredUserId = null;
-let staffFixtureId = null;
+let staffOnlyId = null;
 
 try {
   await driver.ready();
@@ -52,6 +52,18 @@ try {
        ${username}, ${"active"}, ${now}, ${false}, NULL,
        NULL, NULL, ${"{}"}, ${"participant"})
   `;
+
+  // The repository resolves usernames and nicknames through the indexed identity-key table.
+  await sql`
+    INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+    VALUES (${"username"}, ${username}, ${userUuid}, ${now})
+  `;
+  await sql`
+    INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+    VALUES (${"nickname"}, ${"citest"}, ${userUuid}, ${now})
+  `;
+  const nicknameLookup = await repository.findParticipantByNormalizedNickname("citest");
+  assert.equal(nicknameLookup.id, userId);
 
   const login = await loginWithLegacyBcrypt(
     { username, password: testPassword }, repository, now,
@@ -88,6 +100,45 @@ try {
     refreshSession(login.session.refresh_token, repository, now),
     { statusCode: 401 },
   );
+
+  // A real source account exists with a staff profile but no participant row.
+  // Exercise that identity shape using a fully synthetic bcrypt $2a$ credential.
+  staffOnlyId = randomUUID();
+  const staffOnlyUuid = new Uuid(staffOnlyId);
+  const staffOnlyUsername = "ci_staff_" + randomBytes(6).toString("hex");
+  const staffOnlyPassword = randomBytes(24).toString("base64url");
+  const staffOnlyHash = await bcrypt.hash(staffOnlyPassword, 10);
+  assert.match(staffOnlyHash, /^\\$2a\\$/);
+  await sql`
+    INSERT INTO accounts
+      (user_id, username, password_hash, password_hash_scheme, auth_state,
+       must_reset_password, created_at, password_changed_at)
+    VALUES
+      (${staffOnlyUuid}, ${staffOnlyUsername}, ${staffOnlyHash}, ${"bcrypt"},
+       ${"active"}, ${false}, ${now}, ${now})
+  `;
+  await sql`
+    INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
+    VALUES (${staffOnlyUuid}, ${"CI Staff-Only"}, ${"admin"}, ${true}, ${now})
+  `;
+  await sql`
+    INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+    VALUES (${"username"}, ${staffOnlyUsername}, ${staffOnlyUuid}, ${now})
+  `;
+  const staffLogin = await loginWithLegacyBcrypt(
+    { username: staffOnlyUsername, password: staffOnlyPassword }, repository, now,
+  );
+  assert.equal(staffLogin.success, true);
+  assert.equal(staffLogin.participant, null);
+  assert.equal(staffLogin.staff?.role, "admin");
+  assert.equal(staffLogin.staff?.display_name, "CI Staff-Only");
+  const staffProfile = await repository.getAuthenticatedProfile(staffOnlyId);
+  assert.equal(staffProfile.participant, null);
+  assert.equal(staffProfile.staff?.role, "admin");
+  const staffIdentity = await validateAccessToken(staffLogin.session.access_token, repository, now);
+  assert.equal(staffIdentity.user_id, staffOnlyId);
+  sessionIds.add(staffIdentity.session_id);
+  await logoutWithAccessToken(staffLogin.session.access_token, repository, now);
 
   // Exercise registration, password change, admin reset and one-time temporary password
   // with synthetic identities only. No existing participant rows are modified.
@@ -136,14 +187,9 @@ try {
   }, repository, now);
   assert.equal(afterChangeLogin.success, true);
 
-  staffFixtureId = randomUUID();
-  await sql`
-    INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
-    VALUES (${new Uuid(staffFixtureId)}, ${"CI Auth Admin"}, ${"admin"}, ${true}, ${now})
-  `;
   const reset = await adminResetParticipantPassword({
     username: registration.participant.username,
-  }, repository, staffFixtureId, now);
+  }, repository, staffOnlyId, now);
   const temporaryLogin = await loginWithLegacyBcrypt({
     username: registration.participant.username, password: reset.temporary_password,
   }, repository, now);
@@ -176,6 +222,9 @@ try {
     temporary_password_one_time_change: "passed",
     participant_cannot_admin_reset: "passed",
     concurrent_duplicate_username: "passed",
+    legacy_bcrypt_2a: "passed",
+    staff_only_login_without_participant_profile: "passed",
+    staff_admin_reset: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -202,7 +251,14 @@ try {
       await sql`DELETE FROM participants WHERE id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`;
     }
-    if (staffFixtureId) await sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(staffFixtureId)}`;
+    if (staffOnlyId) {
+      const staffUuid = new Uuid(staffOnlyId);
+      await sql`DELETE FROM auth_sessions WHERE user_id = ${staffUuid}`;
+      await sql`DELETE FROM auth_identity_keys WHERE user_id = ${staffUuid}`;
+      await sql`DELETE FROM staff_profiles WHERE user_id = ${staffUuid}`;
+      await sql`DELETE FROM accounts WHERE user_id = ${staffUuid}`;
+    }
+    await sql`DELETE FROM auth_identity_keys WHERE user_id = ${userUuid}`;
     await sql`DELETE FROM participants WHERE id = ${userUuid}`;
     await sql`DELETE FROM accounts WHERE user_id = ${userUuid}`;
   } finally {
