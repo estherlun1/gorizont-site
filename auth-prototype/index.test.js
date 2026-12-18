@@ -26,8 +26,9 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     repositoryFactory(sql) { calls.push(["repository", sql]); return { marker: true }; },
+    economyRepositoryFactory(sql) { calls.push(["economyRepository", sql]); return { marker: "economy" }; },
     httpHandlerFactory(repository, options) {
-      calls.push(["http", repository.marker, options.allowedOrigins, options.rateLimitSecret, options.csrfSecret]);
+      calls.push(["http", repository.marker, options.economyRepository.marker, options.allowedOrigins, options.rateLimitSecret, options.csrfSecret]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
@@ -49,7 +50,8 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     ["ready"],
     ["query", true],
     ["repository", "sql-client"],
-    ["http", true, ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes", "test-only-csrf-hmac-secret-with-at-least-32-bytes"],
+    ["economyRepository", "sql-client"],
+    ["http", true, "economy", ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes", "test-only-csrf-hmac-secret-with-at-least-32-bytes"],
     ["close"],
   ]);
 });
