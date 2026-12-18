@@ -3,7 +3,7 @@ import dns from "node:dns";
 import { Driver } from "@ydbjs/core";
 import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
-import { Uuid, Date as YdbDate, Timestamp, TextType } from "@ydbjs/value/primitive";
+import { Uuid, Date as YdbDate, Timestamp, Text, TextType } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
 
 const projectRef = process.env.SUPABASE_PROJECT_REF;
@@ -74,7 +74,9 @@ const catalog = [
 const asUuid = value => value == null ? null : new Uuid(String(value));
 const asTimestamp = value => value == null ? null : new Timestamp(new Date(value));
 const asDate = value => value == null ? null : new YdbDate(new Date(value));
-const asOptionalText = value => new Optional(value, new TextType());
+const asOptionalText = value => value == null
+  ? new Optional(null, new TextType())
+  : new Optional(new Text(value));
 const firstRow = result => result?.[0]?.[0] ?? null;
 
 async function countTarget(sql, table) {
