@@ -3,7 +3,8 @@ import dns from "node:dns";
 import { Driver } from "@ydbjs/core";
 import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
-import { Uuid, Date as YdbDate } from "@ydbjs/value/primitive";
+import { Uuid, Date as YdbDate, Timestamp, TextType } from "@ydbjs/value/primitive";
+import { Optional } from "@ydbjs/value/optional";
 
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 const poolerHost = process.env.SUPABASE_POOLER_HOST;
@@ -71,8 +72,9 @@ const catalog = [
 ];
 
 const asUuid = value => value == null ? null : new Uuid(String(value));
-const asTimestamp = value => value == null ? null : new Date(value);
+const asTimestamp = value => value == null ? null : new Timestamp(new Date(value));
 const asDate = value => value == null ? null : new YdbDate(new Date(value));
+const asOptionalText = value => new Optional(value, new TextType());
 const firstRow = result => result?.[0]?.[0] ?? null;
 
 async function countTarget(sql, table) {
@@ -95,18 +97,18 @@ async function insertCatalogRow(tx, table, row) {
                 ${asDate(row.end_date)}, ${row.status}, ${asTimestamp(row.created_at)})`;
     case "games":
       return tx`INSERT INTO games (id, slug, name, description, reward_points, is_active, created_at)
-        VALUES (${new Uuid(row.id)}, ${row.slug}, ${row.name}, ${row.description},
+        VALUES (${new Uuid(row.id)}, ${row.slug}, ${row.name}, ${asOptionalText(row.description)},
                 ${row.reward_points}, ${row.is_active}, ${asTimestamp(row.created_at)})`;
     case "achievements":
       return tx`INSERT INTO achievements
         (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
-        VALUES (${new Uuid(row.id)}, ${row.code}, ${row.name}, ${row.description},
+        VALUES (${new Uuid(row.id)}, ${row.code}, ${row.name}, ${asOptionalText(row.description)},
                 ${row.reward_points}, ${row.is_active}, ${row.category},
-                ${row.icon_path}, ${row.is_secret}, ${row.hint},
+                ${row.icon_path}, ${row.is_secret}, ${asOptionalText(row.hint)},
                 ${row.sort_order}, ${JSON.stringify(row.criteria ?? {})})`;
     case "products":
       return tx`INSERT INTO products (id, name, description, price_points, stock_quantity, is_active, created_at)
-        VALUES (${new Uuid(row.id)}, ${row.name}, ${row.description},
+        VALUES (${new Uuid(row.id)}, ${row.name}, ${asOptionalText(row.description)},
                 ${row.price_points}, ${row.stock_quantity}, ${row.is_active},
                 ${asTimestamp(row.created_at)})`;
     case "nickname_blocklist":
@@ -180,7 +182,12 @@ try {
     overwrite: false,
   }));
 } catch (error) {
-  console.error("Catalog transfer failed at stage:", stage, "error:", error?.name ?? "Error", error?.code ?? "no-code");
+  const diagnostic = String(error?.message ?? error?.cause?.message ?? "")
+    .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, "[uuid]")
+    .replace(/'[^']*'/g, "'[value]'")
+    .replace(/\b\d+\b/g, "[number]")
+    .slice(0, 240);
+  console.error("Catalog transfer failed at stage:", stage, "error:", error?.name ?? "Error", error?.code ?? error?.cause?.code ?? "no-code", "diagnostic:", diagnostic);
   process.exitCode = 1;
 } finally {
   if (sourceConnected) await source.end().catch(() => {});
