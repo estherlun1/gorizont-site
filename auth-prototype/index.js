@@ -3,6 +3,7 @@ import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
 import { query } from "@ydbjs/query";
 import { createAuthHttpHandler } from "./http-handler.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
+import { createYdbEconomyRepository } from "../economy-prototype/ydb-economy-repository.js";
 
 function jsonResponse(statusCode, message) {
   return {
@@ -58,7 +59,9 @@ export function createAuthCloudFunctionHandler({
 
       const sql = queryFactory(driver);
       const repository = repositoryFactory(sql);
+      const economyRepository = createYdbEconomyRepository(sql);
       const httpHandler = httpHandlerFactory(repository, {
+        economyRepository,
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
