@@ -220,7 +220,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         return result;
       }
 
-      const body = method === "POST" ? parseBody(event) : {};
+      const body = ["POST", "PATCH", "PUT"].includes(method) ? parseBody(event) : {};
       const enforceRateLimit = async (policy, identity = {}) => {
         if (!rateLimiter) throw httpError("Сервис авторизации временно недоступен.", 503);
         await rateLimiter.consume(policy, { ...identity, ip: trustedClientIp(event) });
