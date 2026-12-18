@@ -429,7 +429,14 @@ export function createYdbEconomyRepository(sql) {
           error.code = "FORBIDDEN";
           throw error;
         }
-        const accessContext = await getParticipantAccess(tx, participantId);
+        const participant = firstRow(await tx`
+          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+        `);
+        if (!participant || participant.status !== "active") {
+          const error = new Error("Participant is not active");
+          error.code = "PARTICIPANT_NOT_ACTIVE";
+          throw error;
+        }
 
         const balanceRow = firstRow(await tx`
           SELECT COALESCE(SUM(amount), 0) AS balance
