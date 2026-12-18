@@ -69,11 +69,18 @@ export function createYdbEconomyRepository(sql) {
 
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
-          SELECT result_payload FROM operation_idempotency
+          SELECT participant_id, result_payload FROM operation_idempotency
           WHERE scope = ${"game_completion"} AND idempotency_key = ${input.idempotencyKey}
           LIMIT 1
         `);
-        if (previous) return { ...parsePayload(previous.result_payload), duplicate: true };
+        if (previous) {
+          if (String(previous.participant_id) !== String(participantId)) {
+            const error = new Error("Idempotency key already used");
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          return { ...parsePayload(previous.result_payload), duplicate: true };
+        }
 
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
@@ -401,12 +408,27 @@ export function createYdbEconomyRepository(sql) {
 
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
-          SELECT result_payload FROM operation_idempotency
+          SELECT participant_id, result_payload FROM operation_idempotency
           WHERE scope = ${"admin_penalty"} AND idempotency_key = ${input.idempotencyKey}
           LIMIT 1
         `);
-        if (previous) return { ...parsePayload(previous.result_payload), duplicate: true };
+        if (previous) {
+          if (String(previous.participant_id) !== String(participantId)) {
+            const error = new Error("Idempotency key already used");
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          return { ...parsePayload(previous.result_payload), duplicate: true };
+        }
 
+        const admin = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${new Uuid(input.adminId)} LIMIT 1
+        `);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+          const error = new Error("Insufficient permissions");
+          error.code = "FORBIDDEN";
+          throw error;
+        }
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
         `);
