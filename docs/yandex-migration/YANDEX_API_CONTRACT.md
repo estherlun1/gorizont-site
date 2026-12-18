@@ -49,7 +49,7 @@ HTTP статусы:
 | PATCH | `/api/v1/profile/me` | Изменение разрешённых полей профиля | allowlist полей, без role/balance/status |
 | PUT | `/api/v1/profile/me/avatar` | Обновление аватара | upload flow Object Storage; только собственный объект |
 
-Auth routes частично реализованы в `auth-prototype/http-handler.js`; profile/avatar routes пока только проектируются.
+Auth routes частично реализованы в `auth-prototype/http-handler.js`. Реализованы `GET /profile/me` и `PATCH /profile/me/avatar-config`: профиль читается по UUID из проверенной cookie-сессии, PATCH разрешает только `avatar_config` и проходит CSRF-проверку. Валидация поддерживает формат конструктора персонажа version 2. Загрузка WebP в Object Storage и сохранение `avatar_url` пока не реализованы; произвольные URL от клиента запрещены.
 
 ## 4. Режим доступа сайта
 
