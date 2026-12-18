@@ -81,3 +81,28 @@ export async function uploadAvatarToObjectStorage({
     size_bytes: bytes.length,
   };
 }
+
+export async function deleteOwnAvatarFromObjectStorage({
+  avatarUrl, userId, context, bucket, publicBaseUrl, fetchImpl = fetch,
+}) {
+  if (!avatarUrl || typeof avatarUrl !== "string") return false;
+  const tokenValue = context?.token ?? context?.access_token;
+  const token = typeof tokenValue === "string" ? tokenValue : tokenValue?.access_token;
+  if (!token || !bucket || !publicBaseUrl) return false;
+  const prefix = publicBaseUrl.replace(/\/+$/, "") + "/participant-avatars/";
+  if (!avatarUrl.startsWith(prefix)) return false;
+  let key;
+  try {
+    key = decodeURIComponent(new URL(avatarUrl).pathname.split("/").slice(-3).join("/"));
+  } catch { return false; }
+  if (!key.startsWith(`participant-avatars/${userId}/`) ||
+      !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/i.test(key.slice("participant-avatars/".length + userId.length + 1))) {
+    return false;
+  }
+  const url = `https://storage.yandexcloud.net/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const result = await fetchImpl(url, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return result.ok || result.status === 404;
+}
