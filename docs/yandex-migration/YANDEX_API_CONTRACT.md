@@ -47,9 +47,9 @@ HTTP статусы:
 | POST | `/api/v1/auth/admin/reset-password` | Административный сброс | целевой participant и параметры сброса; роль проверяется сервером |
 | GET | `/api/v1/profile/me` | Расширенный профиль | профиль, настройки персонажа, доступные поля |
 | PATCH | `/api/v1/profile/me` | Изменение разрешённых полей профиля | allowlist полей, без role/balance/status |
-| PUT | `/api/v1/profile/me/avatar` | Обновление аватара | upload flow Object Storage; только собственный объект |
+| POST | `/api/v1/profile/me/avatar` | Загрузка WebP-аватара | raw image/webp, до 2 MiB; IAM service-account token; только собственный объект |
 
-Auth routes частично реализованы в `auth-prototype/http-handler.js`. Реализованы `GET /profile/me` и `PATCH /profile/me/avatar-config`: профиль читается по UUID из проверенной cookie-сессии, PATCH разрешает только `avatar_config` и проходит CSRF-проверку. Валидация поддерживает формат конструктора персонажа version 2. Загрузка WebP в Object Storage и сохранение `avatar_url` пока не реализованы; произвольные URL от клиента запрещены.
+Auth routes частично реализованы в `auth-prototype/http-handler.js`. Реализованы `GET /profile/me` и `PATCH /profile/me/avatar-config`: профиль читается по UUID из проверенной cookie-сессии, PATCH разрешает только `avatar_config` и проходит CSRF-проверку. Валидация поддерживает формат конструктора персонажа version 2. Добавлен `POST /profile/me/avatar`: проверяет CSRF, MIME и сигнатуру WebP, ограничивает размер 2 MiB, загружает файл в Object Storage с IAM-токеном сервисного аккаунта из контекста Cloud Function и обновляет `avatar_url`. После успешного обновления профиля пытается удалить предыдущий объект только в собственном префиксе участника. Для работы нужны настройки `AVATAR_STORAGE_BUCKET`, `AVATAR_PUBLIC_BASE_URL`, сервисный аккаунт с минимальной ролью на бакет и публичное чтение объектов, согласованное с прежним Supabase bucket. Облачный бакет и gateway binary-media config ещё не созданы; production frontend не подключён.
 
 ## 4. Режим доступа сайта
 
