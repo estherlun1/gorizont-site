@@ -420,6 +420,14 @@ export function createYdbEconomyRepository(sql) {
       const now = new Date();
 
       return runSerializable(sql, async (tx) => {
+        const admin = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+        `);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+          const error = new Error("Insufficient permissions");
+          error.code = "FORBIDDEN";
+          throw error;
+        }
         const previous = firstRow(await tx`
           SELECT participant_id, result_payload FROM operation_idempotency
           WHERE scope = ${"admin_penalty"} AND idempotency_key = ${input.idempotencyKey}
@@ -434,14 +442,6 @@ export function createYdbEconomyRepository(sql) {
           return { ...parsePayload(previous.result_payload), duplicate: true };
         }
 
-        const admin = firstRow(await tx`
-          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
-        `);
-        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
-          const error = new Error("Insufficient permissions");
-          error.code = "FORBIDDEN";
-          throw error;
-        }
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
         `);
