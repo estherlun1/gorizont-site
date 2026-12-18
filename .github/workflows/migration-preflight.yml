@@ -149,7 +149,7 @@ jobs:
           PY
 
           : > "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
-          for table in accounts participants staff_profiles point_transactions auth_sessions auth_identity_keys; do
+          for table in accounts participants staff_profiles point_transactions auth_sessions auth_identity_keys games achievements products camp_sessions nickname_blocklist site_access_settings; do
             result="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM $table;")"
             count="$(printf '%s\n' "$result" | awk -F'│' '/│[[:space:]]*[0-9]+[[:space:]]*│/ {gsub(/[[:space:]]/, "", $2); value=$2} END {print value}')"
             if [[ -z "$count" ]]; then
