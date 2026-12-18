@@ -1,27 +1,38 @@
 # Isolated YDB authentication prototype
 
-This is a non-deployed authentication core. It does not replace the live Supabase login flow and has no public endpoint.
+Status: auth core, YDB repository adapter, session lifecycle, and a framework-neutral HTTP handler exist in the migration branch. They are isolated prototypes; no public endpoint is deployed and the live site still uses Supabase.
 
-## Implemented
+## Implemented and tested
 
-- Username normalization and current username/password input limits.
-- Verification of existing bcrypt $2a$ / $2b$ / $2y$ hashes with pinned bcryptjs.
-- Server-side account-state validation.
-- Active participant checks and staff-only identity support through trusted staff_profiles.
-- Temporary-password expiry and mandatory-change handling without issuing a session.
-- Random opaque access and refresh tokens. Only SHA-256 token hashes are passed to the persistence adapter.
-- 15-minute access token and 30-day refresh token expiry policy.
+- Username normalization and registration validation.
+- Verification of existing bcrypt $2a$, $2b$, and $2y$ hashes with pinned bcryptjs.
+- Server-side account-state validation, active participant checks, and staff-only identity support through trusted staff_profiles.
+- Registration with transactional account/profile/identity-key writes.
+- Password change, admin reset, one-time temporary password, expiry, and mandatory replacement.
+- Opaque access and refresh tokens. Only SHA-256 token hashes are persisted in auth_sessions.
+- Access-token validation, refresh rotation, refresh-token reuse detection, logout/revocation.
+- YDB repository methods for account, profile, identity-key, and session operations.
+- HTTP routes in http-handler.js: register, login, refresh, logout, current profile, password change, temporary-password change, and admin password reset.
+- HTTP-level tests for CORS allowlisting, malformed/oversized JSON, login, authenticated profile reads, and unknown routes.
 
-## Adapter contract still to implement
+The YDB auth integration test uses randomly generated synthetic identities and cleans them up. The last completed auth integration run before the HTTP handler was added passed on commit c83f73b; the auth core and YDB repository files were unchanged in the 16 commits after that point. The new HTTP handler has separate unit tests running in GitHub Actions.
 
-The repository adapter must read accounts, participants, and staff_profiles from YDB. createSessionPair must insert both rows in a single YDB transaction. It must never log raw passwords, hashes, or bearer tokens.
+## Important limitations before deployment
 
-The new auth_sessions table stores only token hashes. Session validation, refresh-token rotation, reuse detection, logout/revocation, rate limiting, and Argon2id rehash-on-success are not yet implemented.
+- The HTTP handler is not yet connected to a Yandex Cloud Function entrypoint or API Gateway.
+- No runtime credential-refresh configuration or deployment workflow exists for the auth service.
+- Per-account/IP rate limiting, abuse monitoring, and operational alerting are not implemented. Do not expose login or registration publicly until these controls are added.
+- Cookie/session delivery and the browser-side token storage policy have not been integrated or security-reviewed.
+- The API contract has not been connected to the existing website frontend.
+- Password hashing currently uses bcrypt cost 12 for new passwords. A migration/rehash policy and production password policy review remain outstanding.
+- The current handler is a prototype boundary, not a production-ready public API.
 
 ## Security and migration boundaries
 
-- No production credentials or hashes were exported.
-- No live Supabase records, auth settings, functions, or website files were changed.
-- No public function or paid/always-on infrastructure was deployed.
-- Existing user UUIDs remain the account key.
-- This prototype is not production-ready and must not be wired into the live frontend.
+- Never log passwords, password hashes, bearer tokens, refresh tokens, or profile values.
+- Never trust roles supplied by the browser. Admin actions must resolve the active staff role from YDB on the server.
+- Preserve all existing participant UUIDs.
+- Existing Supabase sessions are not portable; after a future cutover, users will need to sign in again.
+- No live Supabase records, Auth settings, Edge Functions, or website routing were changed by this prototype.
+- The test database contains imported participant/staff profile data and password hashes. Restrict access to trusted migration operators and the required CI service account.
+- Do not wire this prototype into the live frontend or switch production traffic until the remaining API, rate-limit, deployment, data migration, and end-to-end acceptance work is complete.
