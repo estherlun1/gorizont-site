@@ -27,6 +27,14 @@ const POLICIES = Object.freeze({
   refresh: [
     { key: "ip", limit: 90, windowMs: 15 * MINUTE },
   ],
+  economyWrite: [
+    { key: "user", limit: 60, windowMs: MINUTE },
+    { key: "ip", limit: 120, windowMs: MINUTE },
+  ],
+  adminWrite: [
+    { key: "user", limit: 30, windowMs: MINUTE },
+    { key: "ip", limit: 60, windowMs: MINUTE },
+  ],
 });
 
 function rateLimitError(retryAfter) {
