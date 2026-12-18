@@ -53,7 +53,8 @@ function getMethod(event) {
 function getPath(event) {
   const raw = event?.path ?? event?.rawPath ?? event?.requestContext?.http?.path ?? "/";
   const path = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
-  if (path.startsWith("/api/v1/")) return path.slice(7);\n  return path.startsWith("/api/") ? path.slice(4) : path;
+  if (path.startsWith("/api/v1/")) return path.slice(7);
+  return path.startsWith("/api/") ? path.slice(4) : path;
 }
 
 function getHeader(headers, name) {
