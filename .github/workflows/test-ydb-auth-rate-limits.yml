@@ -70,8 +70,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install dependencies
+      - name: Install authentication dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install economy dependencies imported by the shared API
+        run: npm --prefix ../economy-prototype install --ignore-scripts --no-audit --no-fund
 
       - name: Run unit tests
         run: npm test
