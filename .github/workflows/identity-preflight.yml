@@ -96,6 +96,14 @@ jobs:
             LEFT JOIN public.participants p ON p.id = u.id
             WHERE p.id IS NULL
               AND NULLIF(trim(u.raw_user_meta_data->>'username'), '') IS NOT NULL
+            UNION ALL
+            SELECT lower(split_part(u.email, '@', 1)) AS normalized
+            FROM auth.users u
+            JOIN public.staff_profiles s ON s.user_id = u.id
+            LEFT JOIN public.participants p ON p.id = u.id
+            WHERE p.id IS NULL
+              AND NULLIF(trim(u.raw_user_meta_data->>'username'), '') IS NULL
+              AND u.email LIKE '%@login.gorizont.invalid'
           ),
           duplicate_usernames AS (
             SELECT normalized
@@ -139,6 +147,184 @@ jobs:
             (SELECT count(*) FROM auth.users WHERE encrypted_password IS NOT NULL AND encrypted_password <> '' AND NOT (encrypted_password LIKE '$2a$%' OR encrypted_password LIKE '$2b$%' OR encrypted_password LIKE '$2y$%')) AS auth_users_non_bcrypt_hashes,
             (SELECT count(*) FROM auth.users WHERE is_anonymous IS TRUE) AS auth_anonymous_users,
             (SELECT count(*) FROM auth.users WHERE deleted_at IS NOT NULL OR banned_until > now()) AS auth_disabled_or_banned_users,
+            (SELECT count(*) FROM auth.users u JOIN public.staff_profiles s ON s.user_id=u.id LEFT JOIN public.participants p ON p.id=u.id WHERE p.id IS NULL) AS staff_only_auth_users,
+            (SELECT count(*) FROM auth.users u JOIN public.staff_profiles s ON s.user_id=u.id LEFT JOIN public.participants p ON p.id=u.id WHERE p.id IS NULL AND NULLIF(trim(u.raw_user_meta_data->>'username'),'') IS NULL AND u.email LIKE '%@login.gorizont.invalid') AS staff_only_with_derived_alias,
+            (SELECT count(*) FROM auth.users u JOIN public.staff_profiles s ON s.user_id=u.id LEFT JOIN public.participants p ON p.id=u.id WHERE p.id IS NULL AND NULLIF(trim(u.raw_user_meta_data->>'username'),'') IS NULL AND u.email LIKE '%@login.gorizont.invalid' AND lower(split_part(u.email,'@',1)) ~ '^[a-z0-9_]{3,24}
+            (SELECT count(*) FROM public.participants) AS participants,
+            (SELECT count(*) FROM public.staff_profiles) AS staff_profiles,
+            (SELECT count(*) FROM profile_mappings WHERE metadata_username IS NOT NULL) AS participants_with_auth_username,
+            (SELECT count(*) FROM profile_mappings WHERE metadata_username IS NULL OR trim(metadata_username) = '') AS participants_missing_auth_username,
+            (SELECT count(*) FROM profile_mappings WHERE lower(trim(coalesce(metadata_username,''))) <> lower(trim(username))) AS participant_username_metadata_mismatches,
+            (SELECT count(*) FROM profile_mappings WHERE email IS NULL OR split_part(email,'@',1) <> lower(trim(username))) AS participant_internal_email_mismatches,
+            (SELECT count(*) FROM profile_mappings WHERE encrypted_password IS NULL OR encrypted_password = '') AS participants_missing_password_hash,
+            (SELECT count(*) FROM profile_mappings WHERE encrypted_password LIKE '$2a$%' OR encrypted_password LIKE '$2b$%' OR encrypted_password LIKE '$2y$%') AS participants_bcrypt_hashes,
+            (SELECT count(*) FROM profile_mappings WHERE encrypted_password IS NOT NULL AND encrypted_password <> '' AND NOT (encrypted_password LIKE '$2a$%' OR encrypted_password LIKE '$2b$%' OR encrypted_password LIKE '$2y$%')) AS participants_non_bcrypt_hashes,
+            (SELECT count(*) FROM profile_mappings WHERE is_anonymous IS TRUE) AS anonymous_participant_accounts,
+            (SELECT count(*) FROM profile_mappings WHERE deleted_at IS NOT NULL OR banned_until > now()) AS disabled_or_banned_participant_accounts,
+            (SELECT count(*) FROM public.participants p JOIN auth.users u ON u.id = p.id) AS participants_linked_to_auth,
+            (SELECT count(*) FROM public.participants p LEFT JOIN auth.users u ON u.id = p.id WHERE u.id IS NULL) AS participants_missing_auth_link,
+            (SELECT count(*) FROM public.staff_profiles s JOIN auth.users u ON u.id = s.user_id) AS staff_linked_to_auth,
+            (SELECT count(*) FROM public.staff_profiles s LEFT JOIN auth.users u ON u.id = s.user_id WHERE u.id IS NULL) AS staff_missing_auth_link,
+            (SELECT count(*) FROM public.staff_profiles s LEFT JOIN public.participants p ON p.id = s.user_id WHERE p.id IS NULL) AS staff_only_profiles,
+            (SELECT count(*) FROM auth.users u WHERE NOT EXISTS (SELECT 1 FROM public.participants p WHERE p.id = u.id) AND NOT EXISTS (SELECT 1 FROM public.staff_profiles s WHERE s.user_id = u.id)) AS auth_users_without_profile,
+            (SELECT count(*) FROM duplicate_usernames) AS duplicate_normalized_usernames,
+            (SELECT count(*) FROM duplicate_nicknames) AS duplicate_normalized_nicknames,
+            (SELECT count(*) FROM public.participants WHERE username !~ '^[A-Za-z0-9_]{3,24}$') AS invalid_participant_usernames,
+            (SELECT count(*) FROM public.participants WHERE must_change_password IS TRUE) AS participants_requiring_temporary_password_change,
+            (SELECT count(*) FROM public.participants WHERE must_change_password IS TRUE AND (temporary_password_expires_at IS NULL OR temporary_password_expires_at <= now())) AS expired_or_missing_temporary_passwords;
+          SQL
+
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --field-separator='|' \
+            --file "$RUNNER_TEMP/identity-preflight/identity-audit.sql" \
+            > "$RUNNER_TEMP/identity-preflight/identity-metrics.txt"
+
+          python3 - <<'PY' > "$RUNNER_TEMP/identity-preflight/identity-metrics.json"
+          import json
+          from pathlib import Path
+          names = [
+            "auth_users","auth_users_with_metadata_username","auth_internal_email_aliases",
+            "auth_users_missing_password_hash","auth_users_bcrypt_hashes","auth_users_non_bcrypt_hashes",
+            "auth_anonymous_users","auth_disabled_or_banned_users",
+            "staff_only_auth_users","staff_only_with_derived_alias","staff_only_alias_valid",
+            "staff_only_alias_collisions_with_participants","active_privileged_staff_only",
+            "participants","staff_profiles",
+            "participants_with_auth_username","participants_missing_auth_username",
+            "participant_username_metadata_mismatches","participant_internal_email_mismatches",
+            "participants_missing_password_hash","participants_bcrypt_hashes","participants_non_bcrypt_hashes",
+            "anonymous_participant_accounts","disabled_or_banned_participant_accounts",
+            "participants_linked_to_auth","participants_missing_auth_link",
+            "staff_linked_to_auth","staff_missing_auth_link","staff_only_profiles",
+            "auth_users_without_profile","duplicate_normalized_usernames","duplicate_normalized_nicknames",
+            "invalid_participant_usernames","participants_requiring_temporary_password_change",
+            "expired_or_missing_temporary_passwords"
+          ]
+          values = Path(__import__("os").environ["RUNNER_TEMP"] + "/identity-preflight/identity-metrics.txt").read_text().strip().split("|")
+          if len(values) != len(names):
+            raise SystemExit("Identity aggregate query returned an unexpected number of fields.")
+          result = {name:int(value) for name,value in zip(names,values)}
+          print(json.dumps(result, sort_keys=True))
+          PY
+
+          echo "Identity source diagnostics (aggregate counts only):"
+          jq -r 'to_entries[] | "  \(.key)=\(.value)"' "$RUNNER_TEMP/identity-preflight/identity-metrics.json"
+
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"] + "/identity-preflight/identity-metrics.json")
+          m = json.loads(p.read_text())
+          hard_blockers = [
+            "participants_missing_auth_username",
+            "participant_username_metadata_mismatches",
+            "participants_missing_password_hash",
+            "participants_non_bcrypt_hashes",
+            "anonymous_participant_accounts",
+            "disabled_or_banned_participant_accounts",
+            "participants_missing_auth_link",
+            "staff_missing_auth_link","staff_only_auth_users",
+            "duplicate_normalized_usernames",
+            "duplicate_normalized_nicknames",
+            "invalid_participant_usernames",
+          ]
+          blockers = {key:m[key] for key in hard_blockers if m[key] > 0}
+          if m["staff_only_auth_users"] > m["staff_only_with_derived_alias"]:
+            blockers["staff_only_missing_login_alias"] = m["staff_only_auth_users"] - m["staff_only_with_derived_alias"]
+          if m["staff_only_auth_users"] > m["staff_only_alias_valid"]:
+            blockers["staff_only_invalid_login_alias"] = m["staff_only_auth_users"] - m["staff_only_alias_valid"]
+          if m["staff_only_alias_collisions_with_participants"] > 0:
+            blockers["staff_only_alias_collisions_with_participants"] = m["staff_only_alias_collisions_with_participants"]
+          if m["staff_only_auth_users"] > m["active_privileged_staff_only"]:
+            blockers["staff_only_without_active_privileged_role"] = m["staff_only_auth_users"] - m["active_privileged_staff_only"]
+          print("Identity mapping readiness:", "READY" if not blockers else "REVIEW REQUIRED")
+          if blockers:
+            print("Aggregate blockers:", json.dumps(blockers, sort_keys=True))
+          PY
+
+      - name: Check isolated YDB identity targets are empty
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$YC_IAM_TOKEN" ]]; then
+            echo "::error::Yandex Cloud did not return an IAM token."
+            exit 1
+          fi
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/identity-preflight/ydb-target.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/identity-preflight/ydb-target.json")"
+          DB_NAME="$(jq -r '.name' "$RUNNER_TEMP/identity-preflight/ydb-target.json")"
+          DB_FOLDER="$(jq -r '.folder_id' "$RUNNER_TEMP/identity-preflight/ydb-target.json")"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/identity-preflight/ydb-target.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/identity-preflight/ydb-target.json")"
+          if [[ "$STATUS" != "RUNNING" || "$DB_NAME" != "$YDB_NAME" || "$DB_FOLDER" != "$YC_FOLDER_ID" ]]; then
+            echo "::error::YDB target does not match the expected running test database."
+            exit 1
+          fi
+
+          : > "$RUNNER_TEMP/identity-preflight/ydb-identity-counts.tsv"
+          for table in accounts participants staff_profiles auth_sessions auth_identity_keys; do
+            result="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM $table;")"
+            count="$(printf '%s\n' "$result" | awk -F'│' '/│[[:space:]]*[0-9]+[[:space:]]*│/ {gsub(/[[:space:]]/, "", $2); value=$2} END {print value}')"
+            if [[ -z "$count" ]]; then
+              echo "::error::Could not parse YDB row count for $table."
+              exit 1
+            fi
+            printf '%s\t%s\n' "$table" "$count" >> "$RUNNER_TEMP/identity-preflight/ydb-identity-counts.tsv"
+          done
+          echo "Isolated YDB identity/auth target counts:"
+          awk -F'\t' '{printf "  %s=%s\n", $1, $2}' "$RUNNER_TEMP/identity-preflight/ydb-identity-counts.tsv"
+
+      - name: Build sanitized identity preflight report
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/identity-preflight-report.md"
+          {
+            echo "# Identity migration preflight — aggregate metadata only"
+            echo
+            echo "- Supabase project: $SUPABASE_PROJECT_REF"
+            echo "- YDB target: $YDB_NAME"
+            echo
+            echo "## Source diagnostics"
+            echo
+            jq -r 'to_entries[] | "| \(.key) | \(.value) |"' "$RUNNER_TEMP/identity-preflight/identity-metrics.json" \
+              | { echo "| Metric | Count |"; echo "|---|---:|"; cat; }
+            echo
+            echo "## YDB identity/auth target"
+            echo
+            echo "| Table | Rows |"
+            echo "|---|---:|"
+            awk -F'\t' '{printf "| %s | %s |\n", $1, $2}' "$RUNNER_TEMP/identity-preflight/ydb-identity-counts.tsv"
+            echo
+            echo "## Safety"
+            echo
+            echo "- Read-only aggregate SQL and table counts only."
+            echo "- No names, usernames, emails, profile values, UUIDs, password hashes, sessions, or token values are included."
+            echo "- No INSERT, UPDATE, DELETE, DDL, or data export was executed."
+          } > "$REPORT"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Sanitized identity preflight report generated."
+
+      - name: Upload sanitized identity preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: identity-preflight-report
+          path: identity-preflight-report.md
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Cleanup ephemeral metadata
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/identity-preflight"
+          rm -f "$GITHUB_WORKSPACE/identity-preflight-report.md"
+) AS staff_only_alias_valid,
+            (SELECT count(*) FROM auth.users u JOIN public.staff_profiles s ON s.user_id=u.id LEFT JOIN public.participants p ON p.id=u.id WHERE p.id IS NULL AND NULLIF(trim(u.raw_user_meta_data->>'username'),'') IS NULL AND u.email LIKE '%@login.gorizont.invalid' AND EXISTS (SELECT 1 FROM public.participants p2 WHERE lower(p2.username)=lower(split_part(u.email,'@',1)))) AS staff_only_alias_collisions_with_participants,
+            (SELECT count(*) FROM auth.users u JOIN public.staff_profiles s ON s.user_id=u.id LEFT JOIN public.participants p ON p.id=u.id WHERE p.id IS NULL AND s.is_active IS TRUE AND s.role IN ('admin','creator')) AS active_privileged_staff_only,
             (SELECT count(*) FROM public.participants) AS participants,
             (SELECT count(*) FROM public.staff_profiles) AS staff_profiles,
             (SELECT count(*) FROM profile_mappings WHERE metadata_username IS NOT NULL) AS participants_with_auth_username,
