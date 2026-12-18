@@ -1,0 +1,103 @@
+name: Supabase catalog export smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/catalog-export-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-export-smoke
+  cancel-in-progress: false
+
+jobs:
+  export-smoke:
+    name: Ephemeral export of non-personal catalog tables
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_POOLER_HOST: aws-1-eu-central-1.pooler.supabase.com
+      SUPABASE_PROJECT_REF: jrvukdqqrmfjbtskrayy
+      SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Install PostgreSQL tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          pg_dump --version
+          pg_restore --version
+
+      - name: Export a small non-personal catalog subset
+        shell: bash
+        env:
+          SUPABASE_DB_TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_DB_TOKEN" || -z "$SUPABASE_CA_CERT" ]]; then
+            echo "::error::Supabase JIT token or CA certificate secret is missing."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/catalog-export-smoke"
+          chmod 700 "$RUNNER_TEMP/catalog-export-smoke"
+          printf '%s\n' "$SUPABASE_CA_CERT" > "$RUNNER_TEMP/catalog-export-smoke/supabase-ca.crt"
+          chmod 600 "$RUNNER_TEMP/catalog-export-smoke/supabase-ca.crt"
+
+          pooler_ip="$(node -e "require('dns').resolve4(process.argv[1], (e,a) => { if (e) throw e; console.log(a[0]); })" "$SUPABASE_POOLER_HOST")"
+          export PGHOST="$SUPABASE_POOLER_HOST"
+          export PGHOSTADDR="$pooler_ip"
+          export PGPORT="5432"
+          export PGDATABASE="postgres"
+          export PGUSER="supabase_read_only_user.$SUPABASE_PROJECT_REF"
+          export PGPASSWORD="$SUPABASE_DB_TOKEN"
+          export PGSSLMODE="verify-full"
+          export PGSSLROOTCERT="$RUNNER_TEMP/catalog-export-smoke/supabase-ca.crt"
+          export PGOPTIONS="-c jit=true"
+
+          pg_dump --no-owner --no-acl --data-only --format=custom --compress=6 \
+            --table=public.games \
+            --table=public.achievements \
+            --table=public.products \
+            --table=public.camp_sessions \
+            --table=public.nickname_blocklist \
+            --table=public.site_access_settings \
+            --file="$RUNNER_TEMP/catalog-export-smoke/catalog.dump"
+
+          test -s "$RUNNER_TEMP/catalog-export-smoke/catalog.dump"
+          pg_restore --list "$RUNNER_TEMP/catalog-export-smoke/catalog.dump" \
+            | awk '/TABLE DATA public\\.(games|achievements|products|camp_sessions|nickname_blocklist|site_access_settings)[[:space:]]/ {print $NF}' \
+            | sort -u > "$RUNNER_TEMP/catalog-export-smoke/exported-tables.txt"
+
+          expected=6
+          actual="$(wc -l < "$RUNNER_TEMP/catalog-export-smoke/exported-tables.txt" | tr -d ' ')"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Expected $expected catalog tables in the archive, found $actual."
+            exit 1
+          fi
+
+          bytes="$(wc -c < "$RUNNER_TEMP/catalog-export-smoke/catalog.dump" | tr -d ' ')"
+          digest="$(sha256sum "$RUNNER_TEMP/catalog-export-smoke/catalog.dump" | cut -d' ' -f1)"
+          echo "Catalog export smoke test: OK"
+          echo "Tables in archive: $actual"
+          echo "Compressed archive bytes: $bytes"
+          echo "SHA-256: $digest"
+          echo "Only catalog/config tables were exported; no participant, staff, Auth, password-hash, request, notification, wallet, or session data was included."
+
+      - name: Verify and remove ephemeral export
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/catalog-export-smoke"
+          echo "Temporary catalog archive deleted from the runner."
