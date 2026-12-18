@@ -108,7 +108,7 @@ try {
   const staffOnlyUsername = "ci_staff_" + randomBytes(6).toString("hex");
   const staffOnlyPassword = randomBytes(24).toString("base64url");
   const staffOnlyHash = await bcrypt.hash(staffOnlyPassword, 10);
-  assert.match(staffOnlyHash, /^\\$2a\\$/);
+  assert.ok(staffOnlyHash.startsWith("$2a$"), "bcryptjs legacy fixture should use the $2a$ prefix");
   await sql`
     INSERT INTO accounts
       (user_id, username, password_hash, password_hash_scheme, auth_state,
