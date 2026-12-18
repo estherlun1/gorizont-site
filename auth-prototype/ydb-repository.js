@@ -194,6 +194,32 @@ export function createYdbAuthRepository(sql) {
           WHERE user_id = ${id} AND revoked_at IS NULL`;
       });
     },
+    async getOwnProfile(userId) {
+      const row = firstRow(await sql`
+        SELECT id, full_name, nickname, username, status, avatar_url,
+               avatar_config, access_role, must_change_password
+        FROM participants WHERE id = ${new Uuid(userId)} LIMIT 1
+      `);
+      if (!row || row.status !== "active") return null;
+      let avatarConfig = textValue(row.avatar_config);
+      if (typeof avatarConfig === "string") {
+        try { avatarConfig = JSON.parse(avatarConfig); } catch { avatarConfig = {}; }
+      }
+      return {
+        id: uuidValue(row.id), full_name: row.full_name, nickname: row.nickname,
+        username: row.username, status: row.status, avatar_url: row.avatar_url ?? null,
+        avatar_config: avatarConfig ?? {}, access_role: row.access_role,
+        must_change_password: row.must_change_password,
+      };
+    },
+    async updateOwnAvatarConfig(userId, avatarConfig) {
+      const id = new Uuid(userId);
+      await sql`
+        UPDATE participants SET avatar_config = ${JSON.stringify(avatarConfig)}
+        WHERE id = ${id} AND status = ${"active"}
+      `;
+      return this.getOwnProfile(userId);
+    },
     async getAuthenticatedProfile(userId) {
       const id = new Uuid(userId);
       const [participantResult, staffResult] = await Promise.all([
