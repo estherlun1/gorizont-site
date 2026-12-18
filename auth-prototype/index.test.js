@@ -49,7 +49,7 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     ["ready"],
     ["query", true],
     ["repository", "sql-client"],
-    ["http", true, ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes"],
+    ["http", true, ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes", "test-only-csrf-hmac-secret-with-at-least-32-bytes"],
     ["close"],
   ]);
 });
