@@ -450,23 +450,37 @@ try {
     stage = "read back imported identity keys";
     const [targetKeys] = await tx`SELECT identity_type, normalized_value, user_id, created_at FROM auth_identity_keys ORDER BY identity_type, normalized_value`;
 
-    const sourceCanonical = {
-      accounts: stableRows(accounts, "user_id", row => canonicalAccount(row)),
-      participants: stableRows(participants, "id", row => canonicalParticipant(row)),
-      staff_profiles: stableRows(staffProfiles, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(identityKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row)),
-    };
-    const targetCanonical = {
-      accounts: stableRows(targetAccounts, "user_id", row => canonicalAccount(row, true)),
-      participants: stableRows(targetParticipants, "id", row => canonicalParticipant(row, true)),
-      staff_profiles: stableRows(targetStaff, "user_id", row => canonicalStaff(row)),
-      auth_identity_keys: stableRows(targetKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row)),
-    };
+    const sourceCanonical = {};
+    const targetCanonical = {};
 
-    stage = "verify read-back content checksums";
+    stage = "canonicalize accounts";
+    sourceCanonical.accounts = stableRows(accounts, "user_id", row => canonicalAccount(row));
+    targetCanonical.accounts = stableRows(targetAccounts, "user_id", row => canonicalAccount(row, true));
+
+    stage = "canonicalize participant profiles";
+    sourceCanonical.participants = stableRows(participants, "id", row => canonicalParticipant(row));
+    targetCanonical.participants = stableRows(targetParticipants, "id", row => canonicalParticipant(row, true));
+
+    stage = "canonicalize staff profiles";
+    sourceCanonical.staff_profiles = stableRows(staffProfiles, "user_id", row => canonicalStaff(row));
+    targetCanonical.staff_profiles = stableRows(targetStaff, "user_id", row => canonicalStaff(row));
+
+    stage = "canonicalize identity keys";
+    sourceCanonical.auth_identity_keys = stableRows(identityKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row));
+    targetCanonical.auth_identity_keys = stableRows(targetKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row));
+
     for (const table of Object.keys(sourceCanonical)) {
-      if (hashCanonical(sourceCanonical[table]) !== hashCanonical(targetCanonical[table])) {
-        throw new Error("YDB read-back content verification mismatch: " + table);
+      stage = "verify read-back checksum: " + table;
+      if (sourceCanonical[table].length !== targetCanonical[table].length) {
+        throw new Error("CHECKSUM_MISMATCH:" + table + ":row_count");
+      }
+      const fields = Object.keys(sourceCanonical[table][0] ?? {});
+      const mismatchedFields = fields.filter(field =>
+        hashCanonical(sourceCanonical[table].map(row => row[field])) !==
+        hashCanonical(targetCanonical[table].map(row => row[field]))
+      );
+      if (mismatchedFields.length) {
+        throw new Error("CHECKSUM_MISMATCH:" + table + ":" + mismatchedFields.join(","));
       }
     }
 
@@ -504,14 +518,14 @@ try {
   if (/optional value|not null column|type mismatch|incompatible type/.test(diagnostic)) category = "ydb_type_mismatch";
   else if (/already exists|duplicate|unique constraint|primary key/.test(diagnostic)) category = "duplicate_key";
   else if (/resource_exhausted|overloaded|rate limit|throttl/.test(diagnostic)) category = "ydb_ru_limit";
-  else if (/checksum|content verification mismatch/.test(diagnostic)) category = "content_checksum_mismatch";
+  else if (/checksum_mismatch|checksum|content verification mismatch/.test(diagnostic)) category = "content_checksum_mismatch";
   else if (/row count mismatch/.test(diagnostic)) category = "row_count_mismatch";
   else if (/not empty|refusing to import/.test(diagnostic)) category = "target_not_empty";
   console.error("Identity import stopped at stage:", stage,
     "error_type:", error?.name ?? "Error",
     "error_code:", error?.code ?? error?.cause?.code ?? "not-provided",
     "category:", category,
-    "details:", "redacted");
+    "safe_marker:", (String(error?.message ?? "").match(/CHECKSUM_MISMATCH:[a-z_]+:[a-z_,]+/) ?? ["none"])[0]);
   process.exitCode = 1;
 } finally {
   if (sourceConnected) await source.end().catch(() => {});
