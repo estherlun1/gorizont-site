@@ -279,3 +279,54 @@ test("refresh rejects access and refresh cookies from different session families
   assert.equal(result.statusCode, 401);
   assert.equal(rotated, false);
 });
+
+
+test("economy routes derive participant identity from the HttpOnly session, not request JSON", async () => {
+  const calls = [];
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const economyRepository = {
+    async awardDailyGame(input, principal) {
+      calls.push({ operation: "daily", input, principal });
+      return { pointsAwarded: 20 };
+    },
+    async deductRegularPoints(input, principal) {
+      calls.push({ operation: "penalty", input, principal });
+      return { deducted: input.amount };
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, economyRepository,
+  }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const daily = await handler(event("POST", "/economy/daily-game", {
+    game_slug: "backpack", score: 16, idempotency_key: "daily-test-123",
+    participant_id: "00000000-0000-4000-8000-000000000099",
+    wallet_type: "winter_test", reward_points: 99999,
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(daily.statusCode, 200);
+  assert.equal(calls[0].principal.userId, USER_ID);
+  assert.equal(calls[0].input.participantId, undefined);
+  assert.equal(calls[0].input.walletType, undefined);
+  assert.equal(calls[0].input.rewardPoints, undefined);
+
+  const penalty = await handler(event("POST", "/economy/admin/penalty", {
+    participant_id: "00000000-0000-4000-8000-000000000099",
+    amount: 10, idempotency_key: "penalty-test-123",
+    admin_id: "00000000-0000-4000-8000-000000000099",
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(penalty.statusCode, 200);
+  assert.equal(calls[1].principal.userId, USER_ID);
+  assert.equal(calls[1].input.adminId, undefined);
+  assert.equal(calls[1].input.participantId, "00000000-0000-4000-8000-000000000099");
+});
