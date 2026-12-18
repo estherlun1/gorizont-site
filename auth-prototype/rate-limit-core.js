@@ -64,7 +64,7 @@ export function createRateLimiter(repository, secret, now = () => new Date()) {
       if (!policies) throw new TypeError("Unknown rate-limit policy");
       const normalizedUsername = username == null ? null : normalizeUsername(username);
       const values = {
-        username: normalizedUsername,
+        username: normalizedUsername || "__invalid_username__",
         user: userId == null ? null : String(userId),
         ip: ip == null ? null : String(ip).trim().toLowerCase(),
       };
