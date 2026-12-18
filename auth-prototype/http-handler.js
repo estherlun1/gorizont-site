@@ -12,6 +12,16 @@ import {
 } from "./session-core.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
+const ROUTE_METHODS = new Map([
+  ["/auth/register", ["POST"]],
+  ["/auth/login", ["POST"]],
+  ["/auth/refresh", ["POST"]],
+  ["/auth/logout", ["POST"]],
+  ["/auth/me", ["GET"]],
+  ["/auth/change-password", ["POST"]],
+  ["/auth/change-temporary-password", ["POST"]],
+  ["/auth/admin/reset-password", ["POST"]],
+]);
 
 function httpError(message, statusCode) {
   return Object.assign(new Error(message), { statusCode });
@@ -37,6 +47,10 @@ function getHeader(headers, name) {
 
 function parseBody(event) {
   if (!event?.body) return {};
+  const contentType = getHeader(event?.headers, "content-type").split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    throw httpError("Для запроса требуется Content-Type: application/json.", 415);
+  }
   let raw = event.body;
   if (event.isBase64Encoded) raw = Buffer.from(String(raw), "base64").toString("utf8");
   if (typeof raw !== "string") throw httpError("Некорректное тело запроса.", 400);
@@ -56,7 +70,7 @@ function parseBody(event) {
 
 function getBearerToken(event) {
   const value = getHeader(event?.headers, "authorization");
-  const match = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/i.exec(value);
+  const match = /^Bearer\\s+([A-Za-z0-9_-]{20,200})$/i.exec(value);
   if (!match) throw httpError("Требуется авторизация.", 401);
   return match[1];
 }
@@ -107,38 +121,46 @@ export function createAuthHttpHandler(repository, options = {}) {
 
     try {
       const path = getPath(event);
+      const supportedMethods = ROUTE_METHODS.get(path);
+      if (!supportedMethods) return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
+      if (!supportedMethods.includes(method)) {
+        const result = response(405, { error: "Метод не поддерживается для этого маршрута." }, origin, allowedOrigins);
+        result.headers.allow = supportedMethods.join(", ");
+        return result;
+      }
+
       const body = method === "POST" ? parseBody(event) : {};
 
-      if (method === "POST" && path === "/auth/register") {
+      if (path === "/auth/register") {
         return response(201, await registerParticipant(body, repository), origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/login") {
+      if (path === "/auth/login") {
         return response(200, await loginWithLegacyBcrypt(body, repository), origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/refresh") {
+      if (path === "/auth/refresh") {
         if (typeof body.refresh_token !== "string") throw httpError("Требуется refresh-токен.", 401);
         return response(200, { success: true, session: await refreshSession(body.refresh_token, repository) }, origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/logout") {
+      if (path === "/auth/logout") {
         const token = getBearerToken(event);
         return response(200, await logoutWithAccessToken(token, repository), origin, allowedOrigins);
       }
-      if (method === "GET" && path === "/auth/me") {
+      if (path === "/auth/me") {
         const token = getBearerToken(event);
         const identity = await validateAccessToken(token, repository);
         const profile = await repository.getAuthenticatedProfile(identity.user_id);
         if (!profile) throw httpError("Сессия недействительна или истекла.", 401);
         return response(200, { success: true, user: profile }, origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/change-password") {
+      if (path === "/auth/change-password") {
         const token = getBearerToken(event);
         const identity = await validateAccessToken(token, repository);
         return response(200, await changeParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/change-temporary-password") {
+      if (path === "/auth/change-temporary-password") {
         return response(200, await changeTemporaryPassword(body, repository), origin, allowedOrigins);
       }
-      if (method === "POST" && path === "/auth/admin/reset-password") {
+      if (path === "/auth/admin/reset-password") {
         const token = getBearerToken(event);
         const identity = await validateAccessToken(token, repository);
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
