@@ -1,7 +1,7 @@
 import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess } from "./economy-core.js";
+import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess, validateGameCompletionItems } from "./economy-core.js";
 
 function firstRow(resultSets) {
   return resultSets?.[0]?.[0] ?? null;
@@ -86,6 +86,7 @@ export function createYdbEconomyRepository(sql) {
     async awardDailyGame(input, principal) {
       requireKey(input.idempotencyKey);
       const reward = getDailyReward(input.gameSlug, input.score);
+      validateGameCompletionItems(input.gameSlug, input.itemIds);
       const participantId = requirePrincipal(principal);
       const now = new Date();
       const rewardDate = new Intl.DateTimeFormat("en-CA", {
