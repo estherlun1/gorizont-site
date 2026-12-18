@@ -81,6 +81,33 @@ test("login endpoint delegates to the legacy bcrypt auth core", async () => {
   assert.equal(result.headers["cache-control"], "no-store");
 });
 
+test("login endpoint returns 429 with Retry-After after the username bucket is exhausted", async () => {
+  const counts = new Map();
+  const repository = {
+    async consumeRateLimit({ bucket_hash }) {
+      const count = (counts.get(bucket_hash) ?? 0) + 1;
+      counts.set(bucket_hash, count);
+      return count;
+    },
+    async findAccountByUsername() { return null; },
+  };
+  const handler = createAuthHttpHandler(repository, {
+    rateLimitSecret: "test-only-rate-limit-secret-at-least-32-bytes",
+  });
+  for (let i = 0; i < 8; i++) {
+    const result = await handler(event("POST", "/auth/login", {
+      username: "test_kid", password: "wrong-password",
+    }));
+    assert.equal(result.statusCode, 401);
+  }
+  const blocked = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password: "wrong-password",
+  }));
+  assert.equal(blocked.statusCode, 429);
+  assert.ok(Number(blocked.headers["retry-after"]) > 0);
+  assert.match(JSON.parse(blocked.body).error, /Слишком много попыток/);
+});
+
 test("profile endpoint requires a valid bearer token and reads trusted profile", async () => {
   const repository = {
     async findSessionByTokenHash(hash) {
