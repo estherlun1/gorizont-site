@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import bcrypt from "bcryptjs";
+import { hashOpaqueToken } from "./auth-core.js";
+import { createAuthHttpHandler } from "./http-handler.js";
+
+const USER_ID = "00000000-0000-4000-8000-000000000001";
+const ACCESS_TOKEN = "a".repeat(43);
+const ALLOWED_ORIGIN = "https://gorizont.example";
+
+function event(method, path, body, headers = {}) {
+  return {
+    httpMethod: method,
+    path,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
+}
+
+test("answers CORS preflight only for configured origins", async () => {
+  const handler = createAuthHttpHandler({}, { allowedOrigins: [ALLOWED_ORIGIN] });
+  const allowed = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: ALLOWED_ORIGIN }));
+  assert.equal(allowed.statusCode, 204);
+  assert.equal(allowed.headers["access-control-allow-origin"], ALLOWED_ORIGIN);
+  const denied = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: "https://attacker.example" }));
+  assert.equal(denied.statusCode, 403);
+});
+
+test("rejects malformed and oversized JSON without calling application logic", async () => {
+  const handler = createAuthHttpHandler({});
+  const malformed = await handler({ httpMethod: "POST", path: "/auth/login", body: "{" });
+  assert.equal(malformed.statusCode, 400);
+  const oversized = await handler({
+    httpMethod: "POST", path: "/auth/login",
+    body: JSON.stringify({ password: "x".repeat(17 * 1024) }),
+  });
+  assert.equal(oversized.statusCode, 413);
+});
+
+test("login endpoint delegates to the legacy bcrypt auth core", async () => {
+  const password = "correct-horse-42";
+  const account = {
+    user_id: USER_ID,
+    username: "test_kid",
+    password_hash: await bcrypt.hash(password, 4),
+    password_hash_scheme: "bcrypt",
+    auth_state: "active",
+    must_reset_password: false,
+  };
+  let savedPair = null;
+  const repository = {
+    async findAccountByUsername(username) { return username === account.username ? account : null; },
+    async findParticipantById(id) {
+      return id === USER_ID ? {
+        id: USER_ID, full_name: "Test", nickname: "Tester",
+        username: "test_kid", status: "active",
+      } : null;
+    },
+    async findStaffProfileById() { return null; },
+    async createSessionPair(pair) { savedPair = pair; },
+  };
+  const handler = createAuthHttpHandler(repository);
+  const result = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password,
+  }));
+  const payload = JSON.parse(result.body);
+  assert.equal(result.statusCode, 200);
+  assert.equal(payload.success, true);
+  assert.equal(payload.participant.id, USER_ID);
+  assert.ok(payload.session.access_token);
+  assert.ok(savedPair.access.token_hash);
+  assert.notEqual(savedPair.access.token_hash, payload.session.access_token);
+  assert.equal(result.headers["cache-control"], "no-store");
+});
+
+test("profile endpoint requires a valid bearer token and reads trusted profile", async () => {
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: "session-1",
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async getAuthenticatedProfile(id) {
+      assert.equal(id, USER_ID);
+      return { participant: { id: USER_ID, nickname: "Tester" }, staff: null };
+    },
+  };
+  const handler = createAuthHttpHandler(repository);
+  const missing = await handler(event("GET", "/auth/me"));
+  assert.equal(missing.statusCode, 401);
+  const valid = await handler(event("GET", "/auth/me", undefined, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+  }));
+  assert.equal(valid.statusCode, 200);
+  assert.equal(JSON.parse(valid.body).user.participant.nickname, "Tester");
+});
+
+test("unknown routes return 404 and unsupported methods do not mutate data", async () => {
+  let called = false;
+  const handler = createAuthHttpHandler({
+    async createParticipantAccount() { called = true; },
+  });
+  const result = await handler(event("DELETE", "/auth/register"));
+  assert.equal(result.statusCode, 404);
+  assert.equal(called, false);
+});
