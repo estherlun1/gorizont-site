@@ -175,6 +175,10 @@ test("profile endpoint authenticates from API Gateway v2 cookies", async () => {
   const handler = createAuthHttpHandler(repository, options());
   const missing = await handler(event("GET", "/auth/me"));
   assert.equal(missing.statusCode, 401);
+  const bearerOnly = await handler(event("GET", "/auth/me", undefined, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+  }));
+  assert.equal(bearerOnly.statusCode, 401);
   const valid = await handler(event("GET", "/auth/me", undefined, {}, [
     `__Host-gorizont_access=${ACCESS_TOKEN}`,
   ]));
@@ -208,4 +212,35 @@ test("known routes return 405 for unsupported methods and unknown routes return 
   assert.equal(wrongMethod.headers.allow, "POST");
   const unknown = await handler(event("GET", "/auth/not-real"));
   assert.equal(unknown.statusCode, 404);
+});
+
+
+test("logout requires CSRF, revokes the session family and clears both cookies", async () => {
+  let revoked = null;
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async revokeSessionFamily(sessionId, at) { revoked = { sessionId, at }; },
+  };
+  const handler = createAuthHttpHandler(repository, options());
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const rejected = await handler(event("POST", "/auth/logout", {}, {}, cookies));
+  assert.equal(rejected.statusCode, 403);
+  assert.equal(revoked, null);
+
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const accepted = await handler(event("POST", "/auth/logout", {}, {
+    "X-CSRF-Token": csrf,
+  }, cookies));
+  assert.equal(accepted.statusCode, 200);
+  assert.deepEqual(revoked.sessionId, SESSION_ID);
+  assert.equal(accepted.multiValueHeaders["Set-Cookie"].length, 2);
+  assert.ok(accepted.multiValueHeaders["Set-Cookie"].every(value => /Max-Age=0/.test(value)));
+  assert.equal(JSON.parse(accepted.body).success, true);
 });
