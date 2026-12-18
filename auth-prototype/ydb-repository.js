@@ -212,6 +212,14 @@ export function createYdbAuthRepository(sql) {
         must_change_password: row.must_change_password,
       };
     },
+    async updateOwnAvatarUrl(userId, avatarUrl) {
+      const id = new Uuid(userId);
+      await sql`
+        UPDATE participants SET avatar_url = ${avatarUrl}
+        WHERE id = ${id} AND status = ${"active"}
+      `;
+      return this.getOwnProfile(userId);
+    },
     async updateOwnAvatarConfig(userId, avatarConfig) {
       const id = new Uuid(userId);
       await sql`
