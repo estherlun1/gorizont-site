@@ -292,6 +292,22 @@ export function createYdbAuthRepository(sql) {
         return true;
       });
     },
+    async consumeRateLimit({ bucket_hash, window_start }) {
+      // One serializable YQL statement reads and increments the same primary-key
+      // row. The SDK retries transient transaction conflicts for single queries.
+      const row = firstRow(await sql`
+        UPSERT INTO auth_rate_limits (bucket_hash, window_start, request_count)
+        SELECT
+          ${bucket_hash} AS bucket_hash,
+          ${new Date(window_start)} AS window_start,
+          COALESCE(MAX(request_count), 0u) + 1u AS request_count
+        FROM auth_rate_limits
+        WHERE bucket_hash = ${bucket_hash}
+          AND window_start = ${new Date(window_start)}
+        RETURNING request_count
+      `);
+      return Number(row?.request_count ?? 0);
+    },
     async revokeSessionFamily(sessionId, revokedAt) {
       await sql`
         UPDATE auth_sessions SET revoked_at = ${new Date(revokedAt)}
