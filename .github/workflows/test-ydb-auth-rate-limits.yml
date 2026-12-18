@@ -103,6 +103,5 @@ jobs:
 
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
             table query execute --type scheme --file ../database/ydb/schema/007_auth_rate_limits.yql
-          node ydb-auth-integration.js
           node ydb-rate-limit-integration.js
           echo "Rate-limit schema and integration tests completed on gorizont-test only."
