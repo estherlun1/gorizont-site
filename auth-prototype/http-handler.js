@@ -8,6 +8,7 @@ import {
 } from "./auth-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
 import { buildOwnProfilePatch } from "./profile-core.js";
+import { uploadAvatarToObjectStorage, deleteOwnAvatarFromObjectStorage } from "./avatar-storage.js";
 import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
   refreshSession,
@@ -31,7 +32,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/logout", ["POST"]],
   ["/auth/me", ["GET"]],
   ["/profile/me", ["GET"]],
-  ["/profile/me/avatar-config", ["PATCH"]],
+  ["/profile/me/avatar-config", ["PATCH"]],\n  ["/profile/me/avatar", ["POST"]],
   ["/auth/csrf", ["GET"]],
   ["/auth/change-password", ["POST"]],
   ["/auth/change-temporary-password", ["POST"]],
@@ -197,7 +198,7 @@ export function createAuthHttpHandler(repository, options = {}) {
     : null;
   const economyRepository = options.economyRepository ?? null;
 
-  return async function authHttpHandler(event) {
+  return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
     const method = getMethod(event);
     if (method === "OPTIONS") {
@@ -221,7 +222,8 @@ export function createAuthHttpHandler(repository, options = {}) {
         return result;
       }
 
-      const body = ["POST", "PATCH", "PUT"].includes(method) ? parseBody(event) : {};
+      const contentType = getHeader(event?.headers, "content-type").split(";")[0].trim().toLowerCase();
+      const body = ["POST", "PATCH", "PUT"].includes(method) && contentType === "application/json" ? parseBody(event) : {};
       const enforceRateLimit = async (policy, identity = {}) => {
         if (!rateLimiter) throw httpError("Сервис авторизации временно недоступен.", 503);
         await rateLimiter.consume(policy, { ...identity, ip: trustedClientIp(event) });
@@ -287,6 +289,29 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await cookieIdentity(event, repository);
         const profile = await repository.getOwnProfile(identity.user_id);
         if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
+        return response(200, { success: true, profile }, origin, allowedOrigins);
+      }
+      if (path === "/profile/me/avatar") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const bucket = options.avatarStorageBucket;
+        const publicBaseUrl = options.avatarPublicBaseUrl;
+        const previous = await repository.getOwnProfile(identity.user_id);
+        if (!previous) throw httpError("Профиль не найден или недоступен.", 404);
+        const uploaded = await uploadAvatarToObjectStorage({
+          event, context, userId: identity.user_id, bucket, publicBaseUrl,
+        });
+        const profile = await repository.updateOwnAvatarUrl(identity.user_id, uploaded.avatar_url);
+        if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
+        if (previous.avatar_url && previous.avatar_url !== uploaded.avatar_url) {
+          try {
+            await deleteOwnAvatarFromObjectStorage({
+              avatarUrl: previous.avatar_url, userId: identity.user_id,
+              context, bucket, publicBaseUrl,
+            });
+          } catch {
+            // A failed cleanup leaves an orphan only; the new profile remains valid.
+          }
+        }
         return response(200, { success: true, profile }, origin, allowedOrigins);
       }
       if (path === "/profile/me/avatar-config") {
