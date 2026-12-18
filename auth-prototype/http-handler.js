@@ -5,6 +5,7 @@ import {
   loginWithLegacyBcrypt,
   registerParticipant,
 } from "./auth-core.js";
+import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
   logoutWithAccessToken,
   refreshSession,
@@ -94,7 +95,7 @@ function response(statusCode, payload, origin = "", allowedOrigins = []) {
 function publicError(error) {
   const status = Number(error?.statusCode);
   if (status >= 400 && status < 500) {
-    return { statusCode: status, message: error.message };
+    return { statusCode: status, message: error.message, retryAfter: error.retryAfter };
   }
   // Do not expose database errors, stack traces, SQL, credentials, or tokens.
   return { statusCode: 500, message: "Внутренняя ошибка сервера." };
@@ -105,6 +106,9 @@ export function createAuthHttpHandler(repository, options = {}) {
   const allowedOrigins = Array.isArray(options.allowedOrigins)
     ? options.allowedOrigins.filter(value => typeof value === "string" && value.length > 0)
     : [];
+  const rateLimiter = options.rateLimitSecret
+    ? createRateLimiter(repository, options.rateLimitSecret)
+    : null;
 
   return async function authHttpHandler(event) {
     const origin = getHeader(event?.headers, "origin");
@@ -130,14 +134,21 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
 
       const body = method === "POST" ? parseBody(event) : {};
+      const enforceRateLimit = async (policy, identity = {}) => {
+        if (!rateLimiter) throw httpError("Сервис авторизации временно недоступен.", 503);
+        await rateLimiter.consume(policy, { ...identity, ip: trustedClientIp(event) });
+      };
 
       if (path === "/auth/register") {
+        await enforceRateLimit("register");
         return response(201, await registerParticipant(body, repository), origin, allowedOrigins);
       }
       if (path === "/auth/login") {
+        await enforceRateLimit("login", { username: body.username });
         return response(200, await loginWithLegacyBcrypt(body, repository), origin, allowedOrigins);
       }
       if (path === "/auth/refresh") {
+        await enforceRateLimit("refresh");
         if (typeof body.refresh_token !== "string") throw httpError("Требуется refresh-токен.", 401);
         return response(200, { success: true, session: await refreshSession(body.refresh_token, repository) }, origin, allowedOrigins);
       }
@@ -155,21 +166,26 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/auth/change-password") {
         const token = getBearerToken(event);
         const identity = await validateAccessToken(token, repository);
+        await enforceRateLimit("changePassword", { userId: identity.user_id });
         return response(200, await changeParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
       if (path === "/auth/change-temporary-password") {
+        await enforceRateLimit("temporaryPassword", { username: body.username });
         return response(200, await changeTemporaryPassword(body, repository), origin, allowedOrigins);
       }
       if (path === "/auth/admin/reset-password") {
         const token = getBearerToken(event);
         const identity = await validateAccessToken(token, repository);
+        await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
 
       return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
     } catch (error) {
       const safe = publicError(error);
-      return response(safe.statusCode, { error: safe.message }, origin, allowedOrigins);
+      const result = response(safe.statusCode, { error: safe.message }, origin, allowedOrigins);
+      if (safe.retryAfter) result.headers["retry-after"] = String(safe.retryAfter);
+      return result;
     }
   };
 }
