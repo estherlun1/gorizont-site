@@ -245,6 +245,7 @@ try {
   console.error("Catalog transfer failed at stage:", stage,
     "error:", error?.name ?? "Error", error?.code ?? error?.cause?.code ?? "no-code",
     "diagnostic:", sanitize(error?.cause?.message ?? error?.message),
+    "stack:", String(error?.stack ?? "").split("\n").slice(0, 7).map(sanitize).join(" | "),
     "issues:", JSON.stringify(nestedIssues));
   process.exitCode = 1;
 } finally {
