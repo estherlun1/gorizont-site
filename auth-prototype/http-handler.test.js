@@ -32,7 +32,6 @@ function options(extra = {}) {
   return {
     allowedOrigins: [ALLOWED_ORIGIN],
     csrfSecret: CSRF_SECRET,
-    rateLimitSecret: RATE_LIMIT_SECRET,
     ...extra,
   };
 }
@@ -112,7 +111,7 @@ test("login sets two HttpOnly cookies and never returns raw session tokens", asy
     async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
     async consumeRateLimit() { return 1; },
   };
-  const handler = createAuthHttpHandler(repository, options());
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
   const result = await handler(event("POST", "/auth/login", {
     username: "test_kid", password,
   }));
@@ -143,7 +142,7 @@ test("login endpoint returns 429 with Retry-After after the username bucket is e
     },
     async findAccountByUsername() { return null; },
   };
-  const handler = createAuthHttpHandler(repository, options());
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
   for (let i = 0; i < 8; i++) {
     const result = await handler(event("POST", "/auth/login", {
       username: "test_kid", password: "wrong-password",
@@ -203,7 +202,7 @@ test("CSRF endpoint can reissue a session-bound token after page reload", async 
 });
 
 test("known routes return 405 for unsupported methods and unknown routes return 404", async () => {
-  const handler = createAuthHttpHandler({});
+  const handler = createAuthHttpHandler({}, options());
   const wrongMethod = await handler(event("DELETE", "/auth/register"));
   assert.equal(wrongMethod.statusCode, 405);
   assert.equal(wrongMethod.headers.allow, "POST");
