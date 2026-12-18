@@ -38,9 +38,10 @@ export function createAuthCloudFunctionHandler({
 } = {}) {
   return async function authCloudFunctionHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
+    const rateLimitSecret = env.AUTH_RATE_LIMIT_HMAC_KEY;
     const iamToken = context?.token?.access_token;
 
-    if (!connectionString || !iamToken) {
+    if (!connectionString || !rateLimitSecret || Buffer.byteLength(rateLimitSecret, "utf8") < 32 || !iamToken) {
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
     }
 
@@ -54,6 +55,7 @@ export function createAuthCloudFunctionHandler({
       const repository = repositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
         allowedOrigins: allowedOriginsFrom(env),
+        rateLimitSecret,
       });
       return await httpHandler(event);
     } catch {
