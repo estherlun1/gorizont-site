@@ -33,6 +33,10 @@ const ROUTE_METHODS = new Map([
   ["/auth/change-password", ["POST"]],
   ["/auth/change-temporary-password", ["POST"]],
   ["/auth/admin/reset-password", ["POST"]],
+  ["/economy/daily-game", ["POST"]],
+  ["/economy/hint", ["POST"]],
+  ["/economy/achievement", ["POST"]],
+  ["/economy/admin/penalty", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -178,6 +182,7 @@ export function createAuthHttpHandler(repository, options = {}) {
   const rateLimiter = options.rateLimitSecret
     ? createRateLimiter(repository, options.rateLimitSecret)
     : null;
+  const economyRepository = options.economyRepository ?? null;
 
   return async function authHttpHandler(event) {
     const origin = getHeader(event?.headers, "origin");
@@ -285,6 +290,51 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
+      }
+
+      if (path.startsWith("/economy/")) {
+        if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const principal = { userId: identity.user_id };
+        const rateIdentity = { userId: identity.user_id };
+        if (path === "/economy/daily-game") {
+          await enforceRateLimit("economyWrite", rateIdentity);
+          if (typeof body.game_slug !== "string" || !Number.isInteger(body.score) ||
+              typeof body.idempotency_key !== "string") throw httpError("Некорректные данные результата игры.", 400);
+          return response(200, await economyRepository.awardDailyGame({
+            gameSlug: body.game_slug, score: body.score, idempotencyKey: body.idempotency_key,
+          }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/hint") {
+          await enforceRateLimit("economyWrite", rateIdentity);
+          if (typeof body.game_slug !== "string" || typeof body.attempt_id !== "string" ||
+              !Number.isInteger(body.hint_number) || typeof body.idempotency_key !== "string") {
+            throw httpError("Некорректные данные подсказки.", 400);
+          }
+          return response(200, await economyRepository.useGameHint({
+            gameSlug: body.game_slug, attemptId: body.attempt_id,
+            hintNumber: body.hint_number, idempotencyKey: body.idempotency_key,
+          }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/achievement") {
+          await enforceRateLimit("economyWrite", rateIdentity);
+          if (typeof body.event !== "string" || typeof body.event_key !== "string") {
+            throw httpError("Некорректные данные достижения.", 400);
+          }
+          return response(200, await economyRepository.recordAchievementEvent({
+            event: body.event, eventKey: body.event_key,
+          }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/admin/penalty") {
+          await enforceRateLimit("adminWrite", rateIdentity);
+          if (typeof body.participant_id !== "string" || !Number.isInteger(body.amount) ||
+              typeof body.idempotency_key !== "string") throw httpError("Некорректные данные списания.", 400);
+          return response(200, await economyRepository.deductRegularPoints({
+            participantId: body.participant_id, amount: body.amount,
+            description: typeof body.description === "string" ? body.description : undefined,
+            idempotencyKey: body.idempotency_key,
+          }, principal), origin, allowedOrigins);
+        }
       }
 
       return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
