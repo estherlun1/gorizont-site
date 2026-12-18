@@ -390,6 +390,14 @@ try {
   const staffValues = new List(...staffProfiles.map(buildStaffStruct));
   const identityValues = new List(...identityKeys.map(buildIdentityStruct));
 
+  stage = "confirm isolated identity targets are empty before import";
+  const beforeImport = {};
+  for (const table of targetTables) beforeImport[table] = await targetCount(sql, table);
+  console.log("Identity target pre-import counts:", JSON.stringify(beforeImport));
+  if (Object.values(beforeImport).some(count => count !== 0)) {
+    throw new Error("Identity target tables are not empty; refusing to import");
+  }
+
   stage = "atomic import and read-back verification in YDB";
   const result = await sql.begin(async (tx) => {
     const before = {};
@@ -398,6 +406,7 @@ try {
       throw new Error("Identity target tables are not empty; refusing to import");
     }
 
+    stage = "insert accounts";
     await tx`
       INSERT INTO accounts
         (user_id, username, password_hash, password_hash_scheme, auth_state,
@@ -406,6 +415,7 @@ try {
              must_reset_password, created_at, password_changed_at
       FROM AS_TABLE(${accountValues})
     `;
+    stage = "insert participants";
     await tx`
       INSERT INTO participants
         (id, full_name, nickname, username, status, created_at,
@@ -416,21 +426,27 @@ try {
              temporary_password_claimed_at, avatar_url, avatar_config, access_role
       FROM AS_TABLE(${participantValues})
     `;
+    stage = "insert staff profiles";
     await tx`
       INSERT INTO staff_profiles
         (user_id, display_name, role, is_active, created_at)
       SELECT user_id, display_name, role, is_active, created_at
       FROM AS_TABLE(${staffValues})
     `;
+    stage = "insert identity keys";
     await tx`
       INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
       SELECT identity_type, normalized_value, user_id, created_at
       FROM AS_TABLE(${identityValues})
     `;
 
+    stage = "read back imported accounts";
     const [targetAccounts] = await tx`SELECT user_id, username, password_hash, password_hash_scheme, auth_state, must_reset_password, created_at, password_changed_at FROM accounts ORDER BY user_id`;
+    stage = "read back imported participants";
     const [targetParticipants] = await tx`SELECT id, full_name, nickname, username, status, created_at, must_change_password, temporary_password_expires_at, temporary_password_claimed_at, avatar_url, avatar_config, access_role FROM participants ORDER BY id`;
+    stage = "read back imported staff profiles";
     const [targetStaff] = await tx`SELECT user_id, display_name, role, is_active, created_at FROM staff_profiles ORDER BY user_id`;
+    stage = "read back imported identity keys";
     const [targetKeys] = await tx`SELECT identity_type, normalized_value, user_id, created_at FROM auth_identity_keys ORDER BY identity_type, normalized_value`;
 
     const sourceCanonical = {
@@ -446,12 +462,14 @@ try {
       auth_identity_keys: stableRows(targetKeys, row => row.identity_type + "|" + row.normalized_value, row => canonicalIdentity(row)),
     };
 
+    stage = "verify read-back content checksums";
     for (const table of Object.keys(sourceCanonical)) {
       if (hashCanonical(sourceCanonical[table]) !== hashCanonical(targetCanonical[table])) {
         throw new Error("YDB read-back content verification mismatch: " + table);
       }
     }
 
+    stage = "verify post-import row counts";
     const after = {};
     for (const table of targetTables) after[table] = await targetCount(tx, table);
     const expected = {
@@ -480,9 +498,18 @@ try {
     production_data_touched: false,
   }));
 } catch (error) {
+  const diagnostic = String(error?.message ?? error?.cause?.message ?? "").toLowerCase();
+  let category = "unclassified";
+  if (/optional value|not null column|type mismatch|incompatible type/.test(diagnostic)) category = "ydb_type_mismatch";
+  else if (/already exists|duplicate|unique constraint|primary key/.test(diagnostic)) category = "duplicate_key";
+  else if (/resource_exhausted|overloaded|rate limit|throttl/.test(diagnostic)) category = "ydb_ru_limit";
+  else if (/checksum|content verification mismatch/.test(diagnostic)) category = "content_checksum_mismatch";
+  else if (/row count mismatch/.test(diagnostic)) category = "row_count_mismatch";
+  else if (/not empty|refusing to import/.test(diagnostic)) category = "target_not_empty";
   console.error("Identity import stopped at stage:", stage,
     "error_type:", error?.name ?? "Error",
     "error_code:", error?.code ?? error?.cause?.code ?? "not-provided",
+    "category:", category,
     "details:", "redacted");
   process.exitCode = 1;
 } finally {
