@@ -22,6 +22,8 @@ const driver = new Driver(connectionString, {
 const userId = randomUUID();
 const userUuid = new Uuid(userId);
 const username = "ci_" + randomBytes(8).toString("hex");
+const syntheticNickname = "CI" + randomBytes(8).toString("hex");
+const normalizedNickname = syntheticNickname.toLowerCase();
 const testPassword = randomBytes(24).toString("base64url");
 const now = new Date();
 const sessionIds = new Set();
@@ -48,7 +50,7 @@ try {
        must_change_password, temporary_password_expires_at,
        temporary_password_claimed_at, avatar_url, avatar_config, access_role)
     VALUES
-      (${userUuid}, ${"CI Test Participant"}, ${"CI Test"},
+      (${userUuid}, ${"CI Test Participant"}, ${syntheticNickname},
        ${username}, ${"active"}, ${now}, ${false}, NULL,
        NULL, NULL, ${"{}"}, ${"participant"})
   `;
@@ -60,9 +62,9 @@ try {
   `;
   await sql`
     INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
-    VALUES (${"nickname"}, ${"citest"}, ${userUuid}, ${now})
+    VALUES (${"nickname"}, ${normalizedNickname}, ${userUuid}, ${now})
   `;
-  const nicknameLookup = await repository.findParticipantByNormalizedNickname("citest");
+  const nicknameLookup = await repository.findParticipantByNormalizedNickname(normalizedNickname);
   assert.equal(nicknameLookup.id, userId);
 
   const login = await loginWithLegacyBcrypt(
