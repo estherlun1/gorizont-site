@@ -1,7 +1,7 @@
 import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty } from "./economy-core.js";
+import { getDailyReward, getHintCost, getAchievementLevel, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess } from "./economy-core.js";
 
 function firstRow(resultSets) {
   return resultSets?.[0]?.[0] ?? null;
@@ -37,6 +37,27 @@ async function runSerializable(sql, callback) {
       await sleep(20 * (2 ** attempt));
     }
   }
+}
+
+async function getParticipantAccess(tx, participantId) {
+  const participant = firstRow(await tx`
+    SELECT status, access_role FROM participants WHERE id = ${participantId} LIMIT 1
+  `);
+  if (!participant || participant.status !== "active") {
+    const error = new Error("Participant is not active");
+    error.code = "PARTICIPANT_NOT_ACTIVE";
+    throw error;
+  }
+  const access = firstRow(await tx`
+    SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+  `);
+  const mode = access?.mode ?? "open_all";
+  const staff = firstRow(await tx`
+    SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
+  `);
+  const privileged = staff?.is_active === true && ["admin", "creator"].includes(staff.role);
+  assertParticipantGameAccess(mode, participant.access_role, privileged);
+  return { participant, mode, walletType: resolveWalletType(mode) };
 }
 
 function requireKey(key) {
@@ -82,14 +103,7 @@ export function createYdbEconomyRepository(sql) {
           return { ...parsePayload(previous.result_payload), duplicate: true };
         }
 
-        const participant = firstRow(await tx`
-          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
-        `);
-        if (!participant || participant.status !== "active") {
-          const error = new Error("Participant is not active");
-          error.code = "PARTICIPANT_NOT_ACTIVE";
-          throw error;
-        }
+        const accessContext = await getParticipantAccess(tx, participantId);
 
         const game = firstRow(await tx`
           SELECT id FROM games
@@ -120,7 +134,7 @@ export function createYdbEconomyRepository(sql) {
 
         let pointsAwarded = 0;
         if (!claim) {
-          const walletType = input.walletType ?? "regular";
+          const walletType = accessContext.walletType;
           await tx`
             INSERT INTO daily_reward_claims
               (participant_id, game_id, reward_date, game_result_id,
@@ -195,14 +209,7 @@ export function createYdbEconomyRepository(sql) {
           return { ...result, duplicate: true };
         }
 
-        const participant = firstRow(await tx`
-          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
-        `);
-        if (!participant || participant.status !== "active") {
-          const error = new Error("Participant is not active");
-          error.code = "PARTICIPANT_NOT_ACTIVE";
-          throw error;
-        }
+        const accessContext = await getParticipantAccess(tx, participantId);
 
         let state = firstRow(await tx`
           SELECT hints_used FROM hint_attempt_state
@@ -309,14 +316,7 @@ export function createYdbEconomyRepository(sql) {
         `);
         if (previous) return { unlocked: [], duplicate: true };
 
-        const participant = firstRow(await tx`
-          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
-        `);
-        if (!participant || participant.status !== "active") {
-          const error = new Error("Participant is not active");
-          error.code = "PARTICIPANT_NOT_ACTIVE";
-          throw error;
-        }
+        const accessContext = await getParticipantAccess(tx, participantId);
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
           VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
@@ -379,7 +379,7 @@ export function createYdbEconomyRepository(sql) {
                      ${participantId}, ${amount}, ${"achievement"},
                      ${"Достижение: " + achievementName + (thresholds.length > 1 ? " · уровень " + level : "")},
                      ${"achievement:" + input.participantId + ":" + achievementCode + ":" + level},
-                     NULL, ${now}, ${input.walletType ?? "regular"})
+                     NULL, ${now}, ${accessContext.walletType})
                 `;
               }
               unlocked.push({ code: achievementCode, name: achievementName, icon_path: achievementIconPath, reward_points: amount, level });
@@ -429,14 +429,7 @@ export function createYdbEconomyRepository(sql) {
           error.code = "FORBIDDEN";
           throw error;
         }
-        const participant = firstRow(await tx`
-          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
-        `);
-        if (!participant || participant.status !== "active") {
-          const error = new Error("Participant is not active");
-          error.code = "PARTICIPANT_NOT_ACTIVE";
-          throw error;
-        }
+        const accessContext = await getParticipantAccess(tx, participantId);
 
         const balanceRow = firstRow(await tx`
           SELECT COALESCE(SUM(amount), 0) AS balance
