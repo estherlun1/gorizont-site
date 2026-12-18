@@ -160,7 +160,7 @@ export function createYdbEconomyRepository(sql) {
               (id, participant_id, game_id, reward_date, points_awarded,
                game_result_id, created_at)
             VALUES
-              (${new Uuid(input.rewardId)}, ${participantId}, ${gameId},
+              (${new Uuid(randomUUID())}, ${participantId}, ${gameId},
                ${rewardDateValue}, ${reward}, ${resultId}, ${now})
           `;
           await tx`
@@ -168,7 +168,7 @@ export function createYdbEconomyRepository(sql) {
               (id, participant_id, amount, transaction_type, description,
                idempotency_key, created_by, created_at, wallet_type)
             VALUES
-              (${new Uuid(input.transactionId)}, ${participantId}, ${reward},
+              (${new Uuid(randomUUID())}, ${participantId}, ${reward},
                ${"game_reward"}, ${"Награда за игру: " + input.gameSlug},
                ${"daily:" + input.idempotencyKey}, NULL, ${now}, ${walletType})
           `;
@@ -335,7 +335,7 @@ export function createYdbEconomyRepository(sql) {
         `;
         await tx`
           INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
-          VALUES (${new Uuid(input.eventId)}, ${participantId}, ${input.event},
+          VALUES (${new Uuid(randomUUID())}, ${participantId}, ${input.event},
                   ${input.eventKey}, ${"{}"}, ${now})
         `;
 
@@ -435,7 +435,7 @@ export function createYdbEconomyRepository(sql) {
         }
 
         const admin = firstRow(await tx`
-          SELECT role, is_active FROM staff_profiles WHERE user_id = ${new Uuid(input.adminId)} LIMIT 1
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
         `);
         if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
           const error = new Error("Insufficient permissions");
