@@ -1,0 +1,215 @@
+name: Supabase to YDB migration preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/migration-preflight.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: migration-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Read-only source inventory and YDB target verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+      SUPABASE_PROJECT_REF: jrvukdqqrmfjbtskrayy
+      SUPABASE_POOLER_HOST: aws-1-eu-central-1.pooler.supabase.com
+      SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install PostgreSQL and YDB clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client jq python3 >/dev/null
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$YDB_BIN" ]]; then
+            echo "::error::YDB CLI executable was not found."
+            exit 1
+          fi
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+          "$YDB_BIN" --help >/dev/null
+          echo "PostgreSQL and YDB clients installed."
+
+      - name: Inventory Supabase source using read-only JIT access
+        shell: bash
+        env:
+          SUPABASE_DB_TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_DB_TOKEN" || -z "$SUPABASE_CA_CERT" ]]; then
+            echo "::error::Supabase JIT token or CA certificate secret is missing."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/migration-preflight"
+          printf '%s\n' "$SUPABASE_CA_CERT" > "$RUNNER_TEMP/migration-preflight/supabase-ca.crt"
+          chmod 600 "$RUNNER_TEMP/migration-preflight/supabase-ca.crt"
+          pooler_ip="$(node -e "require('dns').resolve4(process.argv[1], (e,a) => { if (e) throw e; console.log(a[0]); })" "$SUPABASE_POOLER_HOST")"
+          export PGHOST="$SUPABASE_POOLER_HOST"
+          export PGHOSTADDR="$pooler_ip"
+          export PGPORT="5432"
+          export PGDATABASE="postgres"
+          export PGUSER="supabase_read_only_user.$SUPABASE_PROJECT_REF"
+          export PGPASSWORD="$SUPABASE_DB_TOKEN"
+          export PGSSLMODE="verify-full"
+          export PGSSLROOTCERT="$RUNNER_TEMP/migration-preflight/supabase-ca.crt"
+          export PGOPTIONS="-c jit=true"
+
+          python3 - <<'PY' > "$RUNNER_TEMP/migration-preflight/source-counts.sql"
+          import json
+          from pathlib import Path
+          snapshot = json.loads(Path("database/ydb/audit/supabase-public-schema.snapshot.json").read_text())
+          names = sorted(t["name"] for t in snapshot["tables"])
+          statements = [f"SELECT '{name}' AS table_name, COUNT(*)::bigint AS row_count FROM public.{name}" for name in names]
+          statements.append("SELECT 'auth.users' AS table_name, COUNT(*)::bigint AS row_count FROM auth.users")
+          print("\nUNION ALL\n".join(statements) + "\nORDER BY table_name;")
+          PY
+
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --field-separator="$(printf '\t')" \
+            --file "$RUNNER_TEMP/migration-preflight/source-counts.sql" \
+            > "$RUNNER_TEMP/migration-preflight/source-counts.tsv"
+          source_tables="$(awk -F'\t' '$1 != "auth.users" {n++} END {print n+0}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+          source_rows="$(awk -F'\t' '$1 != "auth.users" {s += $2} END {print s+0}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+          auth_users="$(awk -F'\t' '$1 == "auth.users" {print $2}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+          if [[ "$source_tables" != "30" || -z "$auth_users" ]]; then
+            echo "::error::Source inventory did not return the expected 30 public tables and auth.users count."
+            exit 1
+          fi
+          echo "Supabase source inventory: public_tables=$source_tables public_rows=$source_rows auth_users=$auth_users"
+          echo "Only aggregate row counts were selected; no row values, emails, hashes, tokens, or profile fields were exported."
+
+      - name: Verify YDB table coverage and inspect target counts
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$YC_IAM_TOKEN" ]]; then
+            echo "::error::Yandex Cloud did not return an IAM token."
+            exit 1
+          fi
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/migration-preflight/ydb-target.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/migration-preflight/ydb-target.json")"
+          DB_NAME="$(jq -r '.name' "$RUNNER_TEMP/migration-preflight/ydb-target.json")"
+          DB_FOLDER="$(jq -r '.folder_id' "$RUNNER_TEMP/migration-preflight/ydb-target.json")"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/migration-preflight/ydb-target.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/migration-preflight/ydb-target.json")"
+          if [[ "$STATUS" != "RUNNING" || "$DB_NAME" != "$YDB_NAME" || "$DB_FOLDER" != "$YC_FOLDER_ID" ]]; then
+            echo "::error::YDB target does not match the expected running test database."
+            exit 1
+          fi
+
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme ls > "$RUNNER_TEMP/migration-preflight/ydb-scheme.txt"
+          cat "$RUNNER_TEMP/migration-preflight/ydb-scheme.txt"
+
+          python3 - <<'PY'
+          import json, re, os
+          from pathlib import Path
+          snapshot = json.loads(Path("database/ydb/audit/supabase-public-schema.snapshot.json").read_text())
+          source = {t["name"] for t in snapshot["tables"]}
+          extras = {"accounts", "auth_sessions", "auth_identity_keys", "operation_idempotency", "daily_reward_claims", "weekly_reward_claims", "achievement_event_keys", "hint_attempt_state"}
+          listing = Path(os.environ["RUNNER_TEMP"] + "/migration-preflight/ydb-scheme.txt").read_text()
+          actual = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", listing))
+          missing = sorted((source | extras) - actual)
+          if missing:
+              print("Missing YDB tables: " + ", ".join(missing))
+              raise SystemExit(1)
+          print(f"YDB schema coverage: {len(source)} public-table counterparts + {len(extras)} auth/idempotency tables = {len(source|extras)} required tables present.")
+          PY
+
+          : > "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
+          for table in accounts participants staff_profiles point_transactions auth_sessions auth_identity_keys; do
+            result="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM $table;")"
+            count="$(printf '%s\n' "$result" | awk -F'│' '/│[[:space:]]*[0-9]+[[:space:]]*│/ {gsub(/[[:space:]]/, "", $2); value=$2} END {print value}')"
+            if [[ -z "$count" ]]; then
+              echo "::error::Could not parse row count for YDB table $table."
+              exit 1
+            fi
+            printf '%s\t%s\n' "$table" "$count" >> "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
+          done
+          echo "YDB target identity: name=$DB_NAME status=$STATUS folder=$DB_FOLDER"
+          echo "YDB current core/auth row counts (test data only):"
+          awk -F'\t' '{printf "  %s=%s\n", $1, $2}' "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
+
+      - name: Build metadata-only preflight report
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/migration-preflight-report.md"
+          {
+            echo "# Migration preflight — metadata only"
+            echo
+            echo "- Project: $SUPABASE_PROJECT_REF"
+            echo "- Target: $YDB_NAME"
+            echo "- Source public tables: 30"
+            echo "- Source public rows: $(awk -F'\t' '$1 != "auth.users" {s += $2} END {print s+0}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+            echo "- Supabase Auth users: $(awk -F'\t' '$1 == "auth.users" {print $2}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv")"
+            echo "- Required YDB tables: 38 (30 mapped application tables + 8 auth/idempotency tables)"
+            echo
+            echo "## Supabase aggregate row counts"
+            echo
+            echo "| Table | Rows |"
+            echo "|---|---:|"
+            awk -F'\t' '{printf "| %s | %s |\n", $1, $2}' "$RUNNER_TEMP/migration-preflight/source-counts.tsv"
+            echo
+            echo "## Existing YDB core/auth test rows"
+            echo
+            echo "| Table | Rows |"
+            echo "|---|---:|"
+            awk -F'\t' '{printf "| %s | %s |\n", $1, $2}' "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
+            echo
+            echo "## Safety"
+            echo
+            echo "- Read-only queries only. No INSERT, UPDATE, DELETE, DDL, or data export was executed."
+            echo "- No individual records, personal details, password hashes, session tokens, or secrets are included."
+            echo "- The report contains table names and aggregate row counts only."
+          } > "$REPORT"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Metadata-only migration preflight report generated."
+
+      - name: Upload metadata-only preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-preflight-report
+          path: migration-preflight-report.md
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Cleanup ephemeral metadata files
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/migration-preflight"
+          rm -f "$GITHUB_WORKSPACE/migration-preflight-report.md"
