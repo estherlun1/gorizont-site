@@ -57,8 +57,8 @@ window.addEventListener("gorizont:map-hunt-completed", async (event) => {
 
     if (result.awarded) {
       showMapHuntMessage("Вы всё нашли! Держите 20 горизонтиков! ⭐");
-    } else if (result.weekly_limit) {
-      showMapHuntMessage("Вы всё нашли! Награду за эту игру на этой неделе вы уже получили. Возвращайтесь на следующей! ⭐");
+    } else if (result.status === "daily_limit" || result.daily_limit) {
+      showMapHuntMessage("Вы всё нашли! Награду за эту игру сегодня вы уже получили. Возвращайтесь завтра! ⭐");
     } else if (result.duplicate_request) {
       showMapHuntMessage("Результат этой игры уже был отправлен.");
     } else {
