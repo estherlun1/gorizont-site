@@ -6,6 +6,9 @@ function textValue(value) {
   return value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value);
 }
 function uuidValue(value) { return value == null ? null : String(value); }
+function passwordHashBytes(value) {
+  return value == null ? null : Buffer.from(String(value), "utf8");
+}
 
 export function createYdbAuthRepository(sql) {
   if (typeof sql !== "function" || typeof sql.begin !== "function") {
@@ -121,7 +124,7 @@ export function createYdbAuthRepository(sql) {
             (user_id, username, password_hash, password_hash_scheme, auth_state,
              must_reset_password, created_at, password_changed_at)
           VALUES
-            (${userId}, ${data.username}, ${data.password_hash}, ${data.password_hash_scheme},
+            (${userId}, ${data.username}, ${passwordHashBytes(data.password_hash)}, ${data.password_hash_scheme},
              ${data.auth_state}, ${data.must_reset_password}, ${now}, ${now})
         `;
         await tx`
@@ -140,7 +143,7 @@ export function createYdbAuthRepository(sql) {
       const id = new Uuid(userId);
       await sql.begin(async (tx) => {
         await tx`
-          UPDATE accounts SET password_hash = ${passwordHash},
+          UPDATE accounts SET password_hash = ${passwordHashBytes(passwordHash)},
             password_hash_scheme = ${"bcrypt"}, must_reset_password = ${false},
             password_changed_at = ${new Date(changedAt)}
           WHERE user_id = ${id}
@@ -170,7 +173,7 @@ export function createYdbAuthRepository(sql) {
         await tx`UPDATE participants SET must_change_password = ${false},
           temporary_password_claimed_at = ${new Date(claimedAt)},
           temporary_password_expires_at = NULL WHERE id = ${id}`;
-        await tx`UPDATE accounts SET password_hash = ${passwordHash},
+        await tx`UPDATE accounts SET password_hash = ${passwordHashBytes(passwordHash)},
           password_hash_scheme = ${"bcrypt"}, must_reset_password = ${false},
           password_changed_at = ${new Date(claimedAt)} WHERE user_id = ${id}`;
         await tx`UPDATE auth_sessions SET revoked_at = ${new Date(claimedAt)}
@@ -181,7 +184,7 @@ export function createYdbAuthRepository(sql) {
     async setTemporaryPassword(userId, passwordHash, expiresAt, changedAt) {
       const id = new Uuid(userId);
       await sql.begin(async (tx) => {
-        await tx`UPDATE accounts SET password_hash = ${passwordHash},
+        await tx`UPDATE accounts SET password_hash = ${passwordHashBytes(passwordHash)},
           password_hash_scheme = ${"bcrypt"}, must_reset_password = ${true}
           WHERE user_id = ${id}`;
         await tx`UPDATE participants SET must_change_password = ${true},
