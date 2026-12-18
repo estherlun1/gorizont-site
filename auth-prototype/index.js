@@ -66,8 +66,10 @@ export function createAuthCloudFunctionHandler({
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
+        avatarStorageBucket: env.AVATAR_STORAGE_BUCKET,
+        avatarPublicBaseUrl: env.AVATAR_PUBLIC_BASE_URL,
       });
-      return await httpHandler(event);
+      return await httpHandler(event, context);
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
