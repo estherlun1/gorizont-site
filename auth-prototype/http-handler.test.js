@@ -364,6 +364,8 @@ test("profile GET and avatar-config PATCH use the authenticated session identity
   const loaded = await handler(event("GET", "/profile/me", undefined, {}, cookies));
   assert.equal(loaded.statusCode, 200);
   assert.equal(JSON.parse(loaded.body).profile.id, USER_ID);
+  const versioned = await handler(event("GET", "/api/v1/profile/me", undefined, {}, cookies));
+  assert.equal(versioned.statusCode, 200);
 
   const avatarConfig = {
     version: 2, character: "bear", top: 2, topKind: "tshirts",
