@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-ydb-auth-rate-limits
+  group: test-ydb-auth-rate-limits-bounded
   cancel-in-progress: false
 
 jobs:
