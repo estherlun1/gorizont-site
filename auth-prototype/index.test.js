@@ -27,7 +27,7 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     repositoryFactory(sql) { calls.push(["repository", sql]); return { marker: true }; },
     httpHandlerFactory(repository, options) {
-      calls.push(["http", repository.marker, options.allowedOrigins, options.rateLimitSecret]);
+      calls.push(["http", repository.marker, options.allowedOrigins, options.rateLimitSecret, options.csrfSecret]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
@@ -36,6 +36,7 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     env: {
       YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/test-db",
       AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
+      AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
       AUTH_ALLOWED_ORIGINS: "https://gorizont.example, https://staging.gorizont.example",
     },
   });
@@ -79,7 +80,12 @@ test("hides YDB connection errors and still closes the driver", async () => {
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
     AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
-    env: { YDB_CONNECTION_STRING: "grpcs://example.test/db", AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes" },
+    env: {
+      YDB_CONNECTION_STRING: "grpcs://example.test/db",
+      AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
+      AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
+      AUTH_ALLOWED_ORIGINS: "https://gorizont.example",
+    },
   });
   const result = await run(event, { token: { access_token: "token" } });
   assert.equal(result.statusCode, 503);
