@@ -10,6 +10,7 @@ import {
   getMoscowCalendarDate,
   validateIdempotencyKey,
   validatePenalty,
+  validateGameCompletionItems,
 } from "./economy-core.js";
 
 test("daily reward values preserve the current server rules", () => {
@@ -89,4 +90,16 @@ test("game access follows closed and winter-test modes with staff bypass", () =>
   assert.throws(() => assertParticipantGameAccess("winter_test", "participant", false), { code: "WINTER_TEST_ACCESS_REQUIRED" });
   assert.doesNotThrow(() => assertParticipantGameAccess("winter_test", "winter_test", false));
   assert.doesNotThrow(() => assertParticipantGameAccess("closed_profile", "participant", true));
+});
+
+
+test("backpack and map completion require the exact unique item sets", () => {
+  const backpack = Array.from({ length: 16 }, (_, index) => `good_${String(index + 1).padStart(2, "0")}`);
+  const map = Array.from({ length: 8 }, (_, index) => `map_${String(index + 1).padStart(2, "0")}`);
+  assert.equal(validateGameCompletionItems("backpack", backpack), true);
+  assert.equal(validateGameCompletionItems("map_hunt", map), true);
+  assert.throws(() => validateGameCompletionItems("backpack", backpack.slice(1)), { code: "INVALID_GAME_ITEMS" });
+  assert.throws(() => validateGameCompletionItems("backpack", [...backpack.slice(1), "good_16"]), { code: "INVALID_GAME_ITEMS" });
+  assert.throws(() => validateGameCompletionItems("map_hunt", [...map, "map_09"]), { code: "INVALID_GAME_ITEMS" });
+  assert.equal(validateGameCompletionItems("maze", ["arbitrary"]), true);
 });
