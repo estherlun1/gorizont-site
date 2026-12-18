@@ -2,12 +2,6 @@ name: Import Auth identities and profiles into isolated YDB test
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/yandex-serverless-migration
-    paths:
-      - "scripts/import-identities-test.mjs"
-      - ".github/workflows/import-identities-test.yml"
 
 permissions:
   id-token: write
