@@ -39,7 +39,7 @@ try {
       (user_id, username, password_hash, password_hash_scheme, auth_state,
        must_reset_password, created_at, password_changed_at)
     VALUES
-      (${userUuid}, ${username}, ${passwordHash}, ${"bcrypt"},
+      (${userUuid}, ${username}, ${Buffer.from(passwordHash, "utf8")}, ${"bcrypt"},
        ${"active"}, ${false}, ${now}, ${now})
   `;
   await sql`
@@ -117,7 +117,7 @@ try {
       (user_id, username, password_hash, password_hash_scheme, auth_state,
        must_reset_password, created_at, password_changed_at)
     VALUES
-      (${staffOnlyUuid}, ${staffOnlyUsername}, ${staffOnlyHash}, ${"bcrypt"},
+      (${staffOnlyUuid}, ${staffOnlyUsername}, ${Buffer.from(staffOnlyHash, "utf8")}, ${"bcrypt"},
        ${"active"}, ${false}, ${now}, ${now})
   `;
   await sql`
