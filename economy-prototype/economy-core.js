@@ -102,3 +102,28 @@ export function assertParticipantGameAccess(accessMode, accessRole, isPrivileged
     throw error;
   }
 }
+
+
+const GAME_ITEM_SETS = Object.freeze({
+  backpack: Object.freeze(Array.from({ length: 16 }, (_, index) => `good_${String(index + 1).padStart(2, "0")}`)),
+  map_hunt: Object.freeze(Array.from({ length: 8 }, (_, index) => `map_${String(index + 1).padStart(2, "0")}`)),
+});
+
+export function validateGameCompletionItems(gameSlug, itemIds) {
+  const expected = GAME_ITEM_SETS[gameSlug];
+  if (!expected) return true;
+  if (!Array.isArray(itemIds) || itemIds.length !== expected.length ||
+      itemIds.some(item => typeof item !== "string")) {
+    const error = new Error("Invalid game completion items");
+    error.code = "INVALID_GAME_ITEMS";
+    throw error;
+  }
+  const received = [...new Set(itemIds)].sort();
+  if (received.length !== expected.length ||
+      received.some((item, index) => item !== [...expected].sort()[index])) {
+    const error = new Error("Invalid game completion items");
+    error.code = "INVALID_GAME_ITEMS";
+    throw error;
+  }
+  return true;
+}
