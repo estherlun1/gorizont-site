@@ -74,7 +74,7 @@ try {
     repository.deductRegularPoints({
       participantId, adminId, amount: 80, idempotencyKey: "ci-penalty-a-" + suffix,
       transactionId: randomUUID(), now,
-    }),
+    }, { userId: adminId }),
     repository.deductRegularPoints({
       participantId, adminId, amount: 80, idempotencyKey: "ci-penalty-b-" + suffix,
       transactionId: randomUUID(), now,
@@ -103,7 +103,7 @@ try {
     rewardId: randomUUID(), transactionId: randomUUID(),
     rewardDate: getMoscowCalendarDate(now),
     now,
-  });
+  }, { userId: participantId });
   assert.equal(first.pointsAwarded, 20);
   assert.equal(first.duplicate, false);
 
@@ -130,7 +130,7 @@ try {
   assert.equal(secondCompletion.alreadyClaimedToday, true);
 
   const attemptId = "ci-hint-attempt-" + suffix;
-  const hintOne = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 1, idempotencyKey: "ci-hint-one-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintOne = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 1, idempotencyKey: "ci-hint-one-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
   const hintTwo = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 2, idempotencyKey: "ci-hint-two-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now });
   const hintThreeKey = "ci-hint-three-" + suffix;
   const hintThree = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
@@ -140,17 +140,17 @@ try {
   const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
   assert.equal(hintDuplicate.duplicate, true);
   const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
-  const achievementFirst = await repository.recordAchievementEvent(achievementInput);
+  const achievementFirst = await repository.recordAchievementEvent(achievementInput, { userId: participantId });
   const firstFixtureLevel = achievementFirst.unlocked.find(item => item.code === "ci_two_level");
   assert.equal(firstFixtureLevel?.level, 1, "the synthetic achievement must unlock level 1");
-  const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() });
+  const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() }, { userId: participantId });
   assert.equal(achievementDuplicate.duplicate, true);
   assert.equal(achievementDuplicate.unlocked.length, 0);
   const achievementSecond = await repository.recordAchievementEvent({
     ...achievementInput, eventKey: "ci-achievement-event-2-" + suffix,
     eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
     transactionIds: { "ci_two_level:2": randomUUID() },
-  });
+  }, { userId: participantId });
   const secondFixtureLevel = achievementSecond.unlocked.find(item => item.code === "ci_two_level");
   assert.equal(secondFixtureLevel?.level, 2, "the synthetic achievement must unlock level 2");
   const fixtureAchievementRewards = [
