@@ -13,10 +13,16 @@ export function createYdbAuthRepository(sql) {
   }
   return {
     async findAccountByUsername(username) {
+      const identity = firstRow(await sql`
+        SELECT user_id FROM auth_identity_keys
+        WHERE identity_type = ${"username"} AND normalized_value = ${username}
+        LIMIT 1
+      `);
+      if (!identity) return null;
       const row = firstRow(await sql`
         SELECT user_id, username, password_hash, password_hash_scheme,
                auth_state, must_reset_password
-        FROM accounts WHERE username = ${username} LIMIT 1
+        FROM accounts WHERE user_id = ${new Uuid(uuidValue(identity.user_id))} LIMIT 1
       `);
       if (!row) return null;
       return {
@@ -81,12 +87,17 @@ export function createYdbAuthRepository(sql) {
         temporary_password_claimed_at: row.temporary_password_claimed_at };
     },
     async findParticipantByNormalizedNickname(normalizedNickname) {
-      const result = await sql`SELECT id, nickname FROM participants`;
-      for (const row of result?.[0] ?? []) {
-        const normalized = String(row.nickname ?? "").toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
-        if (normalized === normalizedNickname) return { id: uuidValue(row.id), nickname: row.nickname };
-      }
-      return null;
+      const identity = firstRow(await sql`
+        SELECT user_id FROM auth_identity_keys
+        WHERE identity_type = ${"nickname"} AND normalized_value = ${normalizedNickname}
+        LIMIT 1
+      `);
+      if (!identity) return null;
+      const row = firstRow(await sql`
+        SELECT id, nickname FROM participants
+        WHERE id = ${new Uuid(uuidValue(identity.user_id))} LIMIT 1
+      `);
+      return row ? { id: uuidValue(row.id), nickname: row.nickname } : null;
     },
     async findBlockedNicknameTerms() {
       const result = await sql`SELECT term FROM nickname_blocklist`;
