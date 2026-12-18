@@ -302,7 +302,7 @@ export function createAuthHttpHandler(repository, options = {}) {
           if (typeof body.game_slug !== "string" || !Number.isInteger(body.score) ||
               typeof body.idempotency_key !== "string") throw httpError("Некорректные данные результата игры.", 400);
           return response(200, await economyRepository.awardDailyGame({
-            gameSlug: body.game_slug, score: body.score, idempotencyKey: body.idempotency_key,
+            gameSlug: body.game_slug, score: body.score, itemIds: body.item_ids, idempotencyKey: body.idempotency_key,
           }, principal), origin, allowedOrigins);
         }
         if (path === "/economy/hint") {
