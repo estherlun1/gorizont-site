@@ -1,0 +1,201 @@
+/**
+ * Browser-side Yandex API adapter.
+ *
+ * This module is intentionally not wired into existing pages yet. Existing
+ * Supabase clients remain untouched until the Yandex API is deployed and the
+ * compatibility tests pass.
+ */
+const DEFAULT_BASE_URL = "/api/v1";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function normalizeBaseUrl(value) {
+  const raw = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_BASE_URL;
+  return raw.replace(/\/+$/, "");
+}
+
+function makeHttpError(status, payload) {
+  const error = new Error(
+    payload?.error?.message ??
+    payload?.message ??
+    payload?.error ??
+    "Не удалось выполнить запрос. Попробуйте ещё раз.",
+  );
+  error.name = "ApiError";
+  error.status = status;
+  error.code = payload?.error?.code ?? payload?.code ?? "HTTP_ERROR";
+  error.payload = payload;
+  return error;
+}
+
+export function createApiClient({
+  baseUrl = globalThis.GORIZONT_API_BASE_URL ?? DEFAULT_BASE_URL,
+  fetchImpl = globalThis.fetch,
+  onAuthChange = null,
+} = {}) {
+  if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
+
+  const base = normalizeBaseUrl(baseUrl);
+  let csrfToken = null;
+  let refreshPromise = null;
+  let authUser = null;
+
+  function notifyAuthChange(user) {
+    authUser = user ?? null;
+    if (typeof onAuthChange === "function") onAuthChange(authUser);
+    if (typeof globalThis.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
+      globalThis.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
+        detail: { user: authUser },
+      }));
+    }
+  }
+
+  async function decode(response) {
+    const raw = await response.text();
+    let payload = {};
+    if (raw) {
+      try { payload = JSON.parse(raw); }
+      catch { payload = { message: "Сервер вернул некорректный ответ." }; }
+    }
+    if (!response.ok) throw makeHttpError(response.status, payload);
+    return payload;
+  }
+
+  async function rawRequest(path, {
+    method = "GET",
+    body,
+    headers = {},
+    retryAuth = true,
+  } = {}) {
+    const upperMethod = method.toUpperCase();
+    const requestHeaders = new Headers(headers);
+    if (body !== undefined && !requestHeaders.has("Content-Type")) {
+      requestHeaders.set("Content-Type", "application/json");
+    }
+    if (MUTATING_METHODS.has(upperMethod)) {
+      const token = await ensureCsrfToken();
+      requestHeaders.set("X-CSRF-Token", token);
+    }
+
+    const response = await fetchImpl(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
+      method: upperMethod,
+      headers: requestHeaders,
+      credentials: "include",
+      cache: "no-store",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    if (response.status === 401 && retryAuth && path !== "/auth/login" &&
+        path !== "/auth/register" && path !== "/auth/refresh") {
+      await refreshSession();
+      return rawRequest(path, { method: upperMethod, body, headers, retryAuth: false });
+    }
+    return decode(response);
+  }
+
+  async function ensureCsrfToken(force = false) {
+    if (csrfToken && !force) return csrfToken;
+    const response = await fetchImpl(`${base}/auth/csrf`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+    const payload = await decode(response);
+    if (typeof payload.csrf_token !== "string" || payload.csrf_token.length < 16) {
+      throw new Error("Сервер не выдал CSRF token.");
+    }
+    csrfToken = payload.csrf_token;
+    return csrfToken;
+  }
+
+  async function refreshSession() {
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        csrfToken = null;
+        const token = await ensureCsrfToken(true);
+        const response = await fetchImpl(`${base}/auth/refresh`, {
+          method: "POST",
+          headers: { "X-CSRF-Token": token, "Content-Type": "application/json" },
+          credentials: "include",
+          cache: "no-store",
+          body: "{}",
+        });
+        const payload = await decode(response);
+        csrfToken = payload.csrf_token ?? null;
+        return payload;
+      })().catch(error => {
+        csrfToken = null;
+        notifyAuthChange(null);
+        throw error;
+      }).finally(() => {
+        refreshPromise = null;
+      });
+    }
+    return refreshPromise;
+  }
+
+  const api = {
+    request: rawRequest,
+    get(path, options = {}) { return rawRequest(path, { ...options, method: "GET" }); },
+    post(path, body = {}, options = {}) { return rawRequest(path, { ...options, method: "POST", body }); },
+    patch(path, body = {}, options = {}) { return rawRequest(path, { ...options, method: "PATCH", body }); },
+    put(path, body = {}, options = {}) { return rawRequest(path, { ...options, method: "PUT", body }); },
+    delete(path, options = {}) { return rawRequest(path, { ...options, method: "DELETE" }); },
+
+    async login(credentials) {
+      csrfToken = null;
+      const payload = await rawRequest("/auth/login", { method: "POST", body: credentials, retryAuth: false });
+      csrfToken = payload.csrf_token ?? null;
+      notifyAuthChange(payload.user ?? payload.participant ?? payload.staff ?? null);
+      return payload;
+    },
+
+    async register(details) {
+      const payload = await rawRequest("/auth/register", { method: "POST", body: details, retryAuth: false });
+      return payload;
+    },
+
+    async me() {
+      const payload = await rawRequest("/auth/me");
+      notifyAuthChange(payload.user ?? null);
+      return payload.user ?? null;
+    },
+
+    async logout() {
+      try {
+        const payload = await rawRequest("/auth/logout", { method: "POST", body: {} });
+        csrfToken = null;
+        notifyAuthChange(null);
+        return payload;
+      } catch (error) {
+        if (error.status === 401) {
+          csrfToken = null;
+          notifyAuthChange(null);
+          return { success: true };
+        }
+        throw error;
+      }
+    },
+
+    async changePassword(details) {
+      const payload = await rawRequest("/auth/change-password", { method: "POST", body: details });
+      csrfToken = null;
+      notifyAuthChange(null);
+      return payload;
+    },
+
+    async changeTemporaryPassword(details) {
+      const payload = await rawRequest("/auth/change-temporary-password", {
+        method: "POST", body: details, retryAuth: false,
+      });
+      return payload;
+    },
+
+    async siteAccess() { return rawRequest("/site/access"); },
+    getCurrentUser() { return authUser; },
+    clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
+  };
+
+  return Object.freeze(api);
+}
+
+export const api = createApiClient();
