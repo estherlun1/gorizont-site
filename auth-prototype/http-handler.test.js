@@ -244,3 +244,38 @@ test("logout requires CSRF, revokes the session family and clears both cookies",
   assert.ok(accepted.multiValueHeaders["Set-Cookie"].every(value => /Max-Age=0/.test(value)));
   assert.equal(JSON.parse(accepted.body).success, true);
 });
+
+
+test("refresh rejects access and refresh cookies from different session families", async () => {
+  let rotated = false;
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findSessionByTokenHash(hash) {
+      if (hash === hashOpaqueToken(ACCESS_TOKEN)) {
+        return {
+          token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+          expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+        };
+      }
+      if (hash === hashOpaqueToken(REFRESH_TOKEN)) {
+        return {
+          token_type: "refresh", user_id: USER_ID, session_id: "another-session",
+          expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+        };
+      }
+      return null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async rotateRefreshSession() { rotated = true; return true; },
+  };
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
+  const result = await handler(event("POST", "/auth/refresh", {}, {
+    "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
+  }, [
+    `__Host-gorizont_access=${ACCESS_TOKEN}`,
+    `__Host-gorizont_refresh=${REFRESH_TOKEN}`,
+  ]));
+  assert.equal(result.statusCode, 401);
+  assert.equal(rotated, false);
+});
