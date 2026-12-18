@@ -9,7 +9,7 @@ import {
 } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
 import { Struct } from "@ydbjs/value/struct";
-import { List, ListType } from "@ydbjs/value/list";
+import { List } from "@ydbjs/value/list";
 
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 const poolerHost = process.env.SUPABASE_POOLER_HOST;
@@ -111,7 +111,7 @@ function makeTypedBatch(table, rows) {
       break;
     default: throw new Error("Unsupported catalog table");
   }
-  return new List(structs, new ListType(structs[0].type));
+  return new List(...structs);
 }
 
 async function probeBatch(sql, table, batch, expectedCount) {
