@@ -327,6 +327,7 @@ try {
       user_id: id,
       username,
       password_hash: auth.encrypted_password,
+      password_hash_scheme: "bcrypt",
       auth_state: profileActive ? "active" : "disabled",
       must_reset_password: participant?.must_change_password === true,
       created_at: createdAt,
