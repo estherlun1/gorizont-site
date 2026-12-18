@@ -151,7 +151,7 @@ jobs:
           PY
 
           : > "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
-          for table in accounts participants staff_profiles point_transactions auth_sessions auth_identity_keys games achievements products camp_sessions nickname_blocklist site_access_settings; do
+          for table in accounts participants staff_profiles auth_sessions auth_identity_keys games achievements products camp_sessions nickname_blocklist site_access_settings point_transactions game_results game_daily_rewards game_weekly_rewards participant_achievements achievement_progress achievement_events game_hint_sessions game_hint_uses operation_idempotency daily_reward_claims weekly_reward_claims achievement_event_keys hint_attempt_state; do
             result="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty --query "SELECT COUNT(*) AS row_count FROM $table;")"
             count="$(printf '%s\n' "$result" | awk -F'│' '/│[[:space:]]*[0-9]+[[:space:]]*│/ {gsub(/[[:space:]]/, "", $2); value=$2} END {print value}')"
             if [[ -z "$count" ]]; then
@@ -161,7 +161,7 @@ jobs:
             printf '%s\t%s\n' "$table" "$count" >> "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
           done
           echo "YDB target identity: name=$DB_NAME status=$STATUS folder=$DB_FOLDER"
-          echo "YDB current core/auth row counts (test data only):"
+          echo "YDB current identity/catalog/economy/guard row counts (test data only):"
           awk -F'\t' '{printf "  %s=%s\n", $1, $2}' "$RUNNER_TEMP/migration-preflight/ydb-core-counts.tsv"
 
       - name: Build metadata-only preflight report
