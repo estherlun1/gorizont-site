@@ -76,9 +76,9 @@ try {
       transactionId: randomUUID(), now,
     }, { userId: adminId }),
     repository.deductRegularPoints({
-      participantId, adminId, amount: 80, idempotencyKey: "ci-penalty-b-" + suffix,
+      participantId, adminId: participantId, amount: 80, idempotencyKey: "ci-penalty-b-" + suffix,
       transactionId: randomUUID(), now,
-    }),
+    }, { userId: adminId }),
   ];
   const penaltyResults = await Promise.allSettled(penaltyCalls);
   const penaltySuccesses = penaltyResults.filter(x => x.status === "fulfilled");
@@ -129,13 +129,13 @@ try {
 
   const attemptId = "ci-hint-attempt-" + suffix;
   const hintOne = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 1, idempotencyKey: "ci-hint-one-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
-  const hintTwo = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 2, idempotencyKey: "ci-hint-two-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintTwo = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 2, idempotencyKey: "ci-hint-two-" + suffix, hintUseId: randomUUID(), transactionId: randomUUID(), now }), { userId: participantId });
   const hintThreeKey = "ci-hint-three-" + suffix;
-  const hintThree = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintThree = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now }), { userId: participantId });
   assert.equal(hintOne.cost, 0);
   assert.equal(hintTwo.cost, 0);
   assert.equal(hintThree.cost, 5);
-  const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now });
+  const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now }), { userId: participantId });
   assert.equal(hintDuplicate.duplicate, true);
   const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
   const achievementFirst = await repository.recordAchievementEvent(achievementInput, { userId: participantId });
