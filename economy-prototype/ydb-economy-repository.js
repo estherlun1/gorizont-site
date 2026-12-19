@@ -415,7 +415,7 @@ export function createYdbEconomyRepository(sql) {
         throw error;
       }
       const reason = typeof input.reason === "string"
-        ? input.reason.trim().replace(/\\s+/g, " ").slice(0, 180) : "";
+        ? input.reason.trim().replace(/\s+/g, " ").slice(0, 180) : "";
       if (reason.length < 3) {
         const error = new Error("Award reason must contain at least 3 characters");
         error.code = "INVALID_REASON";
