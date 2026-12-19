@@ -86,3 +86,44 @@ test("HTTP errors preserve status and safe error code", async () => {
     return true;
   });
 });
+
+test("admin economy methods send the snake_case contract expected by the YDB API", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-admin-token-123456789" });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.adminAwardPoints({
+    participantId: "participant-uuid",
+    amount: 25,
+    reason: "Награда",
+    idempotencyKey: "award-key-12345678",
+  });
+  await api.adminDeductPoints({
+    participant_id: "participant-uuid",
+    amount: 5,
+    reason: "Штраф",
+    idempotency_key: "penalty-key-12345678",
+  });
+
+  const requests = calls.filter(call => call.url.includes("/economy/admin/"));
+  assert.equal(requests.length, 2);
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    participant_id: "participant-uuid",
+    amount: 25,
+    reason: "Награда",
+    idempotency_key: "award-key-12345678",
+  });
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    participant_id: "participant-uuid",
+    amount: 5,
+    reason: "Штраф",
+    idempotency_key: "penalty-key-12345678",
+  });
+});
