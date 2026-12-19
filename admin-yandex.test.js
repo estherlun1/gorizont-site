@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const [html, apiClient, handler, repository] = await Promise.all([
+  readFile(new URL("./admin-yandex.html", import.meta.url), "utf8"),
+  readFile(new URL("./api-client.js", import.meta.url), "utf8"),
+  readFile(new URL("./auth-prototype/http-handler.js", import.meta.url), "utf8"),
+  readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
+]);
+
+test("Yandex admin page module parses", () => {
+  const match = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i);
+  assert.ok(match, "module script exists");
+  const source = match[1].replace(/^\\s*import\\s+\\{\\s*api\\s*\\}\\s+from\\s+["']\\.\\/api-client\\.js["'];?\\s*/m, "");
+  assert.match(source, /api\\.adminParticipants\\(/);
+  assert.doesNotThrow(() => new vm.Script(source, { filename: "admin-yandex.inline.js" }));
+});
+
+test("admin page uses only the Yandex API adapter", () => {
+  assert.match(html, /import \\{ api \\} from ["']\\.\\/api-client\\.js["']/);
+  assert.doesNotMatch(html, /supabase|createClient/i);
+  for (const method of [
+    "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
+    "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
+    "adminDeductPoints", "adminPointTransactions",
+  ]) {
+    assert.match(apiClient, new RegExp(`\\b${method}\\s*\\(`), `API method ${method} exists`);
+  }
+});
+
+test("admin page routes and request fields match the server handler", () => {
+  for (const route of [
+    "/auth/login", "/auth/me", "/auth/logout", "/admin/participants",
+    "/admin/participants/role", "/site/access/admin",
+    "/economy/admin/award", "/economy/admin/penalty", "/economy/admin/transactions",
+  ]) {
+    assert.ok(handler.includes(route), `handler contains ${route}`);
+  }
+  assert.match(apiClient, /description:\\s*details\\.description \\?\\? details\\.reason/);
+  assert.match(handler, /body\\.description/);
+  assert.match(handler, /body\\.reason/);
+});
+
+test("admin session restoration uses the YDB staff profile shape", () => {
+  assert.match(repository, /return \\{ participant: activeParticipant, staff: activeStaff \\}/);
+  assert.match(html, /const staff=user\\.staff\\|\\|user/);
+  assert.match(html, /currentStaff\\?\\.role===["']admin["']/);
+});
+
+test("admin participant and history response fields match repository output", () => {
+  for (const field of ["participants", "is_admin", "staff_role", "balance", "winter_test_balance"]) {
+    assert.ok(repository.includes(field), `repository provides ${field}`);
+    assert.ok(html.includes(field), `admin page consumes ${field}`);
+  }
+  for (const field of ["transactions", "created_at", "transaction_type", "description", "wallet_type"]) {
+    assert.ok(repository.includes(field), `repository provides history field ${field}`);
+    assert.ok(html.includes(field), `admin page consumes history field ${field}`);
+  }
+});
