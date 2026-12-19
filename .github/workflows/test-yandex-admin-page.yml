@@ -1,0 +1,33 @@
+name: Test Yandex admin page contract
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "admin-yandex.html"
+      - "api-client.js"
+      - "auth-prototype/http-handler.js"
+      - "economy-prototype/ydb-economy-repository.js"
+      - "admin-yandex.test.js"
+      - ".github/workflows/test-yandex-admin-page.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-admin-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run admin page contract tests
+        run: node --test admin-yandex.test.js
