@@ -1,0 +1,58 @@
+name: Audit Yandex Cloud IAM (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  audit-iam:
+    name: Read existing service accounts and folder roles
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      GITHUB_SERVICE_ACCOUNT_ID: aje4mdjrgljil3vqn3p0
+    steps:
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh \
+            | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+
+      - name: List service accounts and folder access bindings (read-only)
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${YC_IAM_TOKEN:-}" ]]; then
+            echo "::error::Yandex Cloud did not return an IAM token."
+            exit 1
+          fi
+          echo "::add-mask::$YC_IAM_TOKEN"
+          YC=(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID")
+
+          echo "=== Service accounts in folder (IDs, names, descriptions only) ==="
+          "${YC[@]}" iam service-account list --folder-id "$YC_FOLDER_ID" --format json \
+            | jq '[.[] | {id, name, description, folder_id}]'
+
+          echo "=== Access bindings on folder ==="
+          "${YC[@]}" resource-manager folder list-access-bindings "$YC_FOLDER_ID" --format json \
+            | jq '[.[] | {role_id, subject}]'
+
+          echo "=== GitHub CI service account details ==="
+          "${YC[@]}" iam service-account get "$GITHUB_SERVICE_ACCOUNT_ID" --format json \
+            | jq '{id, name, description, folder_id}'
+
+          echo "=== Audit completed. No IAM bindings or resources were changed. ==="
