@@ -213,9 +213,10 @@ export function createApiClient({
       const body = {
         participant_id: details.participant_id ?? details.participantId,
         amount: details.amount,
-        reason: details.reason,
+        description: details.description ?? details.reason,
         idempotency_key: details.idempotency_key ?? details.idempotencyKey,
       };
+      delete body.reason;
       return rawRequest("/economy/admin/penalty", { method: "POST", body });
     },
     async adminPointTransactions(participantId) {
