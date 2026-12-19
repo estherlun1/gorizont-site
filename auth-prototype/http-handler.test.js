@@ -467,3 +467,65 @@ test("avatar upload is authenticated, WebP-only, and stored under the session pa
     globalThis.fetch = originalFetch;
   }
 });
+
+test("admin participant and site-access routes authenticate, enforce CSRF, and delegate to YDB repository", async () => {
+  const calls = [];
+  const authRepository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return { role: "admin", is_active: true }; },
+    async consumeRateLimit() { return 1; },
+  };
+  const economyRepository = {
+    async listAdminParticipants(_input, principal) {
+      calls.push(["list", principal.userId]); return { success: true, participants: [] };
+    },
+    async updateParticipantAccessRole(input, principal) {
+      calls.push(["role", input, principal.userId]); return { success: true, access_role: input.accessRole };
+    },
+    async getSiteAccessMode(principal) {
+      calls.push(["getMode", principal.userId]); return { success: true, mode: "winter_test" };
+    },
+    async setSiteAccessMode(input, principal) {
+      calls.push(["setMode", input.mode, principal.userId]); return { success: true, mode: input.mode };
+    },
+    async getPublicSiteAccessMode() { return { success: true, mode: "closed_profile" }; },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, economyRepository,
+  }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const list = await handler(event("GET", "/admin/participants", undefined, {}, cookies));
+  assert.equal(list.statusCode, 200);
+  assert.deepEqual(JSON.parse(list.body).participants, []);
+
+  const noCsrf = await handler(event("POST", "/admin/participants/role", {
+    participant_id: USER_ID, access_role: "winter_test",
+  }, {}, cookies));
+  assert.equal(noCsrf.statusCode, 403);
+
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const role = await handler(event("POST", "/admin/participants/role", {
+    participant_id: USER_ID, access_role: "winter_test",
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(role.statusCode, 200);
+  assert.equal(JSON.parse(role.body).access_role, "winter_test");
+
+  const mode = await handler(event("GET", "/site/access/admin", undefined, {}, cookies));
+  assert.equal(mode.statusCode, 200);
+  assert.equal(JSON.parse(mode.body).mode, "winter_test");
+  const setMode = await handler(event("POST", "/site/access/admin", { mode: "open_all" },
+    { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(setMode.statusCode, 200);
+  assert.equal(JSON.parse(setMode.body).mode, "open_all");
+
+  const publicMode = await handler(event("GET", "/site/access"));
+  assert.equal(publicMode.statusCode, 200);
+  assert.equal(JSON.parse(publicMode.body).mode, "closed_profile");
+  assert.deepEqual(calls.map(call => call[0]), ["list", "role", "getMode", "setMode"]);
+});
