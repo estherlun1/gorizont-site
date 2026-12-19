@@ -42,6 +42,8 @@ const ROUTE_METHODS = new Map([
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
   ["/economy/admin/penalty", ["POST"]],
+  ["/economy/admin/award", ["POST"]],
+  ["/economy/admin/transactions", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -389,6 +391,24 @@ export function createAuthHttpHandler(repository, options = {}) {
             participantId: body.participant_id, amount: body.amount,
             description: typeof body.description === "string" ? body.description : undefined,
             idempotencyKey: body.idempotency_key,
+          }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/admin/award") {
+          await enforceRateLimit("adminWrite", rateIdentity);
+          if (typeof body.participant_id !== "string" || !Number.isInteger(body.amount) ||
+              typeof body.reason !== "string" || typeof body.idempotency_key !== "string") {
+            throw httpError("Некорректные данные начисления.", 400);
+          }
+          return response(200, await economyRepository.awardAdminPoints({
+            participantId: body.participant_id, amount: body.amount,
+            reason: body.reason, idempotencyKey: body.idempotency_key,
+          }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/admin/transactions") {
+          await enforceRateLimit("adminRead", rateIdentity);
+          if (typeof body.participant_id !== "string") throw httpError("Некорректный участник.", 400);
+          return response(200, await economyRepository.listParticipantTransactions({
+            participantId: body.participant_id,
           }, principal), origin, allowedOrigins);
         }
       }
