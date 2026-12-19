@@ -44,6 +44,10 @@ const ROUTE_METHODS = new Map([
   ["/economy/admin/penalty", ["POST"]],
   ["/economy/admin/award", ["POST"]],
   ["/economy/admin/transactions", ["POST"]],
+  ["/site/access", ["GET"]],
+  ["/site/access/admin", ["GET", "POST"]],
+  ["/admin/participants", ["GET"]],
+  ["/admin/participants/role", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -120,6 +124,8 @@ function publicError(error) {
     ["PARTICIPANT_NOT_ACTIVE", 403], ["SITE_CLOSED", 403],
     ["WINTER_TEST_ACCESS_REQUIRED", 403], ["FORBIDDEN", 403],
     ["INSUFFICIENT_FUNDS", 409],
+    ["INVALID_ACCESS_ROLE", 400], ["INVALID_ACCESS_MODE", 400],
+    ["ADMIN_ROLE_PROTECTED", 409], ["PARTICIPANT_NOT_FOUND", 404],
   ]).get(error?.code);
   const safeStatus = status >= 400 && status < 500 ? status : domainStatus;
   if (safeStatus >= 400 && safeStatus < 500) {
@@ -348,6 +354,40 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
+      }
+
+      if (path === "/site/access") {
+        return response(200, await economyRepository?.getPublicSiteAccessMode?.() ??
+          { success: true, mode: "open_all" }, origin, allowedOrigins);
+      }
+      if (path === "/admin/participants") {
+        if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
+        const identity = await cookieIdentity(event, repository);
+        await enforceRateLimit("adminRead", { userId: identity.user_id });
+        return response(200, await economyRepository.listAdminParticipants({}, { userId: identity.user_id }), origin, allowedOrigins);
+      }
+      if (path === "/admin/participants/role") {
+        if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
+        if (typeof body.participant_id !== "string" || typeof body.access_role !== "string") {
+          throw httpError("Некорректные данные роли участника.", 400);
+        }
+        return response(200, await economyRepository.updateParticipantAccessRole({
+          participantId: body.participant_id, accessRole: body.access_role,
+        }, { userId: identity.user_id }), origin, allowedOrigins);
+      }
+      if (path === "/site/access/admin") {
+        if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
+        const identity = method === "POST"
+          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          : await cookieIdentity(event, repository);
+        await enforceRateLimit(method === "POST" ? "adminWrite" : "adminRead", { userId: identity.user_id });
+        if (method === "GET") {
+          return response(200, await economyRepository.getSiteAccessMode({ userId: identity.user_id }), origin, allowedOrigins);
+        }
+        if (typeof body.mode !== "string") throw httpError("Не указан режим доступа.", 400);
+        return response(200, await economyRepository.setSiteAccessMode({ mode: body.mode }, { userId: identity.user_id }), origin, allowedOrigins);
       }
 
       if (path.startsWith("/economy/")) {
