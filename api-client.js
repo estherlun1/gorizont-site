@@ -192,6 +192,11 @@ export function createApiClient({
     },
 
     async siteAccess() { return rawRequest("/site/access"); },
+    async adminAwardPoints(details) { return rawRequest("/economy/admin/award", { method: "POST", body: details }); },
+    async adminDeductPoints(details) { return rawRequest("/economy/admin/penalty", { method: "POST", body: details }); },
+    async adminPointTransactions(participantId) {
+      return rawRequest("/economy/admin/transactions", { method: "POST", body: { participant_id: participantId } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
