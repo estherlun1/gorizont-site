@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>Администрирование · Горизонт — Yandex</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#20302d;--green:#244c3b;--orange:#f36f3d;--cream:#fffaf1;--muted:#64736b;--line:#e4e9df}
+*{box-sizing:border-box}body{margin:0;background:#e7f1e9;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+header{background:var(--green);color:white;padding:18px clamp(16px,5vw,56px);display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+header strong{font:700 24px Oswald,sans-serif;letter-spacing:.04em}header a{color:white;text-decoration:none;font-size:13px}
+main{width:min(1180px,calc(100% - 28px));margin:28px auto 70px}.panel{background:var(--cream);border-radius:22px;padding:clamp(18px,3vw,30px);box-shadow:0 12px 32px #244c3b12;margin-bottom:18px}
+h1,h2{font-family:Oswald,sans-serif;margin:0 0 12px}h1{font-size:32px}h2{font-size:24px}p{line-height:1.5}.muted{color:var(--muted);font-size:13px}
+.hidden{display:none!important}form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}input,select{font:inherit;padding:11px 12px;border:1px solid #d8e0d7;border-radius:11px;background:white;min-width:0}
+button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:11px 15px;background:var(--orange);color:white}button:disabled{opacity:.55;cursor:wait}.secondary{background:#e7eee7;color:var(--green)}.danger{background:#f8e7df;color:#963c2b}
+.toolbar,.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0}.toolbar input{flex:1;min-width:220px}
+.status{min-height:20px;margin-top:10px;font-size:13px;color:#47734f}.status.error{color:#a33d2b}
+.access{background:#f5f7ef;border:1px solid var(--line);border-radius:16px;padding:17px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.row-actions{display:grid;gap:8px;min-width:240px}.row-actions .line{display:flex;gap:6px;align-items:center}.row-actions input{width:70px;padding:8px}.row-actions .reason{flex:1;width:100px}
+.pill{display:inline-block;border-radius:99px;background:#e7eee7;color:#315b43;padding:4px 8px;font-size:11px}.pill.warn{background:#fff0dc;color:#955b1a}
+#historyPanel{margin-top:18px}.history-table{min-width:600px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}header{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><strong>ГОРИЗОНТ · АДМИНИСТРИРОВАНИЕ · YANDEX</strong><a href="./index.html">← На сайт лагеря</a></header>
+<main>
+<section id="loginPanel" class="panel">
+<h1>Вход администратора</h1>
+<p class="muted">Тестовая версия административной панели на Yandex API. Использует отдельную серверную сессию; Supabase не затрагивается.</p>
+<form id="loginForm">
+<label class="field">Логин<input id="username" autocomplete="username" required></label>
+<label class="field">Пароль<input id="password" type="password" autocomplete="current-password" required></label>
+<button id="loginButton">Войти</button>
+</form><div id="loginStatus" class="status" role="status"></div>
+</section>
+<section id="dashboard" class="panel hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+<div><h1>Управление участниками</h1><p id="whoami" class="muted"></p></div>
+<div class="actions"><button id="refresh" class="secondary">Обновить</button><button id="logout" class="secondary">Выйти</button></div>
+</div>
+<section class="access">
+<h2>Режим доступа сайта</h2>
+<p class="muted">Режим влияет на доступ участников. Администраторы и создатели сохраняют административные права.</p>
+<div class="actions">
+<button data-mode="winter_test">Зимний тест</button>
+<button data-mode="closed_profile" class="secondary">Только профиль</button>
+<button data-mode="open_all" class="secondary">Открыть для всех</button>
+</div>
+<div id="modeStatus" class="status">Загрузка режима…</div>
+</section>
+<div class="toolbar"><input id="search" type="search" placeholder="Поиск по имени, нику или логину"><span id="count" class="muted"></span></div>
+<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Ник / логин</th><th>Роль</th><th>Баланс</th><th>Действия</th></tr></thead><tbody id="participants"></tbody></table></div>
+<section id="historyPanel" class="hidden">
+<div class="actions" style="justify-content:space-between"><div><h2 id="historyTitle">История операций</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary">Закрыть</button></div>
+<div class="table-wrap"><table class="history-table"><thead><tr><th>Дата</th><th>Операция</th><th>Описание</th><th>Сумма</th><th>Кошелёк</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+<div id="historyStatus" class="status"></div>
+</section>
+<div id="dashboardStatus" class="status" role="status"></div>
+</section>
+</main>
+<script type="module">
+import { api } from "./api-client.js";
+const $=id=>document.getElementById(id);
+let participants=[], currentStaff=null;
+const money=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0));
+function status(id,message,error=false){$(id).textContent=message||"";$(id).classList.toggle("error",!!error)}
+function node(tag,text,className){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el}
+function showDashboard(staff){currentStaff=staff||{};$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("whoami").textContent="Вход выполнен · "+(currentStaff.display_name||currentStaff.role||"сотрудник")+" · "+(currentStaff.role||"");}
+function signOut(){api.logout().catch(()=>{});participants=[];currentStaff=null;$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;status("loginStatus","Проверяем учётные данные…");try{const result=await api.login({username:$("username").value.trim(),password:$("password").value});if(!result.success||!result.staff){throw new Error(result.message||"Эта учётная запись не имеет профиля сотрудника.");}if(result.staff.is_active===false||!["admin","creator"].includes(result.staff.role)){throw new Error("Недостаточно административных прав.");}showDashboard(result.staff);await loadAll();}catch(err){status("loginStatus",err.message||"Не удалось войти.",true);}finally{$("loginButton").disabled=false;}});
+$("logout").addEventListener("click",signOut);
+$("refresh").addEventListener("click",loadAll);
+$("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("hidden"));
+$("search").addEventListener("input",renderParticipants);
+async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
+function renderMode(mode){const labels={open_all:"Сайт открыт для всех участников",winter_test:"Активен режим зимнего теста",closed_profile:"Участникам доступен только профиль"};$("modeStatus").textContent=labels[mode]||("Текущий режим: "+mode);document.querySelectorAll("[data-mode]").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.classList.toggle("secondary",b.dataset.mode!==mode);});}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Изменить режим доступа сайта? Это повлияет на доступ участников."))return;b.disabled=true;try{const r=await api.adminSetSiteAccess(b.dataset.mode);renderMode(r.mode||b.dataset.mode);status("dashboardStatus","Режим доступа изменён.");}catch(err){status("dashboardStatus",err.message,true);}finally{b.disabled=false;}}));
+function renderParticipants(){const q=$("search").value.trim().toLocaleLowerCase("ru");const rows=participants.filter(p=>[p.full_name,p.nickname,p.username].some(v=>String(v||"").toLocaleLowerCase("ru").includes(q)));$("count").textContent=rows.length+" из "+participants.length;$("participants").replaceChildren();for(const p of rows){const tr=document.createElement("tr");const name=node("td",p.full_name||"Без имени");const nick=node("td",(p.nickname||"—")+"\n"+(p.username||"—"));nick.style.whiteSpace="pre-line";const roleCell=document.createElement("td");roleCell.append(node("span",p.staff_role||p.access_role||"participant","pill"));if(!p.is_admin){const sel=document.createElement("select");for(const [v,l] of [["participant","Участник"],["winter_test","Зимний тест"]]){const o=node("option",l);o.value=v;sel.append(o);}sel.value=p.access_role||"participant";sel.addEventListener("change",async()=>{try{await api.adminSetParticipantRole(p.id,sel.value);p.access_role=sel.value;status("dashboardStatus","Роль обновлена.");}catch(err){status("dashboardStatus",err.message,true);sel.value=p.access_role||"participant";}});roleCell.append(document.createElement("br"),sel);}const bal=node("td","Обычный: "+money(p.balance)+"\nЗимний: "+money(p.winter_test_balance));bal.style.whiteSpace="pre-line";const actions=node("td",undefined,"row-actions");if(!p.is_admin){actions.append(actionForm(p,"award","Начислить"),actionForm(p,"penalty","Списать"));}if(currentStaff?.role==="admin"){const hist=node("button","История","secondary");hist.addEventListener("click",()=>loadHistory(p));actions.append(hist);}tr.append(name,nick,roleCell,bal,actions);$("participants").append(tr);}}
+function actionForm(p,type,label){const wrap=node("div",undefined,"line");const amount=document.createElement("input");amount.type="number";amount.min="1";amount.max=type==="award"?"1000":"100";amount.placeholder="Кол-во";amount.required=true;const reason=document.createElement("input");reason.className="reason";reason.placeholder="Причина";reason.required=true;const btn=node("button",label);btn.type="button";btn.addEventListener("click",async()=>{const n=Number(amount.value),why=reason.value.trim();if(!Number.isInteger(n)||n<1||n>Number(amount.max)||why.length<3){status("dashboardStatus","Укажи допустимое количество и причину не короче 3 символов.",true);return;}if(!confirm((type==="award"?"Начислить ":"Списать ")+n+" горизонтиков участнику "+(p.full_name||p.username)+"?"))return;btn.disabled=true;try{const payload={participant_id:p.id,amount:n,reason:why,idempotency_key:crypto.randomUUID()};if(type==="award")await api.adminAwardPoints(payload);else await api.adminDeductPoints(payload);status("dashboardStatus","Операция выполнена.");await loadAll();}catch(err){status("dashboardStatus",err.message||"Операция не выполнена.",true);}finally{btn.disabled=false;}});wrap.append(amount,reason,btn);return wrap;}
+async function loadHistory(p){$("historyPanel").classList.remove("hidden");$("historyTitle").textContent="История · "+(p.full_name||p.username);$("historyRows").replaceChildren();status("historyStatus","Загружаем историю…");try{const r=await api.adminPointTransactions(p.id);$("historyBalance").textContent="Обычный баланс: "+money(r.balance)+" · зимний: "+money(r.winter_test_balance);for(const tx of r.transactions||[]){const tr=document.createElement("tr");const date=tx.created_at?new Date(tx.created_at).toLocaleString("ru-RU"):"—";for(const v of [date,tx.transaction_type||"—",tx.description||"—",(tx.amount>0?"+":"")+money(tx.amount),tx.wallet_type||"—"])tr.append(node("td",String(v)));$("historyRows").append(tr);}status("historyStatus",(r.transactions||[]).length+" операций.");}catch(err){status("historyStatus",err.message||"Историю загрузить не удалось.",true);}}
+async function restoreSession(){try{const user=await api.me();if(!user)return;const staff=user.staff||user; if(["admin","creator"].includes(staff.role)&&staff.is_active!==false){showDashboard(staff);await loadAll();}}catch{}}
+restoreSession();
+</script>
+</body></html>
