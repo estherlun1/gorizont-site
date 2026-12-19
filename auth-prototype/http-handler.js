@@ -405,7 +405,7 @@ export function createAuthHttpHandler(repository, options = {}) {
           }, principal), origin, allowedOrigins);
         }
         if (path === "/economy/admin/transactions") {
-          await enforceRateLimit("adminRead", rateIdentity);
+          await enforceRateLimit("adminWrite", rateIdentity);
           if (typeof body.participant_id !== "string") throw httpError("Некорректный участник.", 400);
           return response(200, await economyRepository.listParticipantTransactions({
             participantId: body.participant_id,
