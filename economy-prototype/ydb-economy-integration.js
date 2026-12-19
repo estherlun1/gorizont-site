@@ -104,6 +104,23 @@ try {
   `;
   assert.equal(Number(penaltyBalanceRows?.[0]?.balance), 20, "concurrent penalties must not overspend");
 
+  const awardKey = "ci-admin-award-" + suffix;
+  fixtureKeys.push(awardKey);
+  const award = await repository.awardAdminPoints({
+    participantId, amount: 10, reason: "Награда за тест", idempotencyKey: awardKey,
+  }, { userId: adminId });
+  assert.equal(award.success, true);
+  assert.equal(award.amount, 10);
+  assert.equal(award.wallet_type, "regular");
+  const awardDuplicate = await repository.awardAdminPoints({
+    participantId, amount: 10, reason: "Награда за тест", idempotencyKey: awardKey,
+  }, { userId: adminId });
+  assert.equal(awardDuplicate.duplicate, true);
+  const history = await repository.listParticipantTransactions({ participantId }, { userId: adminId });
+  assert.equal(history.success, true);
+  assert.equal(history.balance, 30, "history includes the 20-point balance after penalty and 10-point manual award");
+  assert.ok(history.transactions.some(item => item.description === "Награда от администратора: Награда за тест"));
+
   const firstKey = "ci-game-complete-" + suffix;
   fixtureKeys.push(firstKey);
   const first = await repository.awardDailyGame({
