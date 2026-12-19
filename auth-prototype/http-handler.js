@@ -382,7 +382,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = method === "POST"
           ? await verifyRequestCsrf(event, repository, csrfSecret)
           : await cookieIdentity(event, repository);
-        await enforceRateLimit(method === "POST" ? "adminWrite" : "adminRead", { userId: identity.user_id });
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
         if (method === "GET") {
           return response(200, await economyRepository.getSiteAccessMode({ userId: identity.user_id }), origin, allowedOrigins);
         }
