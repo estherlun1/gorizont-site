@@ -200,8 +200,24 @@ export function createApiClient({
     async adminSetSiteAccess(mode) {
       return rawRequest("/site/access/admin", { method: "POST", body: { mode } });
     },
-    async adminAwardPoints(details) { return rawRequest("/economy/admin/award", { method: "POST", body: details }); },
-    async adminDeductPoints(details) { return rawRequest("/economy/admin/penalty", { method: "POST", body: details }); },
+    async adminAwardPoints(details) {
+      const body = {
+        participant_id: details.participant_id ?? details.participantId,
+        amount: details.amount,
+        reason: details.reason,
+        idempotency_key: details.idempotency_key ?? details.idempotencyKey,
+      };
+      return rawRequest("/economy/admin/award", { method: "POST", body });
+    },
+    async adminDeductPoints(details) {
+      const body = {
+        participant_id: details.participant_id ?? details.participantId,
+        amount: details.amount,
+        reason: details.reason,
+        idempotency_key: details.idempotency_key ?? details.idempotencyKey,
+      };
+      return rawRequest("/economy/admin/penalty", { method: "POST", body });
+    },
     async adminPointTransactions(participantId) {
       return rawRequest("/economy/admin/transactions", { method: "POST", body: { participant_id: participantId } });
     },
