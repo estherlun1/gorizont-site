@@ -407,6 +407,143 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
+    async listAdminParticipants(input = {}, principal) {
+      const adminId = requirePrincipal(principal);
+      const admin = firstRow(await sql`
+        SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+      `);
+      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+      }
+      const peopleResult = await sql`
+        SELECT id, full_name, nickname, username, status, access_role,
+               must_change_password, temporary_password_expires_at
+        FROM participants ORDER BY full_name LIMIT 1000
+      `;
+      const staffResult = await sql`
+        SELECT user_id, role, is_active FROM staff_profiles
+      `;
+      const balanceResult = await sql`
+        SELECT participant_id, wallet_type, SUM(amount) AS balance
+        FROM point_transactions
+        GROUP BY participant_id, wallet_type
+      `;
+      const staffRows = staffResult?.[0] ?? [];
+      const privileged = new Map(staffRows
+        .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
+        .map(row => [String(row.user_id), row.role]));
+      const balances = new Map();
+      for (const row of balanceResult?.[0] ?? []) {
+        const key = String(row.participant_id);
+        const current = balances.get(key) ?? { regular: 0, winter_test: 0 };
+        const value = Number(row.balance ?? 0);
+        if (row.wallet_type === "winter_test") current.winter_test += value;
+        else current.regular += value;
+        balances.set(key, current);
+      }
+      const participants = (peopleResult?.[0] ?? []).map(row => {
+        const id = String(row.id);
+        const staffRole = privileged.get(id) ?? null;
+        const balance = balances.get(id) ?? { regular: 0, winter_test: 0 };
+        return {
+          id, full_name: row.full_name, nickname: row.nickname, username: row.username,
+          status: row.status, access_role: staffRole ?? row.access_role ?? "participant",
+          must_change_password: row.must_change_password,
+          temporary_password_expires_at: row.temporary_password_expires_at,
+          is_admin: Boolean(staffRole), staff_role: staffRole,
+          balance: balance.regular, winter_test_balance: balance.winter_test,
+        };
+      });
+      return { success: true, participants };
+    },
+
+    async updateParticipantAccessRole(input, principal) {
+      const adminId = requirePrincipal(principal);
+      const participantId = new Uuid(input.participantId);
+      const role = input.accessRole;
+      if (!["participant", "winter_test"].includes(role)) {
+        const error = new Error("Invalid participant access role"); error.code = "INVALID_ACCESS_ROLE"; throw error;
+      }
+      return runSerializable(sql, async tx => {
+        const admin = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+        `);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+          const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+        }
+        const targetStaff = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
+        `);
+        if (targetStaff?.is_active === true && ["admin", "creator"].includes(targetStaff.role)) {
+          const error = new Error("Administrative roles cannot be changed through participant access roles");
+          error.code = "ADMIN_ROLE_PROTECTED"; throw error;
+        }
+        const participant = firstRow(await tx`
+          SELECT id FROM participants WHERE id = ${participantId} LIMIT 1
+        `);
+        if (!participant) { const error = new Error("Participant not found"); error.code = "PARTICIPANT_NOT_FOUND"; throw error; }
+        await tx`UPDATE participants SET access_role = ${role} WHERE id = ${participantId}`;
+        return { success: true, participant_id: String(participantId), access_role: role };
+      });
+    },
+
+    async getSiteAccessMode(principal) {
+      const adminId = requirePrincipal(principal);
+      const admin = firstRow(await sql`
+        SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+      `);
+      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+      }
+      const setting = firstRow(await sql`
+        SELECT mode, updated_at, updated_by FROM site_access_settings WHERE id = ${true} LIMIT 1
+      `);
+      return { success: true, mode: setting?.mode ?? "open_all",
+        updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
+    },
+
+    async getPublicSiteAccessMode() {
+      const setting = firstRow(await sql`
+        SELECT mode, updated_at FROM site_access_settings WHERE id = ${true} LIMIT 1
+      `);
+      return { success: true, mode: setting?.mode ?? "open_all", updated_at: setting?.updated_at ?? null };
+    },
+
+    async setSiteAccessMode(input, principal) {
+      const adminId = requirePrincipal(principal);
+      const mode = input.mode;
+      if (!["open_all", "winter_test", "closed_profile"].includes(mode)) {
+        const error = new Error("Invalid access mode"); error.code = "INVALID_ACCESS_MODE"; throw error;
+      }
+      return runSerializable(sql, async tx => {
+        const admin = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+        `);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+          const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+        }
+        await tx`
+          UPSERT INTO site_access_settings (id, mode, updated_at, updated_by)
+          VALUES (${true}, ${mode}, ${new Date()}, ${adminId})
+        `;
+        let updated = 0;
+        if (mode === "winter_test" || mode === "open_all") {
+          const people = await tx`SELECT id FROM participants`;
+          const staff = await tx`SELECT user_id, role, is_active FROM staff_profiles`;
+          const protectedIds = new Set((staff?.[0] ?? [])
+            .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
+            .map(row => String(row.user_id)));
+          const nextRole = mode === "winter_test" ? "winter_test" : "participant";
+          for (const row of people?.[0] ?? []) {
+            if (protectedIds.has(String(row.id))) continue;
+            await tx`UPDATE participants SET access_role = ${nextRole} WHERE id = ${row.id}`;
+            updated += 1;
+          }
+        }
+        return { success: true, mode, participants_updated: updated };
+      });
+    },
+
     async awardAdminPoints(input, principal) {
       requireKey(input.idempotencyKey);
       if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 1000) {
