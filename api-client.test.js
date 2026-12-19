@@ -123,7 +123,7 @@ test("admin economy methods send the snake_case contract expected by the YDB API
   assert.deepEqual(JSON.parse(requests[1].options.body), {
     participant_id: "participant-uuid",
     amount: 5,
-    reason: "Штраф",
+    description: "Штраф",
     idempotency_key: "penalty-key-12345678",
   });
 });
