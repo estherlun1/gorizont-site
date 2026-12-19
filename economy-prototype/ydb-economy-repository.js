@@ -407,6 +407,113 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
+    async awardAdminPoints(input, principal) {
+      requireKey(input.idempotencyKey);
+      if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 1000) {
+        const error = new Error("Award amount must be between 1 and 1000");
+        error.code = "INVALID_AMOUNT";
+        throw error;
+      }
+      const reason = typeof input.reason === "string"
+        ? input.reason.trim().replace(/\\s+/g, " ").slice(0, 180) : "";
+      if (reason.length < 3) {
+        const error = new Error("Award reason must contain at least 3 characters");
+        error.code = "INVALID_REASON";
+        throw error;
+      }
+      const adminId = requirePrincipal(principal);
+      const participantId = new Uuid(input.participantId);
+      const now = new Date();
+
+      return runSerializable(sql, async (tx) => {
+        const admin = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+        `);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+          const error = new Error("Insufficient permissions");
+          error.code = "FORBIDDEN";
+          throw error;
+        }
+        const previous = firstRow(await tx`
+          SELECT participant_id, result_payload FROM operation_idempotency
+          WHERE scope = ${"admin_award"} AND idempotency_key = ${input.idempotencyKey}
+          LIMIT 1
+        `);
+        if (previous) {
+          if (String(previous.participant_id) !== String(participantId)) {
+            const error = new Error("Idempotency key already used");
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          return { ...parsePayload(previous.result_payload), duplicate: true };
+        }
+        const participant = firstRow(await tx`
+          SELECT id FROM participants WHERE id = ${participantId} LIMIT 1
+        `);
+        if (!participant) {
+          const error = new Error("Participant not found");
+          error.code = "PARTICIPANT_NOT_FOUND";
+          throw error;
+        }
+        const setting = firstRow(await tx`
+          SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+        `);
+        const walletType = resolveWalletType(setting?.mode ?? "open_all");
+        const description = "Награда от администратора: " + reason;
+        await tx`
+          INSERT INTO point_transactions
+            (id, participant_id, amount, transaction_type, description,
+             idempotency_key, created_by, created_at, wallet_type)
+          VALUES
+            (${new Uuid(randomUUID())}, ${participantId}, ${input.amount},
+             ${"adjustment"}, ${description},
+             ${"admin-award:" + input.idempotencyKey}, ${adminId}, ${now}, ${walletType})
+        `;
+        const response = { success: true, amount: input.amount, wallet_type: walletType,
+          description: reason, duplicate: false };
+        await tx`
+          INSERT INTO operation_idempotency
+            (scope, idempotency_key, participant_id, operation_type,
+             result_payload, created_at)
+          VALUES
+            (${"admin_award"}, ${input.idempotencyKey}, ${participantId},
+             ${"manual_award"}, ${JSON.stringify(response)}, ${now})
+        `;
+        return response;
+      });
+    },
+
+    async listParticipantTransactions(input, principal) {
+      const adminId = requirePrincipal(principal);
+      const participantId = new Uuid(input.participantId);
+      const staff = firstRow(await sql`
+        SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+      `);
+      if (!staff || staff.is_active !== true || staff.role !== "admin") {
+        const error = new Error("Insufficient permissions");
+        error.code = "FORBIDDEN";
+        throw error;
+      }
+      const result = await sql`
+        SELECT id, amount, wallet_type, transaction_type, description,
+               created_at, created_by
+        FROM point_transactions
+        WHERE participant_id = ${participantId}
+        ORDER BY created_at DESC
+        LIMIT 5000
+      `;
+      const transactions = (result?.[0] ?? []).map(row => ({
+        id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
+        transaction_type: row.transaction_type, description: row.description,
+        created_at: row.created_at, created_by: row.created_by == null ? null : String(row.created_by),
+      }));
+      const balance = transactions.filter(item => item.wallet_type !== "winter_test")
+        .reduce((sum, item) => sum + item.amount, 0);
+      const winter_test_balance = transactions.filter(item => item.wallet_type === "winter_test")
+        .reduce((sum, item) => sum + item.amount, 0);
+      return { success: true, balance, winter_test_balance, transactions };
+    },
+
     async deductRegularPoints(input, principal) {
       requireKey(input.idempotencyKey);
       if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 100) {
