@@ -363,7 +363,7 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/admin/participants") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
         const identity = await cookieIdentity(event, repository);
-        await enforceRateLimit("adminRead", { userId: identity.user_id });
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
         return response(200, await economyRepository.listAdminParticipants({}, { userId: identity.user_id }), origin, allowedOrigins);
       }
       if (path === "/admin/participants/role") {
