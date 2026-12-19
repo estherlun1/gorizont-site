@@ -357,8 +357,8 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
 
       if (path === "/site/access") {
-        return response(200, await economyRepository?.getPublicSiteAccessMode?.() ??
-          { success: true, mode: "open_all" }, origin, allowedOrigins);
+        if (!economyRepository) throw httpError("Сервис проверки доступа временно недоступен.", 503);
+        return response(200, await economyRepository.getPublicSiteAccessMode(), origin, allowedOrigins);
       }
       if (path === "/admin/participants") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
