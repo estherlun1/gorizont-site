@@ -192,6 +192,14 @@ export function createApiClient({
     },
 
     async siteAccess() { return rawRequest("/site/access"); },
+    async adminParticipants() { return rawRequest("/admin/participants"); },
+    async adminSetParticipantRole(participantId, accessRole) {
+      return rawRequest("/admin/participants/role", { method: "POST", body: { participant_id: participantId, access_role: accessRole } });
+    },
+    async adminSiteAccess() { return rawRequest("/site/access/admin"); },
+    async adminSetSiteAccess(mode) {
+      return rawRequest("/site/access/admin", { method: "POST", body: { mode } });
+    },
     async adminAwardPoints(details) { return rawRequest("/economy/admin/award", { method: "POST", body: details }); },
     async adminDeductPoints(details) { return rawRequest("/economy/admin/penalty", { method: "POST", body: details }); },
     async adminPointTransactions(participantId) {
