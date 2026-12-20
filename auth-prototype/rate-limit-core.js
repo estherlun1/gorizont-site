@@ -20,6 +20,10 @@ const POLICIES = Object.freeze({
     { key: "user", limit: 10, windowMs: HOUR },
     { key: "ip", limit: 30, windowMs: HOUR },
   ],
+  passwordResetRequest: [
+    { key: "username", limit: 3, windowMs: 24 * HOUR },
+    { key: "ip", limit: 20, windowMs: 24 * HOUR },
+  ],
   changePassword: [
     { key: "user", limit: 5, windowMs: HOUR },
     { key: "ip", limit: 20, windowMs: HOUR },
