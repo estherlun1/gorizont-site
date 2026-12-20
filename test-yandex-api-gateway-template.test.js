@@ -18,7 +18,7 @@ test("all credential and password-reset routes are explicitly routed to the dedi
     const next = template.indexOf("\n  /api/v1/", start + marker.length);
     const block = template.slice(start, next === -1 ? undefined : next);
     assert.match(block, /function_id: __AUTH_FUNCTION_ID__/);
-    assert.match(block, /service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__/);
+    assert.match(block, /service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__/);
   }
 });
 
@@ -29,6 +29,7 @@ test("non-Auth API routes are forwarded to App API through a greedy path", () =>
   const block = template.slice(start);
   assert.match(block, /x-yc-apigateway-any-method:/);
   assert.match(block, /function_id: __APP_API_FUNCTION_ID__/);
+  assert.match(block, /service_account_id: __APP_API_RUNTIME_SERVICE_ACCOUNT_ID__/);
   assert.match(block, /payload_format_version: "1.0"/);
 });
 
@@ -46,13 +47,15 @@ test("renderer substitutes only validated function and invocation identity IDs",
       ...process.env,
       AUTH_FUNCTION_ID: "d4e6exampleauth123",
       APP_API_FUNCTION_ID: "d4e6exampleapp123",
-      API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: "aje6gatewayinvoker123",
+      AUTH_RUNTIME_SERVICE_ACCOUNT_ID: "ajemq3g7s6634k97a231",
+      APP_API_RUNTIME_SERVICE_ACCOUNT_ID: "ajepu2gibl0v08v4kvjs",
     },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /function_id: d4e6exampleauth123/);
   assert.match(result.stdout, /function_id: d4e6exampleapp123/);
-  assert.match(result.stdout, /service_account_id: aje6gatewayinvoker123/);
+  assert.match(result.stdout, /service_account_id: ajemq3g7s6634k97a231/);
+  assert.match(result.stdout, /service_account_id: ajepu2gibl0v08v4kvjs/);
   assert.doesNotMatch(result.stdout, /__[A-Z0-9_]+__/);
 });
 
@@ -64,7 +67,7 @@ test("renderer fails closed when any deployment identity is missing", () => {
       ...process.env,
       AUTH_FUNCTION_ID: "d4e6exampleauth123",
       APP_API_FUNCTION_ID: "",
-      API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: "aje6gatewayinvoker123",
+      APP_API_RUNTIME_SERVICE_ACCOUNT_ID: "ajepu2gibl0v08v4kvjs",
     },
   });
   assert.notEqual(result.status, 0);
