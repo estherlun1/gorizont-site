@@ -26,7 +26,8 @@ test("admin page uses only the Yandex API adapter", () => {
   for (const method of [
     "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
     "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
-    "adminDeductPoints", "adminPointTransactions",
+    "adminDeductPoints", "adminPointTransactions", "adminPasswordResetRequests",
+    "adminProcessPasswordResetRequest",
   ]) {
     assert.match(apiClient, new RegExp("\\b" + method + "\\s*\\("), "API method " + method + " exists");
   }
@@ -37,6 +38,7 @@ test("admin page routes and request fields match the server handler", () => {
     "/auth/login", "/auth/me", "/auth/logout", "/admin/participants",
     "/admin/participants/role", "/site/access/admin",
     "/economy/admin/award", "/economy/admin/penalty", "/economy/admin/transactions",
+    "/auth/admin/password-reset-requests",
   ]) {
     assert.ok(handler.includes(route), "handler contains " + route);
   }
@@ -60,4 +62,17 @@ test("admin participant and history response fields match repository output", ()
     assert.ok(economyRepository.includes(field), "economy repository provides history field " + field);
     assert.ok(html.includes(field), "admin page consumes history field " + field);
   }
+});
+
+
+test("Yandex admin page renders and processes the Auth password reset queue", () => {
+  assert.match(html, /id="passwordResetPanel"/);
+  assert.match(html, /id="passwordResetRequests"/);
+  assert.match(html, /api\.adminPasswordResetRequests\(/);
+  assert.match(html, /api\.adminProcessPasswordResetRequest\(/);
+  assert.match(html, /issue_temporary_password/);
+  assert.match(html, /mark_in_progress/);
+  assert.match(html, /navigator\.clipboard\.writeText/);
+  assert.match(handler, /password-reset-requests/);
+  assert.match(authRepository, /issuePasswordResetRequest/);
 });
