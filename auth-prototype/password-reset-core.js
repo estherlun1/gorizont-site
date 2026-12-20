@@ -79,6 +79,16 @@ export async function processParticipantPasswordResetRequest(input, repository, 
     throw domainError("Сервис восстановления пароля временно недоступен.", 503);
   }
 
+  if (action === "mark_in_progress") {
+    if (typeof repository.markPasswordResetRequestInProgress !== "function") {
+      throw domainError("Сервис восстановления пароля временно недоступен.", 503);
+    }
+    await repository.markPasswordResetRequestInProgress({
+      request_id: requestId, admin_id: actorId, admin_note: adminNote, now,
+    });
+    return { success: true, status: "in_progress" };
+  }
+
   if (action === "reject") {
     if (typeof repository.rejectPasswordResetRequest !== "function") {
       throw domainError("Сервис восстановления пароля временно недоступен.", 503);
@@ -109,7 +119,7 @@ export async function processParticipantPasswordResetRequest(input, repository, 
 
   return {
     success: true,
-    status: "resolved",
+    status: "completed",
     username: result.username,
     temporary_password: temporaryPassword,
     expires_at: expiresAt.toISOString(),
