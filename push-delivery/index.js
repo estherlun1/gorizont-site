@@ -31,6 +31,7 @@ export function notificationPreferenceKey(type) {
     message: "messages",
     developer_reply: "developer_replies",
     admin_bug_report: "admin_bug_reports",
+    password_reset_request: "password_reset_requests",
   })[type] ?? null;
 }
 
@@ -215,7 +216,7 @@ async function deliverOne(sql, notificationId, {
 
   const preferences = firstRow(await sql`
     SELECT friend_requests, friend_accepted, messages, developer_replies,
-           admin_bug_reports, push_enabled
+           admin_bug_reports, password_reset_requests, push_enabled
     FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
   `);
   if (!preferences || preferences.push_enabled !== true ||
