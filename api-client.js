@@ -245,6 +245,27 @@ export function createApiClient({
         message: details.message,
       } });
     },
+    async notifications() { return rawRequest("/notifications"); },
+    async markNotificationRead(notificationId) {
+      return rawRequest("/notifications/read", { method: "POST", body: { notification_id: notificationId } });
+    },
+    async markAllNotificationsRead() {
+      return rawRequest("/notifications/read-all", { method: "POST", body: {} });
+    },
+    async notificationPreferences() { return rawRequest("/notifications/preferences"); },
+    async updateNotificationPreference(key, value) {
+      return rawRequest("/notifications/preferences", { method: "PATCH", body: { key, value } });
+    },
+    async savePushSubscription(subscription) {
+      return rawRequest("/notifications/push-subscriptions", { method: "POST", body: {
+        endpoint: subscription.endpoint,
+        keys: subscription.keys ?? {},
+        user_agent: subscription.user_agent ?? null,
+      } });
+    },
+    async removePushSubscription(endpoint) {
+      return rawRequest("/notifications/push-subscriptions/remove", { method: "POST", body: { endpoint } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
