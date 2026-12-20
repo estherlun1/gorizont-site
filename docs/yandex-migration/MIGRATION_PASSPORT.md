@@ -80,7 +80,7 @@ Workflow `Audit live YDB schema (read-only)` успешно завершился
 ### Auth и сессии
 - Отдельная точка входа Auth Function: `auth-prototype/index.js`, handler `index.handler`.
 - Отдельная точка входа App API Function: `auth-prototype/api-index.js`, handler `api-index.handler`.
-- Auth: регистрация, bcrypt login, смена обычного/временного пароля, refresh rotation, logout, session revocation, административная выдача временного пароля.
+- Auth: регистрация, bcrypt login, смена обычного/временного пароля, refresh rotation, logout, session revocation, административная выдача временного пароля. Дополнительно реализован полный backend-поток запроса восстановления пароля: валидация логина/ФИО/ника без раскрытия наличия аккаунта, лимит 3 запроса на логин за 24 часа и 20 запросов на IP за 24 часа, защита от дубля активного запроса в течение 15 минут; статусы очереди `new`, `in_progress`, `completed`, `rejected`; обработка только активным `admin`; атомарная выдача bcrypt-временного пароля на 24 часа с отзывом старых сессий.
 - App API использует ограниченный `ydb-app-session-repository.js`; у него нет методов доступа к accounts/password hashes и управления auth identity keys или созданием/ротацией сессий.
 - Строгие allowlist маршрутов разделяют Auth и App API.
 - Браузерный `api-client.js` реализует единый транспорт, cookies, CSRF, refresh и методы бизнес API, но ещё не подключён к production страницам.
@@ -90,6 +90,7 @@ Workflow `Audit live YDB schema (read-only)` успешно завершился
 - Реализованы друзья, заявки, профили друзей, никнеймы (сам маршрут изменения никнейма пока отложен из-за границы Auth identity keys), достижения, in-app notifications, unread count, preferences и push-subscriptions.
 - При обращениях/ответах и некоторых социальных событиях уведомление и запись push outbox создаются атомарно.
 - Run `50630729534` (20.12.2026) — YDB integration для social/support/notifications завершился success; проверены жалобы, ответы, outbox, unread count и ownership push-подписок. Использовались только синтетические данные с очисткой.
+- 21.12.2026 добавлены Auth endpoints для password reset requests и защищённая очередь в `admin-yandex.html`; API-контракт и UI-тесты проходят. Это код ветки, а не включённый production-поток: текущая форма восстановления в `auth-ui.js` всё ещё вызывает Supabase Edge Function до отдельного фронтенд-переключения.
 
 ### Экономика, игры и достижения
 - В `economy-prototype` реализованы транзакции начисления/списания, idempotency, daily game rewards, hints и achievement events.
@@ -111,6 +112,10 @@ Workflow `Audit live YDB schema (read-only)` успешно завершился
 
 | Run | Дата | Результат | Что доказывает |
 |---|---|---|---|
+| #216 — `50681719965` | 20.12.2026 | success | unit-тесты Auth после добавления password-reset HTTP endpoints |
+| #215 — `50681662100` | 20.12.2026 | success | тесты password-reset-core: валидация, privacy-safe ответ, временный пароль |
+| #32 — `50681698565` | 20.12.2026 | success | API-client contract tests для password reset |
+| #21 — `50681777667` | 20.12.2026 | success | admin-yandex page contract tests для очереди восстановления |
 | #208 — `50668656315` | 20.12.2026 | success | unit-тесты изолированного auth core и текущих Auth/App границ |
 | #207 — `50668613054` | 20.12.2026 | success | строгие allowlist маршрутов для Auth и App API |
 | #23 — `50630729534` | 20.12.2026 | success | social/support/notifications integration на тестовой YDB |
@@ -124,7 +129,7 @@ Workflow `Audit live YDB schema (read-only)` успешно завершился
 1. **Runtime ACL:** подтвердить effective permissions и выдать минимальные права на таблицы Auth/App API; проверить positive/negative access под каждой runtime identity, особенно запрет App API читать `accounts`.
 2. **Deploy:** создать/обновлять Auth Function и App API Function с отдельными runtime identities, затем API Gateway с явной маршрутизацией Auth endpoints и App endpoints.
 3. **Секреты приложения:** безопасно задать `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY`; не писать их в репозиторий/логи. Проверить способ передачи secrets в Cloud Functions против нулевого бюджета.
-4. **Восстановление пароля:** реализовать полный запрос участника, rate limit, очередь `password_reset_requests`, экран/маршруты администратора и выдачу временного пароля. Наличие таблицы и прямого admin reset endpoint не означает готовность всего workflow.
+4. **Восстановление пароля:** backend + Yandex admin queue реализованы в ветке. Осталось подключить форму восстановления участника на основном фронтенде к `api.requestPasswordReset`, выполнить реальный YDB integration test на синтетической заявке и проверить права Auth runtime на `password_reset_requests`. До этих шагов поток не считается развёрнутым/доступным пользователям.
 5. **Аватары:** завершить внутренний вызов Avatar Storage Function и подтверждение обновления профиля; сохранить ownership и WebP лимиты.
 6. **Никнеймы:** перенести изменение nickname за Auth boundary или безопасно реализовать узкий сервисный вызов.
 7. **Web Push production:** решить безопасное хранение VAPID private key, развернуть частный worker и внутренний timer; до этого оставить push queue только в тестовом/неактивированном состоянии.
