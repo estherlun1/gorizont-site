@@ -293,6 +293,7 @@ test("economy routes derive participant identity from the HttpOnly session, not 
     },
     async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
     async findStaffProfileById() { return null; },
+    async updateOwnNickname(input, userId) { calls.push(["auth-nickname", input.nickname, userId]); return { success: true, nickname: input.nickname }; },
     async consumeRateLimit() { return 1; },
   };
   const economyRepository = {
@@ -809,13 +810,15 @@ test("social routes authenticate, enforce CSRF on writes and use the signed-in u
   assert.equal((await post("/social/friends/profile", {
     participant_id: "00000000-0000-4000-8000-000000000003",
   })).statusCode, 200);
-  assert.equal((await post("/social/nickname", { nickname: "НовыйНик" })).statusCode, 200);
+  assert.equal((await post("/auth/update-nickname", { nickname: "НовыйНик" })).statusCode, 200);
+  assert.equal((await handler(event("POST", "/auth/update-nickname", { nickname: "НикБезCSRF" }, {}, cookies))).statusCode, 403);
   assert.equal((await handler(event("GET", "/social/achievements", undefined, {}, cookies))).statusCode, 200);
 
   assert.deepEqual(calls.map(call => call[0]), [
-    "friends", "incoming", "outgoing", "search", "send", "respond", "profile", "nickname", "achievements",
+    "friends", "incoming", "outgoing", "search", "send", "respond", "profile", "achievements",
   ]);
   assert.ok(calls.every(call => call.at(-1) === USER_ID));
+  assert.ok(calls.some(call => call[0] === "auth-nickname" && call[1] === "НовыйНик" && call[2] === USER_ID));
 });
 
 test("social routes reject unauthenticated requests before calling the social repository", async () => {
