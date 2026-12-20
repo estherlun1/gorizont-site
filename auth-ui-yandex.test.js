@@ -38,8 +38,10 @@ test("Yandex auth UI uses Yandex endpoints for registration, login and password 
   assert.match(ui, /gorizont:auth-changed/);
 });
 
-test("Yandex preview keeps unfinished profile sections explicitly marked as pending", () => {
-  assert.match(ui, /Раздел достижений подключается к Yandex API/);
-  assert.match(ui, /Раздел друзей подключается к Yandex API/);
-  assert.match(ui, /Баланс загрузится после подключения экономики Yandex/);
+test("Yandex profile reads its wallet balance and transaction history from YDB API", () => {
+  assert.match(ui, /api\.myTransactions\(/);
+  assert.match(ui, /\.auth-points-preview small/);
+  assert.match(ui, /authPointsHistory/);
+  assert.match(ui, /gorizont:points-updated/);
+  assert.match(apiClient, /myTransactions\(/);
 });
