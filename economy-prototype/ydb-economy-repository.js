@@ -661,6 +661,21 @@ export function createYdbEconomyRepository(sql) {
         error.code = "PARTICIPANT_NOT_ACTIVE";
         throw error;
       }
+      // Balance is aggregated across the full ledger, independently of the
+      // 200-row history page. The profile must never show a truncated balance.
+      const balanceResult = await sql`
+        SELECT wallet_type, SUM(amount) AS balance
+        FROM point_transactions
+        WHERE participant_id = ${participantId}
+        GROUP BY wallet_type
+      `;
+      let balance = 0;
+      let winter_test_balance = 0;
+      for (const row of balanceResult?.[0] ?? []) {
+        const amount = Number(row.balance ?? 0);
+        if (row.wallet_type === "winter_test") winter_test_balance += amount;
+        else balance += amount;
+      }
       const result = await sql`
         SELECT id, amount, wallet_type, transaction_type, description, created_at
         FROM point_transactions
@@ -673,10 +688,6 @@ export function createYdbEconomyRepository(sql) {
         transaction_type: row.transaction_type, description: row.description,
         created_at: row.created_at,
       }));
-      const balance = transactions.filter(item => item.wallet_type !== "winter_test")
-        .reduce((sum, item) => sum + item.amount, 0);
-      const winter_test_balance = transactions.filter(item => item.wallet_type === "winter_test")
-        .reduce((sum, item) => sum + item.amount, 0);
       return { success: true, balance, winter_test_balance, transactions };
     },
     async deductRegularPoints(input, principal) {
