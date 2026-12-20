@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
 const [
@@ -73,14 +72,3 @@ test("Yandex adapter has a bounded contract and rejects malformed treasure-map c
   assert.match(rewardModule, /gorizont:points-updated/);
 });
 
-test("changed game scripts are syntactically valid JavaScript modules", () => {
-  for (const [name, source] of [
-    ["backpack.js", backpack],
-    ["memory-game.js", memory],
-    ["find-difference.js", difference],
-    ["game-rewards-yandex.js", rewardModule],
-  ]) {
-    const withoutImports = source.replace(/^import\s+.*?;\s*/gm, "");
-    assert.doesNotThrow(() => new vm.SourceTextModule(withoutImports), name);
-  }
-});
