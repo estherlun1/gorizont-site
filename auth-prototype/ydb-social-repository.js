@@ -387,6 +387,7 @@ export function createYdbSocialRepository(sql) {
       if (!personRow) fail("Профиль не найден или недоступен.", 404);
 
       let avatarConfig = personRow.avatar_config ?? "{}";
+      if (avatarConfig instanceof Uint8Array) avatarConfig = new TextDecoder().decode(avatarConfig);
       if (typeof avatarConfig === "string") {
         try { avatarConfig = JSON.parse(avatarConfig); } catch { avatarConfig = {}; }
       }
@@ -397,6 +398,7 @@ export function createYdbSocialRepository(sql) {
         const progress = progressById.get(id);
         const earned = earnedById.get(id);
         let criteria = definition.criteria ?? "{}";
+        if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
         if (typeof criteria === "string") {
           try { criteria = JSON.parse(criteria); } catch { criteria = {}; }
         }
@@ -411,7 +413,7 @@ export function createYdbSocialRepository(sql) {
           reward_points: Number(definition.reward_points ?? 0),
           category: definition.category,
           icon_path: definition.icon_path ?? null,
-          is_secret: secret,
+          secret,
           hint: secret ? "" : (definition.hint ?? ""),
           unlocked, level, progress: Number(progress?.progress ?? 0), thresholds,
         };
