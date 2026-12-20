@@ -186,6 +186,7 @@ test("notification API methods use user-scoped YDB routes and attach CSRF to wri
 
   const endpoint = "https://fcm.googleapis.com/fcm/send/subscription-token";
   await api.notifications();
+  await api.notificationCount();
   await api.markNotificationRead("00000000-0000-4000-8000-000000000001");
   await api.markAllNotificationsRead();
   await api.notificationPreferences();
@@ -199,8 +200,9 @@ test("notification API methods use user-scoped YDB routes and attach CSRF to wri
 
   const requests = calls.filter(call => call.url.includes("/notifications"));
   assert.deepEqual(requests.map(call => call.options.method), [
-    "GET", "POST", "POST", "GET", "PATCH", "POST", "POST",
+    "GET", "GET", "POST", "POST", "GET", "PATCH", "POST", "POST",
   ]);
+  assert.equal(requests[1].url.endsWith("/notifications/unread-count"), true);
   assert.deepEqual(JSON.parse(requests[1].options.body), {
     notification_id: "00000000-0000-4000-8000-000000000001",
   });
