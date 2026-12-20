@@ -111,10 +111,10 @@ export function createYdbSocialRepository(sql) {
       if (asId(senderId) === asId(recipientId)) fail("Нельзя отправить заявку самому себе.", 400);
 
       return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
-        const [sender, recipient] = await Promise.all([
-          participantById(tx, senderId),
-          participantById(tx, recipientId),
-        ]);
+        // A YDB transaction uses one session, and a session executes one RPC at a time.
+        // Keep reads sequential instead of issuing concurrent requests on the same tx.
+        const sender = await participantById(tx, senderId);
+        const recipient = await participantById(tx, recipientId);
         if (!sender || asText(sender.status) !== "active" || !recipient || asText(recipient.status) !== "active") {
           fail("Профиль не найден или недоступен.", 404);
         }
