@@ -11,6 +11,16 @@ function isUuid(value) {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 function fail(message, statusCode) { throw Object.assign(new Error(message), { statusCode }); }
+
+async function runTransaction(sql, callback) {
+  try {
+    return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
+  } catch (error) {
+    const cause = error?.cause;
+    if (cause && (cause.statusCode || typeof cause.code === "string")) throw cause;
+    throw error;
+  }
+}
 function userIdOf(principal) {
   if (!principal || !isUuid(principal.userId)) fail("Требуется войти в аккаунт.", 401);
   return new Uuid(principal.userId);
@@ -133,7 +143,7 @@ export function createYdbNotificationsRepository(sql) {
       const userId = userIdOf(principal);
       if (!isUuid(input?.notification_id)) fail("Не удалось определить уведомление.", 400);
       const notificationId = new Uuid(input.notification_id);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         const existing = firstRow(await tx`
           SELECT read_at FROM notifications
           WHERE id = ${notificationId} AND user_id = ${userId} LIMIT 1
@@ -149,7 +159,7 @@ export function createYdbNotificationsRepository(sql) {
 
     async markAllNotificationsRead(_input = {}, principal) {
       const userId = userIdOf(principal);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         const count = Number(firstRow(await tx`
           SELECT COUNT(*) AS unread_count FROM notifications
           WHERE user_id = ${userId} AND read_at IS NULL
@@ -166,7 +176,7 @@ export function createYdbNotificationsRepository(sql) {
 
     async getPreferences(_input = {}, principal) {
       const userId = userIdOf(principal);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => ({
+      return runTransaction(sql, async tx => ({
         success: true,
         preferences: mapPreferences(await ensurePreferences(tx, userId)),
       }));
@@ -179,7 +189,7 @@ export function createYdbNotificationsRepository(sql) {
           typeof value !== "boolean") {
         fail("Не удалось сохранить эту настройку уведомлений.", 400);
       }
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         if (key === "admin_bug_reports") await requireActiveAdmin(tx, userId);
         await ensurePreferences(tx, userId);
         const now = new Date();
@@ -219,7 +229,7 @@ export function createYdbNotificationsRepository(sql) {
     async savePushSubscription(input, principal) {
       const userId = userIdOf(principal);
       const subscription = safeSubscription(input);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         const existing = firstRow(await tx`
           SELECT id, user_id FROM push_subscriptions
           WHERE endpoint = ${subscription.endpoint} LIMIT 1
@@ -258,7 +268,7 @@ export function createYdbNotificationsRepository(sql) {
     async removePushSubscription(input, principal) {
       const userId = userIdOf(principal);
       const endpoint = validateEndpoint(input?.endpoint);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         await tx`
           DELETE FROM push_subscriptions
           WHERE user_id = ${userId} AND endpoint = ${endpoint}
