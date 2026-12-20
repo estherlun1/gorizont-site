@@ -15,6 +15,16 @@ function httpDomainError(message, code) {
   error.code = code;
   return error;
 }
+
+async function runTransaction(sql, callback) {
+  try {
+    return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
+  } catch (error) {
+    const cause = error?.cause;
+    if (cause && (cause.statusCode || typeof cause.code === "string")) throw cause;
+    throw error;
+  }
+}
 function requireUser(principal) {
   if (!principal || typeof principal.userId !== "string" || principal.userId.length < 36) {
     throw httpDomainError("Authenticated user is required", "UNAUTHENTICATED");
@@ -117,7 +127,7 @@ export function createYdbSupportRepository(sql) {
         throw httpDomainError("Проверь тип, тему и описание обращения.", "INVALID_SUPPORT_REQUEST");
       }
       const attachmentUrl = validateAttachment(input.attachment_url);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
         `);
@@ -202,7 +212,7 @@ export function createYdbSupportRepository(sql) {
       if (!isUuid(id) || !["new", "in_progress", "fixed", "rejected"].includes(status) || note.length > 2000) {
         throw httpDomainError("Проверь статус или внутреннюю заметку.", "INVALID_SUPPORT_UPDATE");
       }
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         await requireActiveAdmin(tx, adminId);
         const request = firstRow(await tx`
           SELECT id FROM developer_requests WHERE id = ${new Uuid(id)} LIMIT 1
@@ -224,7 +234,7 @@ export function createYdbSupportRepository(sql) {
       if (!isUuid(id) || !requireText(message, 1, 2000)) {
         throw httpDomainError("Ответ должен содержать от 1 до 2000 символов.", "INVALID_SUPPORT_REPLY");
       }
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         await requireActiveAdmin(tx, adminId);
         const request = firstRow(await tx`
           SELECT id, participant_id, topic FROM developer_requests
