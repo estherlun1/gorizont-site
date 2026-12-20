@@ -4,6 +4,7 @@ import { query } from "@ydbjs/query";
 import { createAuthHttpHandler } from "./http-handler.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
 import { createYdbSupportRepository } from "./ydb-support-repository.js";
+import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
 import { createYdbEconomyRepository } from "../economy-prototype/ydb-economy-repository.js";
 
 function jsonResponse(statusCode, message) {
@@ -37,6 +38,7 @@ export function createAuthCloudFunctionHandler({
   repositoryFactory = createYdbAuthRepository,
   economyRepositoryFactory = createYdbEconomyRepository,
   supportRepositoryFactory = createYdbSupportRepository,
+  notificationsRepositoryFactory = createYdbNotificationsRepository,
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
 } = {}) {
@@ -64,9 +66,11 @@ export function createAuthCloudFunctionHandler({
       const repository = repositoryFactory(sql);
       const economyRepository = economyRepositoryFactory(sql);
       const supportRepository = supportRepositoryFactory(sql);
+      const notificationsRepository = notificationsRepositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
         economyRepository,
         supportRepository,
+        notificationsRepository,
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
