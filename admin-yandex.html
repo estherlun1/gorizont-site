@@ -21,7 +21,7 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 .access{background:#f5f7ef;border:1px solid var(--line);border-radius:16px;padding:17px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .row-actions{display:grid;gap:8px;min-width:240px}.row-actions .line{display:flex;gap:6px;align-items:center}.row-actions input{width:70px;padding:8px}.row-actions .reason{flex:1;width:100px}
-.pill{display:inline-block;border-radius:99px;background:#e7eee7;color:#315b43;padding:4px 8px;font-size:11px}.pill.warn{background:#fff0dc;color:#955b1a}.reset-card{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}.reset-meta{font-size:13px;color:var(--muted);margin:7px 0 12px}.reset-card textarea{display:block;width:100%;min-height:64px;resize:vertical;font:inherit;padding:10px;border:1px solid #d8e0d7;border-radius:10px}.reset-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.password-once{margin-top:12px;padding:13px;background:#fff0dc;border-radius:12px;overflow-wrap:anywhere}.password-once code{font-size:15px;font-weight:700}
+.pill{display:inline-block;border-radius:99px;background:#e7eee7;color:#315b43;padding:4px 8px;font-size:11px}.pill.warn{background:#fff0dc;color:#955b1a}.reset-card{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}.reset-meta{font-size:13px;color:var(--muted);margin:7px 0 12px}.reset-card textarea{display:block;width:100%;min-height:64px;resize:vertical;font:inherit;padding:10px;border:1px solid #d8e0d7;border-radius:10px}.reset-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.password-once{margin-top:12px;padding:13px;background:#fff0dc;border-radius:12px;overflow-wrap:anywhere}.password-once code{font-size:15px;font-weight:700}.support-card{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}.support-card textarea{display:block;width:100%;min-height:64px;resize:vertical;font:inherit;padding:10px;border:1px solid #d8e0d7;border-radius:10px;margin:8px 0}.support-card select{margin:8px 0}.support-meta{font-size:13px;color:var(--muted);margin:7px 0 12px}.support-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 #historyPanel{margin-top:18px}.history-table{min-width:600px}
 @media(max-width:700px){.grid{grid-template-columns:1fr}header{align-items:flex-start}}
 </style>
@@ -60,6 +60,13 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 <div class="table-wrap"><table class="history-table"><thead><tr><th>Дата</th><th>Операция</th><th>Описание</th><th>Сумма</th><th>Кошелёк</th></tr></thead><tbody id="historyRows"></tbody></table></div>
 <div id="historyStatus" class="status"></div>
 </section>
+<section id="supportPanel" class="access hidden">
+<h2>Обращения участников</h2>
+<p class="muted">Очередь обращений. Здесь можно менять статус, оставлять внутреннюю заметку и отправлять ответ участнику.</p>
+<div class="actions"><button id="supportRefresh" type="button" class="secondary">Обновить обращения</button></div>
+<div id="supportRequests"></div>
+<div id="supportStatus" class="status"></div>
+</section>
 <section id="passwordResetPanel" class="access hidden">
 <h2>Запросы на восстановление пароля</h2>
 <p class="muted">Очередь видна только активным администраторам. Временный пароль показывается один раз — скопируй и передай участнику по безопасному каналу.</p>
@@ -78,14 +85,14 @@ let participants=[], currentStaff=null;
 const money=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0));
 function status(id,message,error=false){$(id).textContent=message||"";$(id).classList.toggle("error",!!error)}
 function node(tag,text,className){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el}
-function showDashboard(staff){currentStaff=staff||{};$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("passwordResetPanel").classList.toggle("hidden",currentStaff.role!=="admin");$("whoami").textContent="Вход выполнен · "+(currentStaff.display_name||currentStaff.role||"сотрудник")+" · "+(currentStaff.role||"");}
-function signOut(){api.logout().catch(()=>{});participants=[];currentStaff=null;$("dashboard").classList.add("hidden");$("passwordResetPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";}
+function showDashboard(staff){currentStaff=staff||{};$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("passwordResetPanel").classList.toggle("hidden",currentStaff.role!=="admin");$("supportPanel").classList.toggle("hidden",currentStaff.role!=="admin");$("whoami").textContent="Вход выполнен · "+(currentStaff.display_name||currentStaff.role||"сотрудник")+" · "+(currentStaff.role||"");}
+function signOut(){api.logout().catch(()=>{});participants=[];currentStaff=null;$("dashboard").classList.add("hidden");$("passwordResetPanel").classList.add("hidden");$("supportPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;status("loginStatus","Проверяем учётные данные…");try{const result=await api.login({username:$("username").value.trim(),password:$("password").value});if(!result.success||!result.staff){throw new Error(result.message||"Эта учётная запись не имеет профиля сотрудника.");}if(result.staff.is_active===false||!["admin","creator"].includes(result.staff.role)){throw new Error("Недостаточно административных прав.");}showDashboard(result.staff);await loadAll();}catch(err){status("loginStatus",err.message||"Не удалось войти.",true);}finally{$("loginButton").disabled=false;}});
 $("logout").addEventListener("click",signOut);
 $("refresh").addEventListener("click",loadAll);
 $("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("hidden"));
 $("search").addEventListener("input",renderParticipants);
-async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);if(currentStaff?.role==="admin")await loadPasswordResetRequests();status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
+async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);if(currentStaff?.role==="admin"){await loadPasswordResetRequests();await loadSupportRequests();}status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
 function renderPasswordResetRequests(requests){
  const host=$("passwordResetRequests");host.replaceChildren();
  const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
@@ -120,6 +127,40 @@ async function loadPasswordResetRequests(){
  try{const result=await api.adminPasswordResetRequests();renderPasswordResetRequests(result.requests||[]);status("passwordResetStatus","Запросов: "+(result.requests||[]).length);}
  catch(err){status("passwordResetStatus",err.message||"Не удалось загрузить запросы.",true);}
 }
+async function loadSupportRequests(){
+ if(currentStaff?.role!=="admin")return;
+ status("supportStatus","Загружаем обращения…");
+ try{const result=await api.adminSupportRequests();renderSupportRequests(result.requests||[],result.participants||[],result.replies||[]);status("supportStatus","Обращений: "+(result.requests||[]).length);}
+ catch(err){status("supportStatus",err.message||"Не удалось загрузить обращения.",true);}
+}
+function renderSupportRequests(requests,people,replies){
+ const host=$("supportRequests");host.replaceChildren();
+ const personById=new Map(people.map(person=>[person.id,person]));
+ const statusLabels={new:"Новое",in_progress:"В работе",fixed:"Исправлено",rejected:"Отклонено"};
+ const categoryLabels={bug:"Ошибка",idea:"Идея",question:"Вопрос",other:"Другое"};
+ if(!requests.length){host.textContent="Новых обращений пока нет.";return;}
+ for(const item of requests){
+  const card=node("article",undefined,"support-card");
+  const person=personById.get(item.participant_id);
+  card.append(node("strong",(categoryLabels[item.category]||"Обращение")+" · "+(item.topic||"Без темы")));
+  card.append(node("div",(person?.full_name||"Участник")+" · "+(person?.nickname||"—")+" · "+(person?.username||"—")+" · "+(item.created_at?new Date(item.created_at).toLocaleString("ru-RU"):""),"support-meta"));
+  card.append(node("p",item.description||""));
+  if(item.attachment_url){const link=document.createElement("a");link.href=item.attachment_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Открыть вложение ↗";card.append(link);}
+  for(const reply of replies.filter(row=>row.request_id===item.id)){card.append(node("div","Ответ администрации: "+reply.message,"support-meta"));}
+  const note=document.createElement("textarea");note.maxLength=2000;note.placeholder="Внутренняя заметка администрации";note.value=item.admin_note||"";card.append(note);
+  const controls=node("div",undefined,"support-actions");
+  const select=document.createElement("select");
+  for(const [value,label] of [["new","Новое"],["in_progress","В работе"],["fixed","Исправлено"],["rejected","Отклонено"]]){const option=node("option",label);option.value=value;select.append(option);}
+  select.value=item.status||"new";
+  const update=node("button","Сохранить статус","secondary");update.type="button";
+  update.addEventListener("click",async()=>{update.disabled=true;try{await api.adminUpdateSupportRequest({request_id:item.id,status:select.value,admin_note:note.value.trim()});status("supportStatus","Статус обращения обновлён.");await loadSupportRequests();}catch(err){status("supportStatus",err.message||"Не удалось обновить обращение.",true);}finally{update.disabled=false;}});
+  controls.append(select,update);card.append(controls);
+  const replyInput=document.createElement("textarea");replyInput.maxLength=3000;replyInput.minLength=2;replyInput.placeholder="Ответ участнику";card.append(replyInput);
+  const send=node("button","Отправить ответ");send.type="button";
+  send.addEventListener("click",async()=>{const message=replyInput.value.trim();if(message.length<2){status("supportStatus","Напиши ответ не короче двух символов.",true);return;}send.disabled=true;try{await api.adminReplyToSupportRequest({request_id:item.id,message});status("supportStatus","Ответ отправлен участнику.");await loadSupportRequests();}catch(err){status("supportStatus",err.message||"Не удалось отправить ответ.",true);}finally{send.disabled=false;}});
+  card.append(send);host.append(card);
+ }
+}
 async function processPasswordReset(item,action,note,button){
  if(action==="issue_temporary_password"&&!confirm("Сбросить текущий пароль и выдать участнику временный?"))return;
  button.disabled=true;
@@ -142,6 +183,7 @@ async function processPasswordReset(item,action,note,button){
  finally{button.disabled=false;}
 }
 $("passwordResetRefresh").addEventListener("click",loadPasswordResetRequests);
+$("supportRefresh").addEventListener("click",loadSupportRequests);
 
 function renderMode(mode){const labels={open_all:"Сайт открыт для всех участников",winter_test:"Активен режим зимнего теста",closed_profile:"Участникам доступен только профиль"};$("modeStatus").textContent=labels[mode]||("Текущий режим: "+mode);document.querySelectorAll("[data-mode]").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.classList.toggle("secondary",b.dataset.mode!==mode);});}
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Изменить режим доступа сайта? Это повлияет на доступ участников."))return;b.disabled=true;try{const r=await api.adminSetSiteAccess(b.dataset.mode);renderMode(r.mode||b.dataset.mode);status("dashboardStatus","Режим доступа изменён.");}catch(err){status("dashboardStatus",err.message,true);}finally{b.disabled=false;}}));
