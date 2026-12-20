@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+export const AVATAR_OBJECT_FILENAME = "avatar.webp";
 
 function httpError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
@@ -38,12 +37,19 @@ export function parseWebpUpload(event) {
   return bytes;
 }
 
+/**
+ * Every participant owns one stable avatar object key.
+ * Uploading a new avatar overwrites the same object, so the runtime identity
+ * does not need permission to delete old objects.
+ */
 export function createAvatarObjectKey(userId) {
-  if (typeof userId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+  if (
+    typeof userId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
+  ) {
     throw httpError("Некорректный идентификатор профиля.", 500);
   }
-  return `participant-avatars/${userId}/${randomUUID()}.webp`;
+  return `participant-avatars/${userId}/${AVATAR_OBJECT_FILENAME}`;
 }
 
 export async function uploadAvatarToObjectStorage({
@@ -61,7 +67,8 @@ export async function uploadAvatarToObjectStorage({
   if (!token) throw httpError("Не настроена авторизация Object Storage.", 503);
 
   const key = createAvatarObjectKey(userId);
-  const objectUrl = `https://storage.yandexcloud.net/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const encodedKey = key.split("/").map(encodeURIComponent).join("/");
+  const objectUrl = `https://storage.yandexcloud.net/${bucket}/${encodedKey}`;
   const result = await fetchImpl(objectUrl, {
     method: "PUT",
     headers: {
@@ -76,33 +83,8 @@ export async function uploadAvatarToObjectStorage({
   }
   const base = publicBaseUrl.replace(/\/+$/, "");
   return {
-    avatar_url: `${base}/${key.split("/").map(encodeURIComponent).join("/")}`,
+    avatar_url: `${base}/${encodedKey}`,
     object_key: key,
     size_bytes: bytes.length,
   };
-}
-
-export async function deleteOwnAvatarFromObjectStorage({
-  avatarUrl, userId, context, bucket, publicBaseUrl, fetchImpl = fetch,
-}) {
-  if (!avatarUrl || typeof avatarUrl !== "string") return false;
-  const tokenValue = context?.token ?? context?.access_token;
-  const token = typeof tokenValue === "string" ? tokenValue : tokenValue?.access_token;
-  if (!token || !bucket || !publicBaseUrl) return false;
-  const prefix = publicBaseUrl.replace(/\/+$/, "") + "/participant-avatars/";
-  if (!avatarUrl.startsWith(prefix)) return false;
-  let key;
-  try {
-    key = decodeURIComponent(new URL(avatarUrl).pathname.split("/").slice(-3).join("/"));
-  } catch { return false; }
-  if (!key.startsWith(`participant-avatars/${userId}/`) ||
-      !/^[0-9a-f-]{36}\.webp$/i.test(key.slice("participant-avatars/".length + userId.length + 1))) {
-    return false;
-  }
-  const url = `https://storage.yandexcloud.net/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
-  const result = await fetchImpl(url, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return result.ok || result.status === 404;
 }
