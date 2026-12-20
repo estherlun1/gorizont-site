@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { Uuid } from "@ydbjs/value/primitive";
+import { Uuid, TextType } from "@ydbjs/value/primitive";
+import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
