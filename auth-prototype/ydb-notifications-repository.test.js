@@ -42,6 +42,19 @@ test("notification list is scoped to the signed-in user and returns the unread c
   assert.ok(mock.calls.every(call => call.values.some(value => String(value) === USER_ID)));
 });
 
+test("unread count uses one user-scoped count query without loading notification rows", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("COUNT(*) AS unread_count")) return result([{ unread_count: 7 }]);
+    throw new Error("Only the unread count should be queried");
+  });
+  const repository = createYdbNotificationsRepository(mock.sql);
+  const response = await repository.unreadCount({}, { userId: USER_ID });
+
+  assert.deepEqual(response, { success: true, unread_count: 7 });
+  assert.equal(mock.calls.length, 1);
+  assert.ok(mock.calls[0].values.some(value => String(value) === USER_ID));
+});
+
 test("marking one notification read only updates a matching owned notification", async () => {
   let updateCalls = 0;
   const mock = createMockSql(queryText => {
