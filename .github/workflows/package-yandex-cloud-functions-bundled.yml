@@ -1,0 +1,100 @@
+name: Build compact Yandex Cloud Functions bundles
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "auth-prototype/**"
+      - "economy-prototype/**"
+      - ".github/workflows/package-yandex-cloud-functions-bundled.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-yandex-cloud-functions-bundled
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Bundle Auth and App API for direct function upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned runtime dependencies
+        run: |
+          set -euo pipefail
+          npm --prefix auth-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm --prefix economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Run unit tests before bundling
+        run: |
+          set -euo pipefail
+          npm --prefix auth-prototype test
+          npm --prefix economy-prototype test
+
+      - name: Install pinned esbuild
+        run: npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
+
+      - name: Bundle Auth and App API entrypoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/yandex-functions-bundled"
+          mkdir -p "$ROOT/auth" "$ROOT/app" dist-bundled
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js \
+            --bundle --platform=node --target=node22 --format=esm \
+            --packages=bundle --minify --legal-comments=none \
+            --outfile="$ROOT/auth/index.js"
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/api-index.js \
+            --bundle --platform=node --target=node22 --format=esm \
+            --packages=bundle --minify --legal-comments=none \
+            --outfile="$ROOT/app/index.js"
+          printf '{"type":"module","private":true}\n' > "$ROOT/auth/package.json"
+          printf '{"type":"module","private":true}\n' > "$ROOT/app/package.json"
+
+          node --check "$ROOT/auth/index.js"
+          node --check "$ROOT/app/index.js"
+          node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("Auth handler export missing");' "$ROOT/auth/index.js"
+          node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("App API handler export missing");' "$ROOT/app/index.js"
+
+          (cd "$ROOT/auth" && zip -9qr "$GITHUB_WORKSPACE/dist-bundled/gorizont-auth-function-bundled.zip" .)
+          (cd "$ROOT/app" && zip -9qr "$GITHUB_WORKSPACE/dist-bundled/gorizont-app-api-function-bundled.zip" .)
+          sha256sum dist-bundled/*.zip | tee dist-bundled/SHA256SUMS.txt
+          echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
+          echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
+          {
+            echo "## Compact Yandex Cloud Functions bundles"
+            echo
+            echo "These archives contain a bundled Node.js 22 entrypoint and a minimal package.json."
+            echo "No credentials or runtime secrets are included."
+            echo "Both handler modules were imported successfully before packaging."
+            echo
+            cat dist-bundled/SHA256SUMS.txt
+            echo
+            echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
+            echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload compact bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: gorizont-yandex-cloud-functions-bundled
+          path: |
+            dist-bundled/gorizont-auth-function-bundled.zip
+            dist-bundled/gorizont-app-api-function-bundled.zip
+            dist-bundled/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
