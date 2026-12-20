@@ -75,7 +75,7 @@ async function ensurePreferences(tx, userId) {
   `;
   return firstRow(await tx`
     SELECT friend_requests, friend_accepted, messages, developer_replies,
-           admin_bug_reports, push_enabled, updated_at
+           admin_bug_reports, password_reset_requests, push_enabled, updated_at
     FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
   `);
 }
