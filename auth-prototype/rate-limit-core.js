@@ -51,6 +51,14 @@ const POLICIES = Object.freeze({
     { key: "user", limit: 30, windowMs: MINUTE },
     { key: "ip", limit: 60, windowMs: MINUTE },
   ],
+  socialRead: [
+    { key: "user", limit: 60, windowMs: MINUTE },
+    { key: "ip", limit: 120, windowMs: MINUTE },
+  ],
+  socialWrite: [
+    { key: "user", limit: 20, windowMs: MINUTE },
+    { key: "ip", limit: 40, windowMs: MINUTE },
+  ],
 });
 
 function rateLimitError(retryAfter) {
