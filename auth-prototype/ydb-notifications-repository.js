@@ -204,12 +204,6 @@ export function createYdbNotificationsRepository(sql) {
             WHERE user_id = ${userId}
           `;
         }
-        if (value && key !== "admin_bug_reports" && key !== "push_enabled") {
-          await tx`
-            UPDATE notification_preferences SET developer_replies = true, updated_at = ${now}
-            WHERE user_id = ${userId}
-          `;
-        }
         return { success: true, preferences: mapPreferences(await ensurePreferences(tx, userId)) };
       });
     },
