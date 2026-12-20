@@ -79,8 +79,8 @@ function textValue(value) {
 async function cleanupParticipant(userId) {
   const requestRows = (await sql`SELECT id FROM developer_requests WHERE participant_id = ${userId}`)?.[0] ?? [];
   for (const request of requestRows) {
-    await sql`DELETE FROM developer_request_replies WHERE request_id = ${request.id}`;
-    await sql`DELETE FROM developer_requests WHERE id = ${request.id}`;
+    await sql`DELETE FROM developer_request_replies WHERE request_id = ${new Uuid(String(request.id))}`;
+    await sql`DELETE FROM developer_requests WHERE id = ${new Uuid(String(request.id))}`;
   }
   await sql`DELETE FROM friend_requests WHERE sender_id = ${userId} OR recipient_id = ${userId}`;
   await sql`DELETE FROM participant_friends WHERE user_low = ${userId} OR user_high = ${userId}`;
