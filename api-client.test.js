@@ -241,6 +241,7 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
   await api.outgoingFriendRequests();
   await api.sendFriendRequest(friendId);
   await api.respondFriendRequest(requestId, true);
+  await api.friendProgress(friendId);
 
   const requests = calls.filter(call => call.url.includes("/social/friends"));
   assert.deepEqual(requests.map(call => call.options.method), [
@@ -249,6 +250,7 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
   assert.deepEqual(JSON.parse(requests[0].options.body), { query: "Ромашка" });
   assert.deepEqual(JSON.parse(requests[4].options.body), { participant_id: friendId });
   assert.deepEqual(JSON.parse(requests[5].options.body), { request_id: requestId, accept: true });
+  assert.deepEqual(JSON.parse(requests[6].options.body), { participant_id: friendId });
   const writes = requests.filter(call => call.options.method === "POST");
   assert.ok(writes.every(call =>
     call.options.headers.get("X-CSRF-Token") === "csrf-social-token-123456789"
