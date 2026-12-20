@@ -718,3 +718,87 @@ test("notification routes reject missing sessions and do not call the repository
   assert.equal(result.statusCode, 401);
   assert.equal(called, false);
 });
+
+
+test("social routes authenticate, enforce CSRF on writes and use the signed-in user", async () => {
+  const calls = [];
+  const authRepository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const socialRepository = {
+    async searchFriends(input, principal) {
+      calls.push(["search", input.query, principal.userId]); return { success: true, results: [] };
+    },
+    async listFriends(_input, principal) {
+      calls.push(["friends", principal.userId]); return { success: true, results: [] };
+    },
+    async listFriendRequests(input, principal) {
+      calls.push([input.direction, principal.userId]); return { success: true, results: [] };
+    },
+    async sendFriendRequest(input, principal) {
+      calls.push(["send", input.participant_id, principal.userId]); return { success: true };
+    },
+    async respondFriendRequest(input, principal) {
+      calls.push(["respond", input.request_id, input.accept, principal.userId]); return { success: true };
+    },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, socialRepository,
+  }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+
+  for (const [method, path] of [
+    ["GET", "/social/friends"],
+    ["GET", "/social/friends/requests/incoming"],
+    ["GET", "/social/friends/requests/outgoing"],
+  ]) {
+    const response = await handler(event(method, path, undefined, {}, cookies));
+    assert.equal(response.statusCode, 200);
+  }
+  const noCsrf = await handler(event("POST", "/social/friends/requests", {
+    participant_id: "00000000-0000-4000-8000-000000000003",
+  }, {}, cookies));
+  assert.equal(noCsrf.statusCode, 403);
+
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const post = (path, body) => handler(event("POST", path, body, {
+    "X-CSRF-Token": csrf,
+  }, cookies));
+  assert.equal((await post("/social/friends/search", { query: "Ром" })).statusCode, 200);
+  assert.equal((await post("/social/friends/requests", {
+    participant_id: "00000000-0000-4000-8000-000000000003",
+  })).statusCode, 201);
+  assert.equal((await post("/social/friends/requests/respond", {
+    request_id: "00000000-0000-4000-8000-000000000004", accept: true,
+  })).statusCode, 200);
+
+  assert.deepEqual(calls.map(call => call[0]), [
+    "friends", "incoming", "outgoing", "search", "send", "respond",
+  ]);
+  assert.ok(calls.every(call => call.at(-1) === USER_ID));
+});
+
+test("social routes reject unauthenticated requests before calling the social repository", async () => {
+  let called = false;
+  const authRepository = {
+    async findSessionByTokenHash() { return null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const socialRepository = {
+    async listFriends() { called = true; return { success: true, results: [] }; },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, socialRepository,
+  }));
+  const response = await handler(event("GET", "/social/friends"));
+  assert.equal(response.statusCode, 401);
+  assert.equal(called, false);
+});
