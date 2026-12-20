@@ -115,6 +115,18 @@ export function createYdbNotificationsRepository(sql) {
   }
 
   return {
+    async unreadCount(_input = {}, principal) {
+      const userId = userIdOf(principal);
+      const result = await sql`
+        SELECT COUNT(*) AS unread_count
+        FROM notifications WHERE user_id = ${userId} AND read_at IS NULL
+      `;
+      return {
+        success: true,
+        unread_count: Number(firstRow(result)?.unread_count ?? 0),
+      };
+    },
+
     async listOwnNotifications(_input = {}, principal) {
       const userId = userIdOf(principal);
       const [listResult, countResult] = await Promise.all([
