@@ -128,6 +128,78 @@ async function setPushDisabled(sql, userId, now) {
   `;
 }
 
+async function claimSubscriptionAttempt(sql, notificationId, subscriptionId, now) {
+  const leaseUntil = new Date(now.getTime() + LEASE_MS);
+  return runTransaction(sql, async tx => {
+    const row = firstRow(await tx`
+      SELECT status, attempts, next_attempt_at, lease_until
+      FROM push_delivery_attempts
+      WHERE notification_id = ${notificationId}
+        AND subscription_id = ${subscriptionId}
+      LIMIT 1
+    `);
+    if (!row) {
+      await tx`
+        INSERT INTO push_delivery_attempts
+          (notification_id, subscription_id, status, attempts, next_attempt_at,
+           lease_until, last_error, created_at, updated_at)
+        VALUES
+          (${notificationId}, ${subscriptionId}, ${"processing"}, ${1}, ${now},
+           ${leaseUntil}, NULL, ${now}, ${now})
+      `;
+      return { attempts: 1 };
+    }
+
+    const status = asText(row.status);
+    const nextAttempt = toDate(row.next_attempt_at);
+    const lease = toDate(row.lease_until);
+    if (["delivered", "expired", "failed", "skipped"].includes(status)) return null;
+    if (status === "pending" && nextAttempt && nextAttempt > now) return null;
+    if (status === "processing" && lease && lease > now) return null;
+
+    const attempts = Number(row.attempts ?? 0) + 1;
+    await tx`
+      UPDATE push_delivery_attempts
+      SET status = ${"processing"}, attempts = ${attempts},
+          lease_until = ${leaseUntil}, updated_at = ${now}
+      WHERE notification_id = ${notificationId}
+        AND subscription_id = ${subscriptionId}
+    `;
+    return { attempts };
+  });
+}
+
+async function finishSubscriptionAttempt(sql, notificationId, subscriptionId, status, now) {
+  await sql`
+    UPDATE push_delivery_attempts
+    SET status = ${status}, lease_until = NULL, last_error = NULL, updated_at = ${now}
+    WHERE notification_id = ${notificationId}
+      AND subscription_id = ${subscriptionId}
+  `;
+}
+
+async function retrySubscriptionAttempt(sql, notificationId, subscriptionId, attempts, now, label, permanent = false) {
+  if (permanent || attempts >= MAX_ATTEMPTS) {
+    await sql`
+      UPDATE push_delivery_attempts
+      SET status = ${"failed"}, lease_until = NULL,
+          last_error = ${label.slice(0, 300)}, updated_at = ${now}
+      WHERE notification_id = ${notificationId}
+        AND subscription_id = ${subscriptionId}
+    `;
+    return "failed";
+  }
+  const nextAttempt = new Date(now.getTime() + retryDelayMs(attempts));
+  await sql`
+    UPDATE push_delivery_attempts
+    SET status = ${"pending"}, next_attempt_at = ${nextAttempt},
+        lease_until = NULL, last_error = ${label.slice(0, 300)}, updated_at = ${now}
+    WHERE notification_id = ${notificationId}
+      AND subscription_id = ${subscriptionId}
+  `;
+  return "retried";
+}
+
 async function deliverOne(sql, notificationId, {
   sendPush, vapidPublicKey, vapidPrivateKey, now,
 }) {
@@ -135,17 +207,11 @@ async function deliverOne(sql, notificationId, {
     SELECT id, user_id, type, title, body, link
     FROM notifications WHERE id = ${notificationId} LIMIT 1
   `);
-  if (!notice) {
-    await finishOutboxEntry(sql, notificationId, "skipped", now);
-    return { status: "skipped", sent: 0, expired: 0 };
-  }
+  if (!notice) return { status: "skipped", sent: 0, expired: 0 };
 
   const userId = new Uuid(asId(notice.user_id));
   const preferenceKey = notificationPreferenceKey(asText(notice.type));
-  if (!preferenceKey) {
-    await finishOutboxEntry(sql, notificationId, "skipped", now);
-    return { status: "skipped", sent: 0, expired: 0 };
-  }
+  if (!preferenceKey) return { status: "skipped", sent: 0, expired: 0 };
 
   const preferences = firstRow(await sql`
     SELECT friend_requests, friend_accepted, messages, developer_replies,
@@ -154,7 +220,6 @@ async function deliverOne(sql, notificationId, {
   `);
   if (!preferences || preferences.push_enabled !== true ||
       preferences[preferenceKey] !== true) {
-    await finishOutboxEntry(sql, notificationId, "skipped", now);
     return { status: "skipped", sent: 0, expired: 0 };
   }
 
@@ -164,7 +229,6 @@ async function deliverOne(sql, notificationId, {
   `);
   if (!subscriptions.length) {
     await setPushDisabled(sql, userId, now);
-    await finishOutboxEntry(sql, notificationId, "skipped", now);
     return { status: "skipped", sent: 0, expired: 0 };
   }
 
@@ -182,9 +246,11 @@ async function deliverOne(sql, notificationId, {
 
   let sent = 0;
   let expired = 0;
-  let permanentError = null;
-  let transientError = null;
   for (const subscription of subscriptions) {
+    const subscriptionId = new Uuid(asId(subscription.id));
+    const claim = await claimSubscriptionAttempt(sql, notificationId, subscriptionId, now);
+    if (!claim) continue;
+
     const target = {
       endpoint: asText(subscription.endpoint),
       keys: {
@@ -198,45 +264,58 @@ async function deliverOne(sql, notificationId, {
         TTL: 24 * 60 * 60,
         urgency: "normal",
       });
+      await finishSubscriptionAttempt(
+        sql, notificationId, subscriptionId, "delivered", now,
+      );
       sent += 1;
     } catch (error) {
       if (isExpiredPushError(error)) {
         await sql`
-          DELETE FROM push_subscriptions WHERE id = ${new Uuid(asId(subscription.id))}
+          DELETE FROM push_subscriptions WHERE id = ${subscriptionId}
         `;
+        await finishSubscriptionAttempt(
+          sql, notificationId, subscriptionId, "expired", now,
+        );
         expired += 1;
-      } else if (isPermanentPushError(error)) {
-        permanentError ??= error;
       } else {
-        transientError ??= error;
+        const status = Number(error?.statusCode ?? error?.status) || 0;
+        const label = status
+          ? "push_delivery_http_" + status
+          : "push_delivery_network_error";
+        await retrySubscriptionAttempt(
+          sql, notificationId, subscriptionId, claim.attempts, now,
+          label, isPermanentPushError(error),
+        );
       }
     }
   }
 
-  if (transientError) {
-    const status = Number(transientError?.statusCode ?? transientError?.status) || 0;
-    return {
-      status: "retry", sent, expired,
-      error: status ? "push_delivery_http_" + status : "push_delivery_network_error",
-    };
+  const attemptRows = rows(await sql`
+    SELECT status, next_attempt_at
+    FROM push_delivery_attempts
+    WHERE notification_id = ${notificationId}
+  `);
+  const states = attemptRows.map(row => asText(row.status));
+  const hasPending = states.some(status => status === "pending" || status === "processing");
+  if (hasPending) {
+    return { status: "retry", sent, expired, error: "push_delivery_subscription_pending" };
   }
-  if (permanentError) {
-    const status = Number(permanentError?.statusCode ?? permanentError?.status) || 0;
-    return {
-      status: "permanent_error", sent, expired,
-      error: status ? "push_delivery_http_" + status : "push_delivery_failed",
-    };
-  }
+
   if (sent === 0 && expired > 0) {
     const remaining = rows(await sql`
       SELECT id FROM push_subscriptions WHERE user_id = ${userId}
     `);
     if (remaining.length === 0) await setPushDisabled(sql, userId, now);
   }
-  await finishOutboxEntry(sql, notificationId, "delivered", now);
-  return { status: "delivered", sent, expired };
-}
 
+  if (states.some(status => status === "delivered")) {
+    return { status: "delivered", sent, expired };
+  }
+  if (states.some(status => status === "failed")) {
+    return { status: "failed", sent, expired };
+  }
+  return { status: "skipped", sent, expired };
+}
 export async function processPushOutbox({
   sql, sendPush = sendNotification,
   vapidPublicKey = LEGACY_VAPID_PUBLIC_KEY,
@@ -275,13 +354,13 @@ export async function processPushOutbox({
       });
       summary.sent += result.sent;
       summary.expired += result.expired;
-      if (result.status === "retry" || result.status === "permanent_error") {
+      if (result.status === "retry") {
         const outcome = await retryOutboxEntry(
           sql, notificationId, claim.attempts, now, result.error,
-          result.status === "permanent_error",
         );
         summary[outcome] += 1;
       } else {
+        await finishOutboxEntry(sql, notificationId, result.status, now);
         summary[result.status] += 1;
       }
     } catch {
