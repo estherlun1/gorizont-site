@@ -1,8 +1,17 @@
 // Координаты отличий указаны в процентах относительно каждой картинки.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:"gorizont-auth-session"}});
+let supabasePromise = null;
+async function getSupabase() {
+ if (!supabasePromise) {
+  supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
+   createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
+   })
+  );
+ }
+ return supabasePromise;
+}
 async function submitDailyReward(gameSlug, score, statusElement) {
  try {
   if (window.GorizontYandexGameRewards) {
@@ -10,6 +19,7 @@ async function submitDailyReward(gameSlug, score, statusElement) {
    statusElement.textContent = window.GorizontYandexGameRewards.resultMessage(result);
    return;
   }
+  const supabase = await getSupabase();
   const {data:{session}} = await supabase.auth.getSession();
   if(!session?.access_token){statusElement.textContent="Войди в аккаунт, чтобы получить горизонтики.";return;}
   const response=await fetch(SUPABASE_URL+"/functions/v1/complete-daily-game",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify({game_slug:gameSlug,score,idempotency_key:crypto.randomUUID()})});
@@ -249,6 +259,7 @@ async function showNextHint() {
       }
       return;
     }
+    const supabase = await getSupabase();
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
       status.textContent = "Первые две подсказки бесплатны. Для следующих войди в аккаунт: они стоят 5, затем 10 горизонтиков.";
