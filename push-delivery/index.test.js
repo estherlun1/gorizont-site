@@ -19,7 +19,7 @@ function createSqlFixture({
   attempts = 0,
   preferences = {
     friend_requests: true, friend_accepted: true, messages: true,
-    developer_replies: true, admin_bug_reports: false, push_enabled: true,
+    developer_replies: true, admin_bug_reports: false, password_reset_requests: false, push_enabled: true,
   },
   subscriptions = [{
     id: SUBSCRIPTION_ID,
@@ -181,6 +181,7 @@ test("notification preference mapping covers every notification type", () => {
   assert.equal(notificationPreferenceKey("message"), "messages");
   assert.equal(notificationPreferenceKey("developer_reply"), "developer_replies");
   assert.equal(notificationPreferenceKey("admin_bug_report"), "admin_bug_reports");
+  assert.equal(notificationPreferenceKey("password_reset_request"), "password_reset_requests");
   assert.equal(notificationPreferenceKey("unknown"), null);
 });
 
@@ -459,4 +460,24 @@ test("Cloud Function entrypoint rejects missing invocation IAM token before open
   });
   await assert.rejects(handler({}, {}), /configuration is incomplete/);
   assert.equal(driverCreated, false);
+});
+
+
+test("sends a password reset request push only when the admin-specific preference is enabled", async () => {
+  const { sql, state } = createSqlFixture({
+    preferences: {
+      friend_requests: true, friend_accepted: true, messages: true,
+      developer_replies: true, admin_bug_reports: false,
+      password_reset_requests: true, push_enabled: true,
+    },
+  });
+  state.notification.type = "password_reset_request";
+  state.notification.title = "Запрос на восстановление пароля";
+  let sends = 0;
+  const summary = await processPushOutbox(workerArgs(sql, async () => {
+    sends += 1;
+    return { statusCode: 201 };
+  }));
+  assert.equal(summary.delivered, 1);
+  assert.equal(sends, 1);
 });
