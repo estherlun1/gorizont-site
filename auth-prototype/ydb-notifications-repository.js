@@ -233,7 +233,7 @@ export function createYdbNotificationsRepository(sql) {
               id, user_id, endpoint, p256dh, auth, user_agent, created_at, updated_at
             ) VALUES (
               ${new Uuid(randomUUID())}, ${userId}, ${subscription.endpoint},
-              ${subscription.p256dh}, ${subscription.auth}, ${subscription.userAgent},
+              ${subscription.p256dh}, ${subscription.auth}, ${new Optional(subscription.userAgent, new TextType())},
               ${now}, ${now}
             )
           `;
