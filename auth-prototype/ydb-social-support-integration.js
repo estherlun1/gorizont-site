@@ -233,6 +233,7 @@ try {
   assert.ok(own.requests.some(item => item.id === submitted.request.id));
   const adminList = await support.listAdminRequests({}, { userId: participants[2].id });
   assert.ok(adminList.requests.some(item => item.id === submitted.request.id));
+  await assertPushOutboxEntry(participants[2].uuid, "admin_bug_report");
   await assert.rejects(
     support.listAdminRequests({}, { userId: participants[0].id }),
     { code: "FORBIDDEN" },
