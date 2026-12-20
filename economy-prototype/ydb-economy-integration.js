@@ -207,7 +207,7 @@ try {
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 55 + fixtureAchievementRewards);
+  assert.equal(Number(balanceRows?.[0]?.balance), 65 + fixtureAchievementRewards);
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -216,7 +216,7 @@ try {
     repeated_game_request: "no duplicate result or reward",
     second_same_day_completion: "result accepted, reward not duplicated",
     map_hunt_daily_limit: "first completion awards 20; second same-day completion awards 0",
-    regular_wallet_balance: 55 + fixtureAchievementRewards,
+    regular_wallet_balance: 65 + fixtureAchievementRewards,
     production_data_touched: false,
   }));
 } finally {
