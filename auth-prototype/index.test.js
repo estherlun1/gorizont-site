@@ -1,15 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAuthCloudFunctionHandler } from "./index.js";
+import { AUTH_ROUTE_ALLOWLIST } from "./http-handler.js";
 
 const event = {
   version: "1.0",
-  path: "/auth/me",
-  httpMethod: "GET",
-  headers: { Origin: "https://gorizont.example" },
+  path: "/auth/login",
+  httpMethod: "POST",
+  headers: { Origin: "https://gorizont.example", "Content-Type": "application/json" },
+  body: JSON.stringify({ username: "test_user", password: "example-password" }),
 };
 
-test("creates a YDB repository using the invocation IAM token and closes the driver", async () => {
+const env = {
+  YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/test-db",
+  AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
+  AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
+  AUTH_ALLOWED_ORIGINS: "https://gorizont.example, https://staging.gorizont.example",
+};
+
+test("Auth function initializes only the password/session repository and enforces the Auth route allowlist", async () => {
   const calls = [];
   class FakeCredentialsProvider {
     constructor(options) { calls.push(["credentials", options.token]); }
@@ -25,24 +34,18 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     DriverClass: FakeDriver,
     AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
-    repositoryFactory(sql) { calls.push(["repository", sql]); return { marker: true }; },
-    economyRepositoryFactory(sql) { calls.push(["economyRepository", sql]); return { marker: "economy" }; },
-    supportRepositoryFactory(sql) { calls.push(["supportRepository", sql]); return { marker: "support" }; },
-    notificationsRepositoryFactory(sql) { calls.push(["notificationsRepository", sql]); return { marker: "notifications" }; },
-    socialRepositoryFactory(sql) { calls.push(["socialRepository", sql]); return { marker: "social" }; },
+    repositoryFactory(sql) { calls.push(["authRepository", sql]); return { marker: "auth" }; },
     httpHandlerFactory(repository, options) {
-      calls.push(["http", repository.marker, options.economyRepository.marker, options.supportRepository.marker, options.notificationsRepository.marker, options.socialRepository.marker, options.allowedOrigins, options.rateLimitSecret, options.csrfSecret]);
+      calls.push(["http", repository.marker, options.allowedRoutes, options.allowedOrigins,
+        options.rateLimitSecret, options.csrfSecret,
+        options.economyRepository, options.supportRepository,
+        options.notificationsRepository, options.socialRepository]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
       };
     },
-    env: {
-      YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/test-db",
-      AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
-      AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
-      AUTH_ALLOWED_ORIGINS: "https://gorizont.example, https://staging.gorizont.example",
-    },
+    env,
   });
 
   const result = await run(event, { token: { access_token: "invocation-iam-token", expires_in: 3600 } });
@@ -52,24 +55,23 @@ test("creates a YDB repository using the invocation IAM token and closes the dri
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
     ["ready"],
     ["query", true],
-    ["repository", "sql-client"],
-    ["economyRepository", "sql-client"],
-    ["supportRepository", "sql-client"],
-    ["notificationsRepository", "sql-client"],
-    ["socialRepository", "sql-client"],
-    ["http", true, "economy", "support", "notifications", "social", ["https://gorizont.example", "https://staging.gorizont.example"], "test-only-rate-limit-secret-at-least-32-bytes", "test-only-csrf-hmac-secret-with-at-least-32-bytes"],
+    ["authRepository", "sql-client"],
+    ["http", "auth", AUTH_ROUTE_ALLOWLIST,
+      ["https://gorizont.example", "https://staging.gorizont.example"],
+      env.AUTH_RATE_LIMIT_HMAC_KEY, env.AUTH_CSRF_HMAC_KEY,
+      undefined, undefined, undefined, undefined],
     ["close"],
   ]);
 });
 
-test("does not create a driver when connection settings or IAM token are missing", async () => {
+test("Auth function does not create a driver when connection settings or IAM token are missing", async () => {
   let driverCreated = false;
   class FakeDriver {
     constructor() { driverCreated = true; }
   }
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
-    env: { YDB_CONNECTION_STRING: "grpcs://example.test/db", AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes" },
+    env: { YDB_CONNECTION_STRING: "grpcs://example.test/db", AUTH_RATE_LIMIT_HMAC_KEY: env.AUTH_RATE_LIMIT_HMAC_KEY },
   });
   const result = await run(event, {});
   assert.equal(result.statusCode, 503);
@@ -77,7 +79,7 @@ test("does not create a driver when connection settings or IAM token are missing
   assert.equal(JSON.parse(result.body).error, "Сервис авторизации временно недоступен.");
 });
 
-test("hides YDB connection errors and still closes the driver", async () => {
+test("Auth function hides YDB connection errors and still closes the driver", async () => {
   let closed = false;
   class FakeCredentialsProvider {}
   class FakeDriver {
@@ -88,12 +90,7 @@ test("hides YDB connection errors and still closes the driver", async () => {
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
     AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
-    env: {
-      YDB_CONNECTION_STRING: "grpcs://example.test/db",
-      AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
-      AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
-      AUTH_ALLOWED_ORIGINS: "https://gorizont.example",
-    },
+    env,
   });
   const result = await run(event, { token: { access_token: "token" } });
   assert.equal(result.statusCode, 503);
