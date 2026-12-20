@@ -47,6 +47,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/admin/password-reset-requests", ["GET", "POST"]],
   ["/auth/update-nickname", ["POST"]],
   ["/economy/daily-game", ["POST"]],
+  ["/economy/me/transactions", ["GET"]],
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
   ["/economy/admin/penalty", ["POST"]],
@@ -583,7 +584,12 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         const principal = { userId: identity.user_id };
         const rateIdentity = { userId: identity.user_id };
-        if (path === "/economy/daily-game") {
+        if (path === "/economy/me/transactions" && method === "GET") {
+        const identity = await cookieIdentity(event, repository);
+        await enforceRateLimit("economyRead", { userId: identity.user_id });
+        return response(200, await economyRepository.listOwnTransactions({}, { userId: identity.user_id }), origin, allowedOrigins);
+      }
+      if (path === "/economy/daily-game") {
           await enforceRateLimit("economyWrite", rateIdentity);
           if (typeof body.game_slug !== "string" || !Number.isInteger(body.score) ||
               typeof body.idempotency_key !== "string") throw httpError("Некорректные данные результата игры.", 400);
