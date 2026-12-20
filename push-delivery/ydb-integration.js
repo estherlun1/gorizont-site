@@ -103,7 +103,16 @@ try {
   `;
   assert.equal(outboxRows?.[0]?.[0]?.status, "delivered");
   assert.equal(Number(outboxRows[0][0].attempts), 1);
-  console.log("progress: worker delivered the synthetic queue item and marked it delivered");
+  const attemptRows = await sql`
+    SELECT status, attempts
+    FROM push_delivery_attempts
+    WHERE notification_id = ${notificationId}
+      AND subscription_id = ${subscriptionId}
+    LIMIT 1
+  `;
+  assert.equal(attemptRows?.[0]?.[0]?.status, "delivered");
+  assert.equal(Number(attemptRows[0][0].attempts), 1);
+  console.log("progress: worker delivered the synthetic queue item and its device attempt");
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -115,6 +124,7 @@ try {
   }));
 } finally {
   if (driverReady) {
+    await sql`DELETE FROM push_delivery_attempts WHERE notification_id = ${notificationId}`;
     await sql`DELETE FROM push_delivery_outbox WHERE notification_id = ${notificationId}`;
     await sql`DELETE FROM push_subscriptions WHERE id = ${subscriptionId}`;
     await sql`DELETE FROM notifications WHERE id = ${notificationId}`;
