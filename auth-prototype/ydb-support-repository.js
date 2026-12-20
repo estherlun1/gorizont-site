@@ -4,6 +4,10 @@ import { Uuid } from "@ydbjs/value/primitive";
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
 function asId(value) { return value == null ? null : String(value); }
+function asUuid(value) {
+  const id = asId(value);
+  return id == null ? null : new Uuid(id);
+}
 function httpDomainError(message, code) {
   const error = new Error(message);
   error.code = code;
@@ -49,10 +53,14 @@ function replyRow(row) {
   };
 }
 async function createNotification(tx, { userId, actorId, type, title, body, link, defaultEnabled = false }) {
+  // Values read back from YDB are not guaranteed to be accepted as query
+  // parameters unchanged. Re-wrap UUIDs before using them in another query.
+  const notificationUserId = asUuid(userId);
+  const notificationActorId = asUuid(actorId);
   const prefs = firstRow(await tx`
     SELECT friend_requests, friend_accepted, messages, developer_replies,
            admin_bug_reports, push_enabled
-    FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
+    FROM notification_preferences WHERE user_id = ${notificationUserId} LIMIT 1
   `);
   const preferenceColumn = ({
     friend_request: "friend_requests",
@@ -65,7 +73,7 @@ async function createNotification(tx, { userId, actorId, type, title, body, link
   if (!enabled) return false;
   await tx`
     INSERT INTO notifications (id, user_id, actor_id, type, title, body, link, read_at, created_at)
-    VALUES (${new Uuid(randomUUID())}, ${userId}, ${actorId}, ${type},
+    VALUES (${new Uuid(randomUUID())}, ${notificationUserId}, ${notificationActorId}, ${type},
       ${title.slice(0, 120)}, ${body.slice(0, 500)}, ${link}, NULL, ${new Date()})
   `;
   return true;
