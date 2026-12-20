@@ -45,6 +45,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/admin/reset-password", ["POST"]],
   ["/auth/password-reset-requests", ["POST"]],
   ["/auth/admin/password-reset-requests", ["GET", "POST"]],
+  ["/auth/update-nickname", ["POST"]],
   ["/economy/daily-game", ["POST"]],
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
@@ -72,7 +73,6 @@ const ROUTE_METHODS = new Map([
   ["/social/friends/requests", ["POST"]],
   ["/social/friends/requests/respond", ["POST"]],
   ["/social/friends/profile", ["POST"]],
-  ["/social/nickname", ["POST"]],
   ["/social/achievements", ["GET"]],
  ]);
 
@@ -89,14 +89,12 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/admin/reset-password",
   "/auth/password-reset-requests",
   "/auth/admin/password-reset-requests",
+  "/auth/update-nickname",
 ]);
 
-// These routes are intentionally deferred until their service boundaries are
-// implemented: avatar upload uses the dedicated Object Storage identity, and
-// nickname mutation changes auth_identity_keys.
+// Avatar upload remains deferred until the dedicated Object Storage Function is deployed.
 const DEFERRED_APP_ROUTES = new Set([
   "/profile/me/avatar",
-  "/social/nickname",
 ]);
 
 export const APP_ROUTE_ALLOWLIST = Object.freeze(
@@ -398,6 +396,12 @@ export function createAuthHttpHandler(repository, options = {}) {
           success: true, csrf_token: createCsrfToken(identity.session_id, csrfSecret),
         }, origin, allowedOrigins);
       }
+      if (path === "/auth/update-nickname") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("socialWrite", { userId: identity.user_id });
+        const result = await repository.updateOwnNickname(body, identity.user_id);
+        return response(200, result, origin, allowedOrigins);
+      }
       if (path === "/auth/change-password") {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("changePassword", { userId: identity.user_id });
@@ -505,10 +509,6 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (path === "/social/friends/profile" && method === "POST") {
           await enforceRateLimit("socialRead", { userId: identity.user_id });
           return response(200, await socialRepository.getFriendProgress(body, principal), origin, allowedOrigins);
-        }
-        if (path === "/social/nickname" && method === "POST") {
-          await enforceRateLimit("socialWrite", { userId: identity.user_id });
-          return response(200, await socialRepository.updateNickname(body, principal), origin, allowedOrigins);
         }
         if (path === "/social/achievements" && method === "GET") {
           await enforceRateLimit("socialRead", { userId: identity.user_id });
