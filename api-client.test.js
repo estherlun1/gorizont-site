@@ -127,3 +127,46 @@ test("admin economy methods send the snake_case contract expected by the YDB API
     idempotency_key: "penalty-key-12345678",
   });
 });
+
+
+test("support API methods use the YDB request routes and preserve the request contract", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-support-token-123456789" });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+  await api.supportRequests();
+  await api.submitSupportRequest({
+    category: "bug", topic: "Ошибка", description: "Описание проблемы",
+    attachment_url: "https://disk.yandex.ru/d/example",
+  });
+  await api.adminSupportRequests();
+  await api.adminUpdateSupportRequest({
+    request_id: "request-id", status: "in_progress", admin_note: "Проверяем",
+  });
+  await api.adminReplyToSupportRequest({
+    request_id: "request-id", message: "Ответ администрации",
+  });
+
+  const requests = calls.filter(call => call.url.includes("/support/"));
+  assert.deepEqual(requests.map(call => call.options.method), [
+    "GET", "POST", "GET", "PATCH", "POST",
+  ]);
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    category: "bug", topic: "Ошибка", description: "Описание проблемы",
+    attachment_url: "https://disk.yandex.ru/d/example",
+  });
+  assert.deepEqual(JSON.parse(requests[3].options.body), {
+    request_id: "request-id", status: "in_progress", admin_note: "Проверяем",
+  });
+  assert.deepEqual(JSON.parse(requests[4].options.body), {
+    request_id: "request-id", message: "Ответ администрации",
+  });
+  assert.ok(requests.filter(call => ["POST", "PATCH"].includes(call.options.method))
+    .every(call => call.options.headers.get("X-CSRF-Token") === "csrf-support-token-123456789"));
+});
