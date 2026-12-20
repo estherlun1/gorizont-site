@@ -248,7 +248,7 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
   await api.myAchievements();
   await api.recordAchievementEvent("letter_opened", "letter-event-2026-12-20");
 
-  const requests = calls.filter(call => call.url.includes("/social/") || call.url.includes("/economy/achievement"));
+  const requests = calls.filter(call => call.url.includes("/social/") || call.url.includes("/auth/update-nickname") || call.url.includes("/economy/achievement"));
   assert.deepEqual(requests.map(call => call.options.method), [
     "POST", "GET", "GET", "GET", "POST", "POST", "POST", "POST", "GET", "POST",
   ]);
