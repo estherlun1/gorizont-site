@@ -199,3 +199,62 @@ test("a request can only be answered by its recipient and only once", async () =
     { statusCode: 404 },
   );
 });
+
+
+test("friend profile returns character, combined balance and visible achievement progress only to a friend", async () => {
+  const ACH_ID = "00000000-0000-4000-8000-000000000005";
+  const SECRET_ID = "00000000-0000-4000-8000-000000000006";
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM participant_friends")) return result([{ user_low: USER_ID, user_high: FRIEND_ID }]);
+    if (queryText.includes("FROM participants")) return result([{
+      id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома",
+      avatar_url: "https://storage.example/avatar.webp",
+      avatar_config: JSON.stringify({ character: "misha", personality: { primary: "curious", secondary: "calm" } }),
+    }]);
+    if (queryText.includes("SUM(amount) AS balance")) return result([{ balance: 135 }]);
+    if (queryText.includes("FROM achievements")) return result([
+      {
+        id: ACH_ID, name: "Первый шаг", description: "Начало пути",
+        reward_points: 10, category: "games", icon_path: "assets/achievements/first-look.png",
+        is_secret: false, hint: null, sort_order: 1, criteria: JSON.stringify({ thresholds: [1, 5, 10] }),
+      },
+      {
+        id: SECRET_ID, name: "Тайна", description: "Секрет",
+        reward_points: 20, category: "secret", icon_path: null,
+        is_secret: true, hint: "Ищи подсказки", sort_order: 2, criteria: "{}",
+      },
+    ]);
+    if (queryText.includes("FROM achievement_progress")) {
+      return result([{ achievement_id: ACH_ID, progress: 5, level: 1 }]);
+    }
+    if (queryText.includes("FROM participant_achievements")) {
+      return result([{ achievement_id: ACH_ID, level: 1, earned_at: new Date() }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.getFriendProgress({ participant_id: FRIEND_ID }, { userId: USER_ID });
+
+  assert.equal(response.person.nickname, "Ромашка");
+  assert.equal(response.person.avatar_config.character, "misha");
+  assert.equal(response.balance, 135);
+  assert.equal(response.achievements.length, 2);
+  assert.equal(response.achievements[0].unlocked, true);
+  assert.equal(response.achievements[0].progress, 5);
+  assert.deepEqual(response.achievements[0].thresholds, [1, 5, 10]);
+  assert.equal(response.achievements[1].name, "Секретное достижение");
+  assert.equal(response.achievements[1].description, "Ищи подсказки");
+});
+
+test("friend profile is not exposed to a participant without a friendship link", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM participant_friends")) return result();
+    throw new Error("Profile data must not be queried");
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  await assert.rejects(
+    repository.getFriendProgress({ participant_id: FRIEND_ID }, { userId: USER_ID }),
+    { statusCode: 403 },
+  );
+  assert.equal(mock.calls.length, 1);
+});
