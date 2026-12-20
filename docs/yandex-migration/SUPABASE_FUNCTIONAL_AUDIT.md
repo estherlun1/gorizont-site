@@ -491,9 +491,9 @@ Yandex Assistant назначил storage.editor на ресурс bucket ID e3e
 
 - bucket created and verified;
 - runtime service account created;
-- bucket-level storage.editor binding independently verified; replacement with storage.uploader is pending;
+- bucket-level storage.editor binding independently verified again by read-only audit run #6 (50639810039), job 156257228112; workflow emitted a warning that editor can delete the bucket; replacement with storage.uploader is pending;
 - avatar upload code now uses a stable per-user object key and has no DELETE call;
-- latest auth workflow run #200: 98/98 tests passed;
+- auth workflow run #200 (50639683034), job 156256848343: 98/98 tests passed;
 - no runtime service account attached to Cloud Function;
 - no live or test avatar objects uploaded;
 - no Cloud Function / API Gateway created;
@@ -502,7 +502,7 @@ Yandex Assistant назначил storage.editor на ресурс bucket ID e3e
 
 ## 19. Изменение схемы загрузки аватаров на постоянный ключ без DELETE
 
-Дата: 2026-12-20. Ветка: feat/yandex-serverless-migration.
+Дата: 2026-12-20. Ветка: feat/yandex-serverless-migration. Последний коммит с изменениями кода тестов: d855c2e41a0d134b1a6bfa743ad50495070c1b3c.
 
 ### Изменения в коде
 
@@ -540,3 +540,8 @@ GitHub Actions workflow: Test YDB auth prototype, run #200, ID 50639683034; job 
 3. После проверки назначить этой учётной записи роль для доступа к YDB отдельно и проверить минимальные полномочия; не добавлять её к каталогу заранее.
 4. Затем развернуть тестовую Cloud Function на YDB gorizont-test и проверить реальный PUT/overwrite на синтетическом тестовом объекте. Никаких настоящих аватаров не загружать до прохождения тестов.
 5. После этого отдельно подключать frontend; production Supabase остаётся действующим до завершения всей миграции.
+
+
+### Контроль IAM после изменения audit workflow
+
+GitHub Actions audit run #6, ID 50639810039, job 156257228112, завершился success. Полный `Bucket.ListAccessBindings` снова вернул ровно одну прямую binding `storage.editor` для `gorizont-avatar-runtime` на бакете `gorizont-avatars`; в workflow специально выведено warning, что роль всё ещё позволяет удалить бакет. Никаких изменений ресурсов workflow не делал. Проверка уже умеет принимать `storage.editor` или `storage.uploader`, но ожидаемый конечный результат следующего шага — `storage.uploader`.
