@@ -168,3 +168,25 @@ test("push subscriptions reject insecure or unsupported provider endpoints befor
   );
   assert.equal(called, false);
 });
+
+
+test("push can be disabled from settings even when this browser has no local subscription", async () => {
+  const state = {
+    friend_requests: true, friend_accepted: true, messages: true,
+    developer_replies: true, admin_bug_reports: false, push_enabled: true,
+    updated_at: new Date(),
+  };
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM notification_preferences")) return result([{ ...state }]);
+    if (queryText.includes("UPDATE notification_preferences")) {
+      if (queryText.includes("SET push_enabled =")) state.push_enabled = false;
+      return result();
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbNotificationsRepository(mock.sql);
+  const response = await repository.updatePreference(
+    { key: "push_enabled", value: false }, { userId: USER_ID },
+  );
+  assert.equal(response.preferences.push_enabled, false);
+});
