@@ -109,14 +109,21 @@ repeating-linear-gradient(45deg,#ffffff08 0 2px,transparent 2px 12px);z-index:20
   <div class="tutorial-controls"><b>Управление:</b> WASD или стрелки на клавиатуре. На телефоне — экранные кнопки. <b>Цель:</b> найди выход и постарайся собрать 10 звёзд.</div>
   <p style="margin:12px 0 18px"><button id="go">Начать приключение</button></p>
 </div></div><div id="hint" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);padding:12px 18px;border-radius:14px;background:#123e35ed;border:1px solid #e5c17b;color:#fff1d5;font: bold 14px Arial;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center;max-width:85vw"></div><div id="touch"><button class="up" data-d="up">▲</button><button class="left" data-d="left">◀</button><button class="down" data-d="down">▼</button><button class="right" data-d="right">▶</button></div>
+<script type="module" src="./game-rewards-entry.js?v=20261221-yandex-preview"></script>
 <script type="module">
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
-});
+let supabasePromise = null;
+async function getSupabase() {
+ if (!supabasePromise) {
+  supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
+   createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
+   })
+  );
+ }
+ return supabasePromise;
+}
 
 (()=>{const c=document.querySelector('#c'),g=c.getContext('2d'),panel=document.querySelector('#panel');let W,H,D,N=41,M=[],p={x:1.5,y:1.5},exit,items=[],traps=[],potions=[],lives=3,score=0,secs=0,active=false,last=0,keys={},touch={},cool=0,speedUntil=0,phaseUntil=0,revealUntil=0,hintTimer=0,completionKey=null,rewardRequestStarted=false,mazeTrapHits=0,mazePotionsUsed=new Set();
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]],$=s=>document.querySelector(s);
@@ -269,6 +276,7 @@ async function submitMazeResult(){
    if(message)message.textContent=window.GorizontYandexGameRewards.resultMessage(result);
    return;
   }
+  const supabase=await getSupabase();
   const sessionResult=await supabase.auth.getSession();
   const session=sessionResult.data&&sessionResult.data.session;
   if(!session||!session.access_token){if(message)message.textContent='Лабиринт пройден! Чтобы получить горизонтики, войди в аккаунт и пройди игру ещё раз.';return;}
@@ -360,6 +368,6 @@ g.restore();let v=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.m
 function loop(t){if(!active)return;let dt=Math.min(.05,(t-last)/1000);last=t;update(dt);draw();if(active)requestAnimationFrame(loop)}
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code.startsWith('Arrow'))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);addEventListener('blur',()=>{keys={};touch={}});document.querySelectorAll('#touch button').forEach(b=>{let d=b.dataset.d;b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('selectstart',e=>e.preventDefault());b.onpointerdown=e=>{e.preventDefault();touch[d]=true;try{b.setPointerCapture(e.pointerId)}catch(_){}};['pointerup','pointercancel','lostpointercapture','pointerleave'].forEach(v=>b.addEventListener(v,()=>touch[d]=false))});setupTutorial();chooseArt();draw();
 })();
-</script><script src="achievement-tracker.js?v=20261125-achievements-fixed"></script> <script type="module" src="./notifications.js?v=20261204b"></script>
+</script><script type="module" src="./achievement-tracker-entry.js?v=20261221-yandex-preview"></script> <script type="module" src="./notifications-entry.js?v=20261221-yandex-preview"></script>
 <script src="./sound-player.js?v=20261204" defer></script>
 </html>
