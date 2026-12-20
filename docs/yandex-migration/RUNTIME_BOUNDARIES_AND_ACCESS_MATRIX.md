@@ -174,3 +174,40 @@ Application API сначала проверяет cookie-session и CSRF, зат
 - Не запускать функции с реальными пользовательскими данными.
 - Не менять Supabase production, frontend DNS или домен.
 - Не создавать постоянные VM, NAT Gateway или платные always-on ресурсы.
+
+
+## 10. Реализация первого code split на ветке (2026-12-20)
+
+Новый service account:
+- `gorizont-auth-runtime`: `ajemq3g7s6634k97a231`; ACTIVE; currently no roles, no DB binding, no keys.
+
+Кодовые точки входа:
+- Auth Function: `auth-prototype/index.js` → `handler` (`index.handler`).
+- App API Function: `auth-prototype/api-index.js` → `handler` (`api-index.handler`).
+
+Оба используют общий HTTP handler, но с разными статическими allowlists:
+- `AUTH_ROUTE_ALLOWLIST` — только регистрации, входа, refresh/logout, смены пароля, смены временного пароля и административного сброса пароля.
+- `APP_ROUTE_ALLOWLIST` — бизнес API, профиль, access, economy, support, notifications, friends/social; маршруты, требующие password/account access, блокируются на уровне handler до вызова repository methods.
+
+App API использует `ydb-app-session-repository.js`. У него нет методов:
+- чтения/изменения `accounts`;
+- чтения/изменения `auth_identity_keys`;
+- регистрации и проверки password hashes;
+- создания/ротации/отзыва auth sessions;
+- смены/сброса паролей.
+
+В App API намеренно пока не включены `/profile/me/avatar` и `/social/nickname`:
+- avatar upload должен идти через отдельную Avatar Storage Function под `gorizont-avatar-runtime` с internal IAM invocation;
+- nickname changes требуют записи в `auth_identity_keys`; сначала их нужно перенести за Auth service boundary.
+
+App API читает `auth_sessions` (только для проверки сессионных hash/metadata), `participants` и `staff_profiles`, а также обновляет `auth_rate_limits`. Это нужно явно отразить в будущем ACL. Рассмотреть Auth introspection / short-lived signed assertion, чтобы не предоставлять API прямой SELECT к полной таблице сессий.
+
+Code split не означает deployment:
+- Cloud Functions не создавались;
+- API Gateway не создавался;
+- IAM/table ACL для Auth SA не назначались;
+- API SA сохраняет только database-scoped `ydb.auditor`;
+- avatar SA сохраняет bucket-scoped `storage.uploader`, YDB binding отсутствует;
+- frontend и production Supabase не менялись.
+
+До назначения row-level ACL провести positive/negative YDB integration tests под каждой runtime identity и убедиться, что таблица `accounts` недоступна App API.
