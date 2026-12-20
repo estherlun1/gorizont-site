@@ -28,7 +28,7 @@ test("Yandex notification center preserves VAPID key and uses low-cost count pol
   assert.ok(legacyKey, "legacy public VAPID key should exist");
   assert.equal(nextKey, legacyKey);
   assert.match(next, /setInterval\(async\s*\(\)\s*=>/);
-  assert.match(next, /\},\s*120000\)/);
+  assert.match(next, /\},\s*300000\)/);
   assert.match(next, /api\.notificationCount\(\)/);
   assert.match(next, /addEventListener\("visibilitychange"/);
   assert.match(next, /addEventListener\("focus"/);
