@@ -834,3 +834,33 @@ test("social routes reject unauthenticated requests before calling the social re
   assert.equal(response.statusCode, 401);
   assert.equal(called, false);
 });
+
+
+test("route allowlist prevents Auth-only and deferred routes from running in the App API", async () => {
+  const repository = {
+    async findAccountByUsername() { throw new Error("account repository must not be reached"); },
+    async consumeRateLimit() { return 1; },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET,
+    allowedRoutes: ["/profile/me", "/economy/daily-game"],
+  }));
+
+  const blockedLogin = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password: "example-password",
+  }));
+  assert.equal(blockedLogin.statusCode, 404);
+
+  const blockedAvatar = await handler(event("POST", "/profile/me/avatar", {}));
+  assert.equal(blockedAvatar.statusCode, 404);
+
+  const blockedNickname = await handler(event("POST", "/social/nickname", { nickname: "new-name" }));
+  assert.equal(blockedNickname.statusCode, 404);
+
+  const blockedPreflight = await handler(event("OPTIONS", "/auth/login"));
+  assert.equal(blockedPreflight.statusCode, 404);
+
+  const allowedProfileRoute = await handler(event("GET", "/profile/me"));
+  assert.equal(allowedProfileRoute.statusCode, 401);
+  assert.notEqual(allowedProfileRoute.statusCode, 404);
+});
