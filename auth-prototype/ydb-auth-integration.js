@@ -9,6 +9,7 @@ import { loginWithLegacyBcrypt, registerParticipant, changeParticipantPassword, 
 import { logoutWithAccessToken, refreshSession, validateAccessToken } from "./session-core.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
 import { createYdbSupportRepository } from "./ydb-support-repository.js";
+import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
@@ -222,6 +223,7 @@ try {
 
   // Support requests: exercise the new YDB repository using only the synthetic participant/admin.
   const supportRepository = createYdbSupportRepository(sql);
+  const notificationsRepository = createYdbNotificationsRepository(sql);
   await sql`
     INSERT INTO notification_preferences
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
@@ -295,6 +297,86 @@ try {
     { code: "SUPPORT_RATE_LIMIT" },
   );
 
+  // Notification center: defaults, ownership, unread tracking, preferences and browser push subscriptions.
+  const defaultPreferences = await notificationsRepository.getPreferences({}, { userId: registeredUserId });
+  assert.equal(defaultPreferences.preferences.friend_requests, true);
+  assert.equal(defaultPreferences.preferences.friend_accepted, true);
+  assert.equal(defaultPreferences.preferences.messages, true);
+  assert.equal(defaultPreferences.preferences.developer_replies, true);
+  assert.equal(defaultPreferences.preferences.admin_bug_reports, false);
+  assert.equal(defaultPreferences.preferences.push_enabled, false);
+
+  const changedPreferences = await notificationsRepository.updatePreference(
+    { key: "friend_requests", value: false }, { userId: registeredUserId },
+  );
+  assert.equal(changedPreferences.preferences.friend_requests, false);
+  await assert.rejects(
+    notificationsRepository.updatePreference(
+      { key: "admin_bug_reports", value: true }, { userId: registeredUserId },
+    ),
+    { statusCode: 403 },
+  );
+  const adminPreferences = await notificationsRepository.updatePreference(
+    { key: "admin_bug_reports", value: true }, { userId: staffOnlyId },
+  );
+  assert.equal(adminPreferences.preferences.admin_bug_reports, true);
+
+  const participantNotifications = await notificationsRepository.listOwnNotifications(
+    {}, { userId: registeredUserId },
+  );
+  assert.ok(participantNotifications.notifications.some(item => item.type === "developer_reply"));
+  assert.ok(participantNotifications.unread_count >= 1);
+  const ownNotice = participantNotifications.notifications.find(item => item.type === "developer_reply");
+  const readByWrongUser = await notificationsRepository.markNotificationRead(
+    { notification_id: ownNotice.id }, { userId: staffOnlyId },
+  );
+  assert.equal(readByWrongUser.updated, false, "users cannot mark another account's notification as read");
+  const markedRead = await notificationsRepository.markNotificationRead(
+    { notification_id: ownNotice.id }, { userId: registeredUserId },
+  );
+  assert.equal(markedRead.updated, true);
+  const markedAll = await notificationsRepository.markAllNotificationsRead(
+    {}, { userId: registeredUserId },
+  );
+  assert.ok(markedAll.updated_count >= 0);
+  const afterRead = await notificationsRepository.listOwnNotifications(
+    {}, { userId: registeredUserId },
+  );
+  assert.equal(afterRead.unread_count, 0);
+
+  const pushEndpoint = "https://fcm.googleapis.com/fcm/send/ci-" + randomBytes(12).toString("hex");
+  const pushKeys = {
+    p256dh: "p256dh-example-key-1234567890",
+    auth: "auth-example-key-1234567890",
+  };
+  const savedPush = await notificationsRepository.savePushSubscription({
+    endpoint: pushEndpoint, keys: pushKeys, user_agent: "YDB integration test",
+  }, { userId: registeredUserId });
+  assert.equal(savedPush.push_enabled, true);
+  await assert.rejects(
+    notificationsRepository.savePushSubscription({
+      endpoint: pushEndpoint, keys: pushKeys,
+    }, { userId: staffOnlyId }),
+    { statusCode: 409 },
+  );
+  const subscriptionRows = await sql`
+    SELECT id FROM push_subscriptions
+    WHERE user_id = ${new Uuid(registeredUserId)} AND endpoint = ${pushEndpoint}
+  `;
+  assert.equal(subscriptionRows[0].length, 1);
+  const removedPush = await notificationsRepository.removePushSubscription(
+    { endpoint: pushEndpoint }, { userId: registeredUserId },
+  );
+  assert.equal(removedPush.push_enabled, false);
+  const afterPushRemoval = await notificationsRepository.getPreferences(
+    {}, { userId: registeredUserId },
+  );
+  assert.equal(afterPushRemoval.preferences.push_enabled, false);
+  const remainingSubscription = await sql`
+    SELECT id FROM push_subscriptions WHERE endpoint = ${pushEndpoint}
+  `;
+  assert.equal(remainingSubscription[0].length, 0);
+
   console.log(JSON.stringify({
     integration: "passed",
     fixture: "temporary synthetic accounts only",
@@ -313,6 +395,9 @@ try {
     support_attachment_allowlist: "passed",
     support_daily_limit: "passed",
     support_admin_role_guard: "passed",
+    notification_list_read_and_ownership: "passed",
+    notification_preferences_and_admin_guard: "passed",
+    push_subscription_save_remove: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -341,6 +426,7 @@ try {
     if (registeredUserId) {
       const registeredUuid = new Uuid(registeredUserId);
       await sql`DELETE FROM notifications WHERE user_id = ${registeredUuid} OR actor_id = ${registeredUuid}`;
+      await sql`DELETE FROM push_subscriptions WHERE user_id = ${registeredUuid}`;
       await sql`DELETE FROM notification_preferences WHERE user_id = ${registeredUuid}`;
       await sql`DELETE FROM auth_sessions WHERE user_id = ${registeredUuid}`;
       await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(registeredUserId)}`;
@@ -350,6 +436,7 @@ try {
     if (staffOnlyId) {
       const staffUuid = new Uuid(staffOnlyId);
       await sql`DELETE FROM notifications WHERE user_id = ${staffUuid} OR actor_id = ${staffUuid}`;
+      await sql`DELETE FROM push_subscriptions WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM notification_preferences WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM auth_sessions WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM auth_identity_keys WHERE user_id = ${staffUuid}`;
