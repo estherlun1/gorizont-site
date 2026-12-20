@@ -12,7 +12,7 @@ const [html, entry, ui, apiClient] = await Promise.all([
 
 test("main page loads the backend selector without changing the default backend", () => {
   assert.match(html, /src="auth-entry\.js\?v=/);
-  assert.match(entry, /authBackend === "yandex"/);
+  assert.match(entry, /requestedBackend === "yandex"/);
   assert.match(entry, /import\("\.\/auth-ui-yandex\.js"\)/);
   assert.match(entry, /import\("\.\/auth-ui\.js"\)/);
   assert.doesNotMatch(entry, /createClient|SUPABASE_URL/);
