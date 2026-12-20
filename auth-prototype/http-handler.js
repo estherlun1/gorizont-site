@@ -63,6 +63,7 @@ const ROUTE_METHODS = new Map([
   ["/social/friends/requests/outgoing", ["GET"]],
   ["/social/friends/requests", ["POST"]],
   ["/social/friends/requests/respond", ["POST"]],
+  ["/social/friends/profile", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -441,6 +442,10 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (path === "/social/friends/requests/respond" && method === "POST") {
           await enforceRateLimit("socialWrite", { userId: identity.user_id });
           return response(200, await socialRepository.respondFriendRequest(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends/profile" && method === "POST") {
+          await enforceRateLimit("socialRead", { userId: identity.user_id });
+          return response(200, await socialRepository.getFriendProgress(body, principal), origin, allowedOrigins);
         }
       }
 
