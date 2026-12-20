@@ -1,15 +1,21 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: false,
-    storageKey: "gorizont-auth-session"
+let supabasePromise = null;
+async function getSupabase() {
+  if (!supabasePromise) {
+    supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
+      createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: false,
+          storageKey: "gorizont-auth-session"
+        }
+      })
+    );
   }
-});
+  return supabasePromise;
+}
 
 (function () {
   var TOWEL = '<svg viewBox="0 0 40 40"><rect x="8" y="3" width="24" height="34" rx="3" fill="#8fbcec"/><rect x="8" y="12" width="24" height="5" fill="#fff"/><rect x="8" y="23" width="24" height="5" fill="#fff"/></svg>';
@@ -129,6 +135,7 @@ var packedItems = [];
         return;
       }
 
+      var supabase = await getSupabase();
       var sessionResult = await supabase.auth.getSession();
       var session = sessionResult.data && sessionResult.data.session;
 
