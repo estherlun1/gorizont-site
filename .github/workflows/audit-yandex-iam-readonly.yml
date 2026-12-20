@@ -102,6 +102,30 @@ jobs:
                 echo "::error::Bucket exists, but one or more settings differ from the approved configuration. No changes were made."
                 exit 1
               fi
+
+              echo "=== Bucket IAM access bindings (read-only) ==="
+              BINDINGS_JSON="$RUNNER_TEMP/gorizont-avatars-access-bindings.json"
+              curl --fail-with-body --silent --show-error \
+                -H "Authorization: Bearer $YC_IAM_TOKEN" \
+                "https://storage.api.cloud.yandex.net/storage/v1/buckets/e3ehe5n8qa11a0ka795j:listAccessBindings?pageSize=1000" \
+                > "$BINDINGS_JSON"
+              jq '{accessBindings, nextPageToken}' "$BINDINGS_JSON"
+
+              echo "=== Validate runtime service-account bucket binding ==="
+              if jq -e '
+                ((.nextPageToken // "") == "") and
+                ([.accessBindings[]? | select(
+                  .roleId == "storage.editor" and
+                  .subject.id == "aje56djkuam467nvcdjs" and
+                  .subject.type == "serviceAccount"
+                )] | length == 1) and
+                ([.accessBindings[]? | select(.subject.id == "aje56djkuam467nvcdjs")] | length == 1)
+              ' "$BINDINGS_JSON" >/dev/null; then
+                echo "PASS: gorizont-avatar-runtime has exactly one direct bucket binding: storage.editor."
+              else
+                echo "::error::Runtime service-account bucket IAM bindings differ from the expected single storage.editor binding. No changes were made."
+                exit 1
+              fi
             else
               echo "::error::gorizont-avatars is not listed in the target folder."
               exit 1
