@@ -253,7 +253,14 @@ try {
   const afterReply = await support.listOwnRequests({}, { userId: participants[0].id });
   assert.ok(afterReply.replies.some(item => item.message === "Тестовый ответ администратора."));
   await assertPushOutboxEntry(participants[0].uuid, "developer_reply");
-  console.log("progress: support request, admin note, reply and notification checks passed");
+  const participantUnread = await notifications.unreadCount({}, { userId: participants[0].id });
+  assert.equal(participantUnread.success, true);
+  assert.ok(participantUnread.unread_count >= 2,
+    "participant unread count should include the accepted-friend and admin-reply notices");
+  const adminUnread = await notifications.unreadCount({}, { userId: participants[2].id });
+  assert.ok(adminUnread.unread_count >= 1,
+    "admin unread count should include the bug-report notice");
+  console.log("progress: support request, admin note, reply, push outbox and unread counts passed");
 
   const keys = { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" };
   const saved = await notifications.savePushSubscription({
