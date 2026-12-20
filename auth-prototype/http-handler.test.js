@@ -639,6 +639,9 @@ test("notification routes authenticate, enforce CSRF, and delegate all notificat
     async listOwnNotifications(_input, principal) {
       calls.push(["list", principal.userId]); return { success: true, notifications: [], unread_count: 0 };
     },
+    async unreadCount(_input, principal) {
+      calls.push(["count", principal.userId]); return { success: true, unread_count: 2 };
+    },
     async markNotificationRead(input, principal) {
       calls.push(["read", input.notification_id, principal.userId]); return { success: true, updated: true };
     },
@@ -667,6 +670,9 @@ test("notification routes authenticate, enforce CSRF, and delegate all notificat
   const list = await handler(event("GET", "/notifications", undefined, {}, cookies));
   assert.equal(list.statusCode, 200);
   assert.equal(JSON.parse(list.body).unread_count, 0);
+  const count = await handler(event("GET", "/notifications/unread-count", undefined, {}, cookies));
+  assert.equal(count.statusCode, 200);
+  assert.equal(JSON.parse(count.body).unread_count, 2);
   const preferences = await handler(event("GET", "/notifications/preferences", undefined, {}, cookies));
   assert.equal(preferences.statusCode, 200);
 
@@ -695,7 +701,7 @@ test("notification routes authenticate, enforce CSRF, and delegate all notificat
   assert.equal(removed.statusCode, 200);
 
   assert.deepEqual(calls.map(call => call[0]), [
-    "list", "preferences", "read", "read-all", "update-preference", "save-push", "remove-push",
+    "list", "count", "preferences", "read", "read-all", "update-preference", "save-push", "remove-push",
   ]);
   assert.ok(calls.every(call => call.at(-1) === USER_ID));
 });
