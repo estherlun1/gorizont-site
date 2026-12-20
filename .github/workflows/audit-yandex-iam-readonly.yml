@@ -79,10 +79,32 @@ jobs:
             jq '[.[] | {name, folder_id, max_size, default_storage_class, created_at}]' "$STORAGE_JSON"
             if jq -e 'any(.[]; .name == "gorizont-avatars")' "$STORAGE_JSON" >/dev/null; then
               echo "=== gorizont-avatars bucket settings (read-only) ==="
-              "${YC[@]}" storage bucket get gorizont-avatars --full --format json \
-                | jq '{name, folder_id, max_size, default_storage_class, anonymous_access_flags, versioning, policy_present: has("policy")}'
+              BUCKET_JSON="$RUNNER_TEMP/gorizont-avatars.json"
+              "${YC[@]}" storage bucket get gorizont-avatars --full --format json > "$BUCKET_JSON"
+              jq '{id, name, folder_id, max_size, default_storage_class, anonymous_access_flags, versioning, acl, policy, encryption, created_at}' "$BUCKET_JSON"
+
+              echo "=== Validate requested empty-bucket configuration ==="
+              if jq -e '
+                .name == "gorizont-avatars" and
+                .folder_id == "b1g8avehg39rlmpjh9gb" and
+                ((.max_size | tonumber) == 1073741824) and
+                .default_storage_class == "STANDARD" and
+                .anonymous_access_flags.read == true and
+                .anonymous_access_flags.list == false and
+                .anonymous_access_flags.config_read == false and
+                .versioning == "VERSIONING_DISABLED" and
+                ((.acl.grants // []) | length == 0) and
+                ((.policy // null) == null) and
+                ((.encryption // null) == null)
+              ' "$BUCKET_JSON" >/dev/null; then
+                echo "PASS: bucket settings match the approved configuration."
+              else
+                echo "::error::Bucket exists, but one or more settings differ from the approved configuration. No changes were made."
+                exit 1
+              fi
             else
-              echo "gorizont-avatars is not listed in the target folder."
+              echo "::error::gorizont-avatars is not listed in the target folder."
+              exit 1
             fi
           else
             echo "::warning::Object Storage inventory could not be read. Grant only storage.configViewer to ci-cd-github on this folder, then rerun this audit."
