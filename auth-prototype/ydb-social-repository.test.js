@@ -262,7 +262,7 @@ test("friend profile is not exposed to a participant without a friendship link",
 
 test("nickname change updates profile, login identity and moderation history in one transaction", async () => {
   const mock = createMockSql((queryText, values) => {
-    if (queryText.includes("SELECT id, nickname, status FROM participants")) {
+    if (queryText.includes("participants")) {
       return result([{ id: USER_ID, nickname: "СтараяРомашка", status: "active" }]);
     }
     if (queryText.includes("FROM nickname_blocklist")) return result([{ term: "запрещённое" }]);
@@ -282,7 +282,7 @@ test("nickname change updates profile, login identity and moderation history in 
 
 test("nickname change rejects blocked or duplicate names before changing account data", async () => {
   const blockedMock = createMockSql(queryText => {
-    if (queryText.includes("SELECT id, nickname, status FROM participants")) {
+    if (queryText.includes("participants")) {
       return result([{ id: USER_ID, nickname: "Старая", status: "active" }]);
     }
     if (queryText.includes("FROM nickname_blocklist")) return result([{ term: "плохое" }]);
@@ -292,11 +292,12 @@ test("nickname change rejects blocked or duplicate names before changing account
   await assert.rejects(repository.updateNickname({ nickname: "ПлохоеИмя" }, { userId: USER_ID }), { statusCode: 400 });
 
   const duplicateMock = createMockSql(queryText => {
-    if (queryText.includes("SELECT id, nickname, status FROM participants")) {
+    if (queryText.includes("participants")) {
       return result([{ id: USER_ID, nickname: "Старая", status: "active" }]);
     }
     if (queryText.includes("FROM nickname_blocklist")) return result();
     if (queryText.includes("Unicode::ToLower(nickname)")) return result([{ id: FRIEND_ID }]);
+    if (queryText.includes("FROM auth_identity_keys")) return result();
     throw new Error("No write should happen");
   });
   const duplicateRepository = createYdbSocialRepository(duplicateMock.sql);
