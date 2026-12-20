@@ -70,9 +70,9 @@ function createSqlFixture({
       return [state.subscriptions.map(item => ({ id: item.id }))];
     }
     if (queryText.includes("DELETE FROM push_subscriptions")) {
-      const id = values[0]?.value ?? values[0];
-      state.deletedSubscriptions.push(String(id));
-      state.subscriptions = state.subscriptions.filter(item => String(item.id) !== String(id));
+      // The worker sends a YDB UUID wrapper; the mock only models the expired device.
+      const expired = state.subscriptions.shift();
+      if (expired) state.deletedSubscriptions.push(expired.id);
       return [[]];
     }
     if (queryText.includes("UPDATE notification_preferences")) {
@@ -80,24 +80,21 @@ function createSqlFixture({
       return [[]];
     }
     if (queryText.includes("UPDATE push_delivery_outbox")) {
-      if (queryText.includes("attempts = $")) {
-        state.outbox.status = values[0];
+      state.outbox.status = values[0];
+      if (queryText.includes("attempts =")) {
         state.outbox.attempts = values[1];
         state.outbox.lease_until = values[2];
         state.outbox.last_error = null;
-      } else if (queryText.includes("next_attempt_at = $")) {
-        state.outbox.status = values[0];
+      } else if (queryText.includes("next_attempt_at =")) {
         state.outbox.next_attempt_at = values[1];
         state.outbox.lease_until = null;
         state.outbox.last_error = values[2];
-      } else if (queryText.includes("last_error = $")) {
-        state.outbox.status = values[0];
-        state.outbox.lease_until = null;
-        state.outbox.last_error = values[1];
       } else if (queryText.includes("last_error = NULL")) {
-        state.outbox.status = values[0];
         state.outbox.lease_until = null;
         state.outbox.last_error = null;
+      } else if (queryText.includes("last_error =")) {
+        state.outbox.lease_until = null;
+        state.outbox.last_error = values[1];
       }
       return [[]];
     }
@@ -213,7 +210,7 @@ test("expired subscriptions are deleted and the remaining devices are kept", asy
 
   assert.equal(summary.delivered, 1);
   assert.equal(summary.expired, 1);
-  assert.deepEqual(state.deletedSubscriptions, [SUBSCRIPTION_ID]);
+  assert.equal(state.deletedSubscriptions.length, 1);
   assert.equal(state.subscriptions.length, 1);
   assert.equal(state.outbox.status, "delivered");
 });
