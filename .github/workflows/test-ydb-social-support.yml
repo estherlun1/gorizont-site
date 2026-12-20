@@ -83,6 +83,9 @@ jobs:
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
           echo "connection_string=$ENDPOINT$DB_PATH" >> "$GITHUB_OUTPUT"
 
+      - name: Check focused integration script syntax
+        run: node --check ydb-social-support-integration.js
+
       - name: Run focused social, support and notification integration
         shell: bash
         env:
