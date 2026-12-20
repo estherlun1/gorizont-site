@@ -6,6 +6,7 @@ import { api } from "./api-client.js";
     friend_requests: ["Заявки в друзья", "Когда кто-то хочет добавить тебя в друзья"],
     friend_accepted: ["Принятие заявки", "Когда твою заявку принимают"],
     admin_bug_reports: ["Сообщения об ошибках", "Только для администраторов: новые обращения об ошибках"],
+    password_reset_requests: ["Восстановление паролей", "Только для администраторов: новые запросы на сброс пароля"],
   };
   const css = `
     #gorizont-notify-launch[hidden]{display:none!important}
@@ -260,7 +261,7 @@ import { api } from "./api-client.js";
       await loadPreferences();
       content.replaceChildren();
       Object.entries(labels).forEach(([key, details]) => {
-        if (key === "admin_bug_reports" && !user?.isAdmin) return;
+        if (["admin_bug_reports", "password_reset_requests"].includes(key) && !user?.isAdmin) return;
         const row = document.createElement("label");
         row.className = "gn-setting";
         const text = document.createElement("span");
