@@ -57,6 +57,12 @@ const ROUTE_METHODS = new Map([
   ["/notifications/preferences", ["GET", "PATCH"]],
   ["/notifications/push-subscriptions", ["POST"]],
   ["/notifications/push-subscriptions/remove", ["POST"]],
+  ["/social/friends/search", ["POST"]],
+  ["/social/friends", ["GET"]],
+  ["/social/friends/requests/incoming", ["GET"]],
+  ["/social/friends/requests/outgoing", ["GET"]],
+  ["/social/friends/requests", ["POST"]],
+  ["/social/friends/requests/respond", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -217,6 +223,7 @@ export function createAuthHttpHandler(repository, options = {}) {
   const economyRepository = options.economyRepository ?? null;
   const supportRepository = options.supportRepository ?? null;
   const notificationsRepository = options.notificationsRepository ?? null;
+  const socialRepository = options.socialRepository ?? null;
 
   return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
@@ -401,6 +408,39 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (path === "/notifications/push-subscriptions/remove" && method === "POST") {
           await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
           return response(200, await notificationsRepository.removePushSubscription(body, principal), origin, allowedOrigins);
+        }
+      }
+
+      if (path.startsWith("/social/friends")) {
+        if (!socialRepository) throw httpError("Сервис друзей временно недоступен.", 503);
+        const isWrite = method === "POST";
+        const identity = isWrite
+          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          : await cookieIdentity(event, repository);
+        const principal = { userId: identity.user_id };
+        if (path === "/social/friends/search" && method === "POST") {
+          await enforceRateLimit("socialRead", { userId: identity.user_id });
+          return response(200, await socialRepository.searchFriends(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends" && method === "GET") {
+          await enforceRateLimit("socialRead", { userId: identity.user_id });
+          return response(200, await socialRepository.listFriends({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends/requests/incoming" && method === "GET") {
+          await enforceRateLimit("socialRead", { userId: identity.user_id });
+          return response(200, await socialRepository.listFriendRequests({ direction: "incoming" }, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends/requests/outgoing" && method === "GET") {
+          await enforceRateLimit("socialRead", { userId: identity.user_id });
+          return response(200, await socialRepository.listFriendRequests({ direction: "outgoing" }, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends/requests" && method === "POST") {
+          await enforceRateLimit("socialWrite", { userId: identity.user_id });
+          return response(201, await socialRepository.sendFriendRequest(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/social/friends/requests/respond" && method === "POST") {
+          await enforceRateLimit("socialWrite", { userId: identity.user_id });
+          return response(200, await socialRepository.respondFriendRequest(body, principal), origin, allowedOrigins);
         }
       }
 
