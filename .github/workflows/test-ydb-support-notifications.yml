@@ -1,12 +1,6 @@
 name: Verify YDB support and notifications
 
 on:
-  push:
-    branches:
-      - feat/yandex-serverless-migration
-    paths:
-      - "auth-prototype/**"
-      - ".github/workflows/test-ydb-support-notifications.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-ydb-support-notifications
+  group: gorizont-test-ydb-exclusive
   cancel-in-progress: false
 
 jobs:
