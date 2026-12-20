@@ -262,9 +262,10 @@ test("friend profile is not exposed to a participant without a friendship link",
 
 test("nickname change updates profile, login identity and moderation history in one transaction", async () => {
   const mock = createMockSql((queryText, values) => {
-    if (queryText.includes("participants")) {
+    if (queryText.includes("SELECT id, nickname, status")) {
       return result([{ id: USER_ID, nickname: "СтараяРомашка", status: "active" }]);
     }
+    if (queryText.includes("SELECT id FROM participants")) return result();
     if (queryText.includes("FROM nickname_blocklist")) return result([{ term: "запрещённое" }]);
     if (queryText.includes("Unicode::ToLower(nickname)")) return result();
     if (queryText.includes("FROM auth_identity_keys")) return result();
