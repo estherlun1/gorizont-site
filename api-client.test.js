@@ -318,3 +318,46 @@ test("admin password reset queue reads and actions use the protected Auth endpoi
   });
   assert.equal(callsToRoute[1].options.headers.get("X-CSRF-Token"), "csrf-password-reset-token-123456");
 });
+
+
+test("Yandex wallet, game completion and hint methods use participant-scoped economy API", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-economy-token-123456789" });
+      }
+      return jsonResponse(200, { success: true, balance: 42, points_awarded: 20 });
+    },
+  });
+
+  const wallet = await api.myTransactions();
+  assert.equal(wallet.balance, 42);
+  await api.completeDailyGame("backpack", 14, ["good_01", "good_02"]);
+  await api.useGameHint("find_difference", "attempt-123", 1, "hint-idempotency-123");
+
+  const requests = calls.filter(call =>
+    call.url.includes("/economy/me/transactions") ||
+    call.url.includes("/economy/daily-game") ||
+    call.url.includes("/economy/hint")
+  );
+  assert.deepEqual(requests.map(call => call.options.method), ["GET", "POST", "POST"]);
+  assert.equal(requests[0].options.headers.has("X-CSRF-Token"), false);
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    game_slug: "backpack",
+    score: 14,
+    item_ids: ["good_01", "good_02"],
+    idempotency_key: JSON.parse(requests[1].options.body).idempotency_key,
+  });
+  assert.equal(typeof JSON.parse(requests[1].options.body).idempotency_key, "string");
+  assert.deepEqual(JSON.parse(requests[2].options.body), {
+    game_slug: "find_difference",
+    attempt_id: "attempt-123",
+    hint_number: 1,
+    idempotency_key: "hint-idempotency-123",
+  });
+  assert.ok(requests.slice(1).every(call =>
+    call.options.headers.get("X-CSRF-Token") === "csrf-economy-token-123456789"
+  ));
+});
