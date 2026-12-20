@@ -312,7 +312,7 @@ import { api } from "./api-client.js";
   }
 
   window.addEventListener("gorizont:auth-changed", event => {
-    if (event.detail?.user) void resolveIdentity();
+    if (event.detail?.participant || event.detail?.user) void resolveIdentity();
     else unmount();
   });
   void resolveIdentity();
