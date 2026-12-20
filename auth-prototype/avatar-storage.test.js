@@ -74,6 +74,10 @@ test("replacing an avatar overwrites the same object with PUT and never requires
   for (const request of requests) {
     assert.equal(request.options.headers.Authorization, "Bearer test-iam-token");
     assert.equal(request.options.headers["Content-Type"], "image/webp");
+    assert.equal(
+      request.options.headers["Cache-Control"],
+      "no-cache, max-age=0, must-revalidate",
+    );
   }
   assert.equal(first.size_bytes, 16);
   assert.equal(second.size_bytes, 16);
