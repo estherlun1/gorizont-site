@@ -8,6 +8,7 @@ import { Uuid } from "@ydbjs/value/primitive";
 import { loginWithLegacyBcrypt, registerParticipant, changeParticipantPassword, changeTemporaryPassword, adminResetParticipantPassword } from "./auth-core.js";
 import { logoutWithAccessToken, refreshSession, validateAccessToken } from "./session-core.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
+import { createYdbSupportRepository } from "./ydb-support-repository.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
@@ -29,6 +30,7 @@ const now = new Date();
 const sessionIds = new Set();
 let registeredUserId = null;
 let staffOnlyId = null;
+const supportRequestIds = [];
 
 try {
   await driver.ready();
@@ -218,6 +220,81 @@ try {
   }, repository, now);
   assert.equal(finalLogin.success, true);
 
+  // Support requests: exercise the new YDB repository using only the synthetic participant/admin.
+  const supportRepository = createYdbSupportRepository(sql);
+  await sql`
+    INSERT INTO notification_preferences
+      (user_id, friend_requests, friend_accepted, messages, developer_replies,
+       admin_bug_reports, push_enabled, updated_at)
+    VALUES
+      (${new Uuid(staffOnlyId)}, ${true}, ${true}, ${true}, ${true}, ${true}, ${false}, ${now})
+  `;
+  const supportInput = {
+    category: "bug",
+    topic: "CI test support issue",
+    description: "Synthetic support request created by the YDB integration test.",
+    attachment_url: "https://disk.yandex.ru/d/ci-fixture",
+  };
+  const submittedSupport = await supportRepository.submitRequest(
+    supportInput, { userId: registeredUserId },
+  );
+  const supportId = submittedSupport.request.id;
+  supportRequestIds.push(supportId);
+  assert.equal(submittedSupport.request.status, "new");
+  const ownSupport = await supportRepository.listOwnRequests({}, { userId: registeredUserId });
+  assert.equal(ownSupport.requests.length, 1);
+  assert.equal(ownSupport.requests[0].id, supportId);
+
+  const adminSupport = await supportRepository.listAdminRequests({}, { userId: staffOnlyId });
+  assert.ok(adminSupport.requests.some(item => item.id === supportId));
+  assert.ok(adminSupport.participants.some(item => item.id === registeredUserId));
+  assert.ok((await sql`
+    SELECT id FROM notifications
+    WHERE user_id = ${new Uuid(staffOnlyId)} AND type = ${"admin_bug_report"}
+  `)[0].length >= 1, "bug report should create an admin notification when enabled");
+
+  await assert.rejects(
+    supportRepository.listAdminRequests({}, { userId: registeredUserId }),
+    { code: "FORBIDDEN" },
+  );
+  await assert.rejects(
+    supportRepository.submitRequest({
+      ...supportInput, attachment_url: "https://example.com/not-allowed",
+    }, { userId: registeredUserId }),
+    { code: "INVALID_ATTACHMENT" },
+  );
+
+  const updatedSupport = await supportRepository.updateRequest({
+    request_id: supportId, status: "in_progress", admin_note: "CI проверяет обработку.",
+  }, { userId: staffOnlyId });
+  assert.equal(updatedSupport.request.status, "in_progress");
+  const supportReply = await supportRepository.replyToRequest({
+    request_id: supportId, message: "Тестовый ответ администрации.",
+  }, { userId: staffOnlyId });
+  assert.equal(supportReply.reply.author_role, "admin");
+  const afterReply = await supportRepository.listOwnRequests({}, { userId: registeredUserId });
+  assert.equal(afterReply.replies.length, 1);
+  assert.equal(afterReply.replies[0].message, "Тестовый ответ администрации.");
+  assert.ok((await sql`
+    SELECT id FROM notifications
+    WHERE user_id = ${new Uuid(registeredUserId)} AND type = ${"developer_reply"}
+  `)[0].length >= 1, "admin reply should create a participant notification when enabled");
+
+  for (let index = 0; index < 4; index += 1) {
+    const extra = await supportRepository.submitRequest({
+      category: "question", topic: "CI quota " + index,
+      description: "Synthetic request for testing the daily request limit.",
+    }, { userId: registeredUserId });
+    supportRequestIds.push(extra.request.id);
+  }
+  await assert.rejects(
+    supportRepository.submitRequest({
+      category: "question", topic: "CI quota exceeded",
+      description: "This sixth request should be rejected by the daily quota.",
+    }, { userId: registeredUserId }),
+    { code: "SUPPORT_RATE_LIMIT" },
+  );
+
   console.log(JSON.stringify({
     integration: "passed",
     fixture: "temporary synthetic accounts only",
@@ -230,6 +307,12 @@ try {
     legacy_bcrypt_2a: "passed",
     staff_only_login_without_participant_profile: "passed",
     staff_admin_reset: "passed",
+    support_request_submit_and_list: "passed",
+    support_admin_status_and_reply: "passed",
+    support_notification_events: "passed",
+    support_attachment_allowlist: "passed",
+    support_daily_limit: "passed",
+    support_admin_role_guard: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -250,14 +333,24 @@ try {
     for (const sessionId of sessionIds) {
       await sql`DELETE FROM auth_sessions WHERE session_id = ${sessionId}`;
     }
+    for (const requestId of supportRequestIds) {
+      const requestUuid = new Uuid(requestId);
+      await sql`DELETE FROM developer_request_replies WHERE request_id = ${requestUuid}`;
+      await sql`DELETE FROM developer_requests WHERE id = ${requestUuid}`;
+    }
     if (registeredUserId) {
-      await sql`DELETE FROM auth_sessions WHERE user_id = ${new Uuid(registeredUserId)}`;
+      const registeredUuid = new Uuid(registeredUserId);
+      await sql`DELETE FROM notifications WHERE user_id = ${registeredUuid} OR actor_id = ${registeredUuid}`;
+      await sql`DELETE FROM notification_preferences WHERE user_id = ${registeredUuid}`;
+      await sql`DELETE FROM auth_sessions WHERE user_id = ${registeredUuid}`;
       await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM participants WHERE id = ${new Uuid(registeredUserId)}`;
       await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`;
     }
     if (staffOnlyId) {
       const staffUuid = new Uuid(staffOnlyId);
+      await sql`DELETE FROM notifications WHERE user_id = ${staffUuid} OR actor_id = ${staffUuid}`;
+      await sql`DELETE FROM notification_preferences WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM auth_sessions WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM auth_identity_keys WHERE user_id = ${staffUuid}`;
       await sql`DELETE FROM staff_profiles WHERE user_id = ${staffUuid}`;
