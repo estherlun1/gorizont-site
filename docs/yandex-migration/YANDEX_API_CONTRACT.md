@@ -147,9 +147,22 @@ Auth routes частично реализованы в `auth-prototype/http-hand
 
 Важно: HttpOnly cookies нельзя читать JavaScript. Нельзя пытаться восстановить старую Supabase модель, в которой скрипты напрямую читают access_token. Профиль текущего пользователя должен запрашиваться через `/auth/me`.
 
-## 11. Статус реализации
+## 11. Статус реализации (актуализация 2026-12-20)
 
-- Auth/session prototype: частично реализован, unit/integration prototype tests ранее проходили; не развёрнут в production Yandex Cloud.
-- Economy prototype: частично реализован, тесты на изолированной YDB ранее проходили; требуется сверка бизнес-правил и подключение к API.
-- Profile, avatar Object Storage, site access policy, social, notifications, admin, support, shop, stereogram, realtime replacement: не реализованы как полный API.
-- Этот документ задаёт целевую карту, не означает готовность любого незаконченного маршрута.
+### Реализовано в миграционной ветке и покрыто тестами
+- Auth/session prototype: регистрация, вход, refresh rotation, logout, HttpOnly cookies, CSRF, Origin, rate limits и password operations. GitHub Actions run #194 на коммите 7266f5b: 99/99 tests passed.
+- Economy prototype: начисления/списания, транзакции, idempotency, игровые награды, hints и achievements events. Ранее подтверждено на изолированной YDB с synthetic fixtures; реальные данные не переносились.
+- Profile API: GET profile, PATCH avatar config, WebP avatar upload handler с лимитом 2 MiB и ownership based key. Реального Object Storage bucket ещё нет, поэтому live upload не подтверждён.
+- Social/support/notifications repositories: друзья, заявки, профили друзей, никнеймы, достижения, обращения, административные статусы/заметки/ответы, in-app notifications, unread count, preferences и push-subscription ownership.
+- Support/social интеграция: run #21 50624117691 success на gorizont-test; run #23 50630729534 success с дополнительными проверками admin_bug_report/developer_reply push outbox и unread count у участника/администратора.
+- Web Push worker: run #17 50624516860 success, 17/17 unit tests; run #6 50624516846 success на настоящей YDB с двумя синтетическими устройствами и fake push sender.
+
+### Ещё не развёрнуто / не переведено в production
+- API Gateway и Cloud Function как реальные endpoints не подтверждены/не развёрнуты; новый Yandex adapter пока не подключён ко всем действующим страницам.
+- Object Storage bucket gorizont-avatars не создан/не подтверждён; реальные avatar objects не переносились.
+- Частный Web Push Cloud Function и timer trigger не развёрнуты. VAPID private key не настроен в облаке; безопасный способ хранения в рамках обязательного free-tier ограничения ещё не согласован.
+- Полный административный workflow списка/обработки password_reset_requests не перенесён в новый UI/API.
+- Shop, stereogram и оставшиеся game/admin screens требуют отдельной миграции и end-to-end проверок.
+- Full data dry-run и production cutover не выполнялись; Supabase остаётся действующей системой.
+
+Этот документ задаёт целевую карту API, но сам по себе не означает, что любой маршрут развёрнут или что все страницы уже работают через Yandex.
