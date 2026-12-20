@@ -79,7 +79,7 @@ jobs:
           : > "$RUNNER_TEMP/ydb-acl/effective-permissions.txt"
 
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-            scheme permissions list / \
+            scheme permissions list "$DB_PATH" \
             | tee -a "$RUNNER_TEMP/ydb-acl/effective-permissions.txt"
 
           for table in \
@@ -96,7 +96,7 @@ jobs:
             printf '\n===== /%s =====\n' "$table" \
               | tee -a "$RUNNER_TEMP/ydb-acl/effective-permissions.txt"
             ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-              scheme permissions list "/$table" \
+              scheme permissions list "$DB_PATH/$table" \
               | tee -a "$RUNNER_TEMP/ydb-acl/effective-permissions.txt"
           done
 
