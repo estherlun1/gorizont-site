@@ -1,0 +1,31 @@
+name: Test Yandex API Gateway routing template
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "deployment/yandex/api-gateway.openapi.template.yaml"
+      - "scripts/render-yandex-api-gateway.mjs"
+      - "test-yandex-api-gateway-template.test.js"
+      - ".github/workflows/test-yandex-api-gateway-template.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Validate Auth and App API routing separation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test Gateway route template and safe renderer
+        run: node --test test-yandex-api-gateway-template.test.js
