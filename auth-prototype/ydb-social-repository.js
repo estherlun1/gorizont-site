@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { Uuid } from "@ydbjs/value/primitive";
+import { Uuid, TextType } from "@ydbjs/value/primitive";
+import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
@@ -198,6 +199,151 @@ export function createYdbSocialRepository(sql) {
       };
     },
 
+
+
+    async updateNickname(input, principal) {
+      const userId = requireUser(principal);
+      const nickname = typeof input?.nickname === "string"
+        ? input.nickname.trim().replace(/\\s+/g, " ") : "";
+      if (nickname.length < 2 || nickname.length > 30 || /[<>\\x00-\\x1f]/.test(nickname)) {
+        fail("Ник должен содержать 2–30 символов без разметки.", 400);
+      }
+      const normalized = nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
+      const now = new Date();
+
+      const performUpdate = () => sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async tx => {
+          const participant = firstRow(await tx`
+            SELECT id, nickname, status FROM participants
+            WHERE id = ${userId} LIMIT 1
+          `);
+          if (!participant || participant.status !== "active") {
+            fail("Профиль не найден или недоступен.", 404);
+          }
+
+          const blockedRows = rows(await tx`SELECT term FROM nickname_blocklist`);
+          const isBlocked = blockedRows.some(row => {
+            const term = String(row.term ?? "").toLocaleLowerCase("ru-RU")
+              .replace(/[^a-zа-яё0-9]/g, "");
+            return term.length > 0 && normalized.includes(term);
+          });
+          if (isBlocked) {
+            fail("Этот ник не подходит. Выбери корректное имя без грубых слов.", 400);
+          }
+
+          const duplicate = firstRow(await tx`
+            SELECT id FROM participants
+            WHERE id != ${userId}
+              AND Unicode::ToLower(nickname) = Unicode::ToLower(${nickname})
+            LIMIT 1
+          `);
+          if (duplicate) fail("Такой игровой ник уже занят.", 409);
+
+          const oldNickname = String(participant.nickname ?? "");
+          const oldNormalized = oldNickname.toLocaleLowerCase("ru-RU")
+            .replace(/[^a-zа-яё0-9]/g, "");
+          const key = firstRow(await tx`
+            SELECT user_id FROM auth_identity_keys
+            WHERE identity_type = ${"nickname"} AND normalized_value = ${normalized}
+            LIMIT 1
+          `);
+          if (key && asId(key.user_id) !== asId(userId)) {
+            fail("Такой игровой ник уже занят.", 409);
+          }
+          if (!key) {
+            await tx`
+              INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+              VALUES (${"nickname"}, ${normalized}, ${userId}, ${now})
+            `;
+          }
+          await tx`
+            UPDATE participants SET nickname = ${nickname} WHERE id = ${userId}
+          `;
+          if (oldNormalized && oldNormalized !== normalized) {
+            await tx`
+              DELETE FROM auth_identity_keys
+              WHERE identity_type = ${"nickname"}
+                AND normalized_value = ${oldNormalized}
+                AND user_id = ${userId}
+            `;
+          }
+          await tx`
+            INSERT INTO nickname_moderation_log (
+              id, participant_id, old_nickname, new_nickname, action,
+              penalty_amount, reason, actor_id, created_at
+            )
+            VALUES (
+              ${new Uuid(randomUUID())}, ${userId}, ${oldNickname}, ${nickname},
+              ${"self_change"}, ${0}, ${new Optional(null, new TextType())},
+              ${userId}, ${now}
+            )
+          `;
+          return { success: true, nickname };
+        },
+      );
+
+      try {
+        return await performUpdate();
+      } catch (error) {
+        const reserved = firstRow(await sql`
+          SELECT user_id FROM auth_identity_keys
+          WHERE identity_type = ${"nickname"} AND normalized_value = ${normalized}
+          LIMIT 1
+        `);
+        if (reserved && asId(reserved.user_id) !== asId(userId)) {
+          fail("Такой игровой ник уже занят.", 409);
+        }
+        throw error;
+      }
+    },
+
+    async getOwnAchievements(_input = {}, principal) {
+      const userId = requireUser(principal);
+      const [definitionsResult, progressResult, earnedResult] = await Promise.all([
+        sql`
+          SELECT id, name, description, reward_points, category, icon_path,
+                 is_secret, hint, sort_order, criteria
+          FROM achievements WHERE is_active = ${true}
+          ORDER BY sort_order
+        `,
+        sql`
+          SELECT achievement_id, progress, level
+          FROM achievement_progress WHERE participant_id = ${userId}
+        `,
+        sql`
+          SELECT achievement_id, level, earned_at
+          FROM participant_achievements WHERE participant_id = ${userId}
+        `,
+      ]);
+      const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
+      const earnedById = new Map(rows(earnedResult).map(row => [asId(row.achievement_id), row]));
+      const achievements = rows(definitionsResult).map(definition => {
+        const id = asId(definition.id);
+        const progress = progressById.get(id);
+        const earned = earnedById.get(id);
+        let criteria = definition.criteria ?? "{}";
+        if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
+        if (typeof criteria === "string") {
+          try { criteria = JSON.parse(criteria); } catch { criteria = {}; }
+        }
+        const thresholds = Array.isArray(criteria?.thresholds) && criteria.thresholds.length
+          ? criteria.thresholds : [1];
+        const unlocked = Boolean(earned);
+        const secret = definition.is_secret === true && !unlocked;
+        return {
+          id, name: secret ? "Секретное достижение" : definition.name,
+          description: secret ? (definition.hint ?? "Здесь скрыта маленькая тайна.") : (definition.description ?? ""),
+          icon_path: definition.icon_path ?? null,
+          reward_points: Number(definition.reward_points ?? 0),
+          secret, unlocked,
+          level: Number(earned?.level ?? progress?.level ?? 0),
+          progress: Number(progress?.progress ?? 0),
+          thresholds,
+        };
+      });
+      return { success: true, achievements };
+    },
 
     async getFriendProgress(input, principal) {
       const userId = requireUser(principal);
