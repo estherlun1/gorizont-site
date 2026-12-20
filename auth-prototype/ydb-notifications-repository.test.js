@@ -96,7 +96,7 @@ test("get preferences creates the legacy defaults when no row exists", async () 
   assert.equal(selects, 2);
 });
 
-test("friend notification preferences do not change administrator reply preferences", async () => {
+test("enabling friend notifications also enables reply notifications as in the legacy UI", async () => {
   const state = {
     friend_requests: false, friend_accepted: true, messages: true,
     developer_replies: false, admin_bug_reports: false, push_enabled: false,
@@ -106,6 +106,7 @@ test("friend notification preferences do not change administrator reply preferen
     if (queryText.includes("FROM notification_preferences")) return result([{ ...state }]);
     if (queryText.includes("UPDATE notification_preferences")) {
       if (queryText.includes("SET friend_requests =")) state.friend_requests = true;
+      if (queryText.includes("SET developer_replies =")) state.developer_replies = true;
       return result();
     }
     throw new Error("Unexpected query: " + queryText);
@@ -115,8 +116,8 @@ test("friend notification preferences do not change administrator reply preferen
     { key: "friend_requests", value: true }, { userId: USER_ID },
   );
   assert.equal(response.preferences.friend_requests, true);
-  assert.equal(response.preferences.developer_replies, false);
-  assert.equal(mock.calls.filter(call => call.queryText.includes("UPDATE notification_preferences")).length, 1);
+  assert.equal(response.preferences.developer_replies, true);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("UPDATE notification_preferences")).length, 2);
 });
 
 test("only an active admin can enable admin bug report notifications", async () => {
