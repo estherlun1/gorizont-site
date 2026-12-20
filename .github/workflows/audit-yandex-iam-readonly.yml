@@ -115,15 +115,22 @@ jobs:
               if jq -e '
                 ((.nextPageToken // "") == "") and
                 ([.accessBindings[]? | select(
-                  .roleId == "storage.editor" and
                   .subject.id == "aje56djkuam467nvcdjs" and
                   .subject.type == "serviceAccount"
                 )] | length == 1) and
-                ([.accessBindings[]? | select(.subject.id == "aje56djkuam467nvcdjs")] | length == 1)
+                ([.accessBindings[]? | select(
+                  .subject.id == "aje56djkuam467nvcdjs" and
+                  .subject.type == "serviceAccount" and
+                  (.roleId == "storage.editor" or .roleId == "storage.uploader")
+                )] | length == 1)
               ' "$BINDINGS_JSON" >/dev/null; then
-                echo "PASS: gorizont-avatar-runtime has exactly one direct bucket binding: storage.editor."
+                RUNTIME_ROLE="$(jq -r '[.accessBindings[]? | select(.subject.id == "aje56djkuam467nvcdjs" and .subject.type == "serviceAccount")][0].roleId' "$BINDINGS_JSON")"
+                echo "PASS: gorizont-avatar-runtime has exactly one direct bucket binding: $RUNTIME_ROLE."
+                if [[ "$RUNTIME_ROLE" == "storage.editor" ]]; then
+                  echo "::warning::storage.editor is still assigned. It can delete the bucket; consider replacing it with storage.uploader after code verification."
+                fi
               else
-                echo "::error::Runtime service-account bucket IAM bindings differ from the expected single storage.editor binding. No changes were made."
+                echo "::error::Runtime service-account bucket IAM bindings are not exactly one supported direct binding (storage.editor or storage.uploader). No changes were made."
                 exit 1
               fi
             else
