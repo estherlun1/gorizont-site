@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Uuid, TextType } from "@ydbjs/value/primitive";
+import { Uuid, Text, TextType } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
@@ -232,7 +232,7 @@ export function createYdbNotificationsRepository(sql) {
           await tx`
             UPDATE push_subscriptions
             SET p256dh = ${subscription.p256dh}, auth = ${subscription.auth},
-                user_agent = ${new Optional(subscription.userAgent, new TextType())}, updated_at = ${now}
+                user_agent = ${new Optional(subscription.userAgent ? new Text(subscription.userAgent) : null, new TextType())}, updated_at = ${now}
             WHERE endpoint = ${subscription.endpoint} AND user_id = ${userId}
           `;
         } else {
@@ -241,7 +241,7 @@ export function createYdbNotificationsRepository(sql) {
               id, user_id, endpoint, p256dh, auth, user_agent, created_at, updated_at
             ) VALUES (
               ${new Uuid(randomUUID())}, ${userId}, ${subscription.endpoint},
-              ${subscription.p256dh}, ${subscription.auth}, ${new Optional(subscription.userAgent, new TextType())},
+              ${subscription.p256dh}, ${subscription.auth}, ${new Optional(subscription.userAgent ? new Text(subscription.userAgent) : null, new TextType())},
               ${now}, ${now}
             )
           `;
