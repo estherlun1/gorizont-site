@@ -651,6 +651,34 @@ export function createYdbEconomyRepository(sql) {
       return { success: true, balance, winter_test_balance, transactions };
     },
 
+    async listOwnTransactions(_input = {}, principal) {
+      const participantId = requirePrincipal(principal);
+      const participant = firstRow(await sql`
+        SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+      `);
+      if (!participant || participant.status !== "active") {
+        const error = new Error("Профиль не найден или недоступен.");
+        error.code = "PARTICIPANT_NOT_ACTIVE";
+        throw error;
+      }
+      const result = await sql`
+        SELECT id, amount, wallet_type, transaction_type, description, created_at
+        FROM point_transactions
+        WHERE participant_id = ${participantId}
+        ORDER BY created_at DESC
+        LIMIT 200
+      `;
+      const transactions = (result?.[0] ?? []).map(row => ({
+        id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
+        transaction_type: row.transaction_type, description: row.description,
+        created_at: row.created_at,
+      }));
+      const balance = transactions.filter(item => item.wallet_type !== "winter_test")
+        .reduce((sum, item) => sum + item.amount, 0);
+      const winter_test_balance = transactions.filter(item => item.wallet_type === "winter_test")
+        .reduce((sum, item) => sum + item.amount, 0);
+      return { success: true, balance, winter_test_balance, transactions };
+    },
     async deductRegularPoints(input, principal) {
       requireKey(input.idempotencyKey);
       if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 100) {
