@@ -620,3 +620,101 @@ test("support admin routes reject non-admin staff even when authenticated", asyn
   ]));
   assert.equal(result.statusCode, 403);
 });
+
+
+test("notification routes authenticate, enforce CSRF, and delegate all notification actions", async () => {
+  const calls = [];
+  const authRepository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return { role: "admin", is_active: true }; },
+    async consumeRateLimit() { return 1; },
+  };
+  const notificationsRepository = {
+    async listOwnNotifications(_input, principal) {
+      calls.push(["list", principal.userId]); return { success: true, notifications: [], unread_count: 0 };
+    },
+    async markNotificationRead(input, principal) {
+      calls.push(["read", input.notification_id, principal.userId]); return { success: true, updated: true };
+    },
+    async markAllNotificationsRead(_input, principal) {
+      calls.push(["read-all", principal.userId]); return { success: true, updated_count: 2 };
+    },
+    async getPreferences(_input, principal) {
+      calls.push(["preferences", principal.userId]); return { success: true, preferences: { friend_requests: true } };
+    },
+    async updatePreference(input, principal) {
+      calls.push(["update-preference", input.key, input.value, principal.userId]);
+      return { success: true, preferences: { [input.key]: input.value } };
+    },
+    async savePushSubscription(input, principal) {
+      calls.push(["save-push", input.endpoint, principal.userId]); return { success: true, push_enabled: true };
+    },
+    async removePushSubscription(input, principal) {
+      calls.push(["remove-push", input.endpoint, principal.userId]); return { success: true, push_enabled: false };
+    },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, notificationsRepository,
+  }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+
+  const list = await handler(event("GET", "/notifications", undefined, {}, cookies));
+  assert.equal(list.statusCode, 200);
+  assert.equal(JSON.parse(list.body).unread_count, 0);
+  const preferences = await handler(event("GET", "/notifications/preferences", undefined, {}, cookies));
+  assert.equal(preferences.statusCode, 200);
+
+  const noCsrf = await handler(event("POST", "/notifications/read-all", {}, {}, cookies));
+  assert.equal(noCsrf.statusCode, 403);
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const read = await handler(event("POST", "/notifications/read", {
+    notification_id: "00000000-0000-4000-8000-000000000002",
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(read.statusCode, 200);
+  const readAll = await handler(event("POST", "/notifications/read-all", {},
+    { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(JSON.parse(readAll.body).updated_count, 2);
+  const updated = await handler(event("PATCH", "/notifications/preferences", {
+    key: "friend_requests", value: false,
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(updated.statusCode, 200);
+  const endpoint = "https://fcm.googleapis.com/fcm/send/subscription-token";
+  const saved = await handler(event("POST", "/notifications/push-subscriptions", {
+    endpoint, keys: { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" },
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(saved.statusCode, 201);
+  const removed = await handler(event("POST", "/notifications/push-subscriptions/remove", {
+    endpoint,
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(removed.statusCode, 200);
+
+  assert.deepEqual(calls.map(call => call[0]), [
+    "list", "preferences", "read", "read-all", "update-preference", "save-push", "remove-push",
+  ]);
+  assert.ok(calls.every(call => call.at(-1) === USER_ID));
+});
+
+test("notification routes reject missing sessions and do not call the repository", async () => {
+  let called = false;
+  const authRepository = {
+    async findSessionByTokenHash() { return null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const notificationsRepository = {
+    async listOwnNotifications() { called = true; return { success: true }; },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, notificationsRepository,
+  }));
+  const result = await handler(event("GET", "/notifications", undefined, {}, [
+    "__Host-gorizont_access=invalid-token",
+  ]));
+  assert.equal(result.statusCode, 401);
+  assert.equal(called, false);
+});
