@@ -52,6 +52,7 @@ const ROUTE_METHODS = new Map([
   ["/support/admin/requests", ["GET", "PATCH"]],
   ["/support/admin/replies", ["POST"]],
   ["/notifications", ["GET"]],
+  ["/notifications/unread-count", ["GET"]],
   ["/notifications/read", ["POST"]],
   ["/notifications/read-all", ["POST"]],
   ["/notifications/preferences", ["GET", "PATCH"]],
@@ -387,6 +388,10 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (path === "/notifications" && method === "GET") {
           await enforceRateLimit("notificationsRead", { userId: identity.user_id });
           return response(200, await notificationsRepository.listOwnNotifications({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/unread-count" && method === "GET") {
+          await enforceRateLimit("notificationsRead", { userId: identity.user_id });
+          return response(200, await notificationsRepository.unreadCount({}, principal), origin, allowedOrigins);
         }
         if (path === "/notifications/read" && method === "POST") {
           await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
