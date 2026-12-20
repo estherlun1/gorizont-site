@@ -72,4 +72,20 @@ jobs:
           "${YC[@]}" serverless function list --format json \
             | jq '[.[] | {id, name, status, folder_id}]'
 
+          echo "=== Object Storage bucket inventory (read-only; configViewer required) ==="
+          STORAGE_JSON="$RUNNER_TEMP/storage-buckets.json"
+          STORAGE_ERROR="$RUNNER_TEMP/storage-buckets.err"
+          if "${YC[@]}" storage bucket list --format json > "$STORAGE_JSON" 2> "$STORAGE_ERROR"; then
+            jq '[.[] | {name, folder_id, max_size, default_storage_class, created_at}]' "$STORAGE_JSON"
+            if jq -e 'any(.[]; .name == "gorizont-avatars")' "$STORAGE_JSON" >/dev/null; then
+              echo "=== gorizont-avatars bucket settings (read-only) ==="
+              "${YC[@]}" storage bucket get gorizont-avatars --full --format json \
+                | jq '{name, folder_id, max_size, default_storage_class, anonymous_access_flags, versioning, policy_present: has("policy")}'
+            else
+              echo "gorizont-avatars is not listed in the target folder."
+            fi
+          else
+            echo "::warning::Object Storage inventory could not be read. Grant only storage.configViewer to ci-cd-github on this folder, then rerun this audit."
+          fi
+
           echo "=== Read-only audit completed. No IAM bindings or resources were changed. ==="
