@@ -74,3 +74,21 @@ test("social read and write actions have separate per-user and per-IP limits", a
     { statusCode: 429 },
   );
 });
+
+
+test("password reset requests are limited by normalized username and IP per 24-hour window", async () => {
+  const repository = fakeRepository();
+  const limiter = createRateLimiter(repository, SECRET, () => new Date("2026-12-21T12:00:00.000Z"));
+  for (let i = 0; i < 3; i++) {
+    await limiter.consume("passwordResetRequest", {
+      username: " Kid_One ", ip: "192.0.2.50",
+    });
+  }
+  await assert.rejects(
+    limiter.consume("passwordResetRequest", {
+      username: "kid_one", ip: "192.0.2.50",
+    }),
+    error => error.statusCode === 429 && error.retryAfter > 0,
+  );
+  assert.equal(repository.hashes.length, 7);
+});
