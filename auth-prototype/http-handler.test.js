@@ -750,6 +750,7 @@ test("social routes authenticate, enforce CSRF on writes and use the signed-in u
     },
     async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
     async findStaffProfileById() { return null; },
+    async updateOwnNickname(input, userId) { calls.push(["auth-nickname", input.nickname, userId]); return { success: true, nickname: input.nickname }; },
     async consumeRateLimit() { return 1; },
   };
   const socialRepository = {
