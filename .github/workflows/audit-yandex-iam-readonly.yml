@@ -64,10 +64,15 @@ jobs:
             ajepu2gibl0v08v4kvjs \
             aje56djkuam467nvcdjs; do
             echo "--- Service account $SERVICE_ACCOUNT_ID ---"
-            "${YC[@]}" iam service-account get "$SERVICE_ACCOUNT_ID" --format json \
-              | jq '{id, name, description, folder_id}'
-            "${YC[@]}" iam service-account list-access-bindings "$SERVICE_ACCOUNT_ID" --format json \
-              | jq '[.[] | {role_id, subject}]'
+            if "${YC[@]}" iam service-account get "$SERVICE_ACCOUNT_ID" --format json \
+              | jq '{id, name, description, folder_id}'; then
+              if ! "${YC[@]}" iam service-account list-access-bindings "$SERVICE_ACCOUNT_ID" --format json \
+                | jq '[.[] | {role_id, subject}]'; then
+                echo "::warning::Could not read access bindings for $SERVICE_ACCOUNT_ID."
+              fi
+            else
+              echo "::warning::Service-account metadata for $SERVICE_ACCOUNT_ID is not visible to ci-cd-github. This does not prove that the account is absent; the workflow identity lacks confirmed IAM metadata read access."
+            fi
           done
 
           echo "=== CI service-account details (diagnostic; not required for folder-role audit) ==="
