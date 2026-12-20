@@ -8,6 +8,7 @@ on:
       - "push-delivery/ydb-integration.js"
       - "push-delivery/index.js"
       - "database/ydb/schema/008_push_delivery_outbox.yql"
+      - "database/ydb/schema/009_push_delivery_attempts.yql"
       - ".github/workflows/test-yandex-push-delivery-ydb.yml"
   workflow_dispatch:
 
@@ -108,6 +109,9 @@ jobs:
           ydb --endpoint "$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/ydb.json")" \
               --database "$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")" \
               table query execute --type scheme --file ../database/ydb/schema/008_push_delivery_outbox.yql
+          ydb --endpoint "$(jq -r '.endpoint | split("?")[0]' "$RUNNER_TEMP/ydb.json")" \
+              --database "$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")" \
+              table query execute --type scheme --file ../database/ydb/schema/009_push_delivery_attempts.yql
 
       - name: Check integration script syntax
         run: node --check ydb-integration.js
