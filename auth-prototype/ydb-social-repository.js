@@ -204,8 +204,8 @@ export function createYdbSocialRepository(sql) {
     async updateNickname(input, principal) {
       const userId = requireUser(principal);
       const nickname = typeof input?.nickname === "string"
-        ? input.nickname.trim().replace(/\\s+/g, " ") : "";
-      if (nickname.length < 2 || nickname.length > 30 || /[<>\\x00-\\x1f]/.test(nickname)) {
+        ? input.nickname.trim().replace(/\s+/g, " ") : "";
+      if (nickname.length < 2 || nickname.length > 30 || /[<>\x00-\x1f]/.test(nickname)) {
         fail("Ник должен содержать 2–30 символов без разметки.", 400);
       }
       const normalized = nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
