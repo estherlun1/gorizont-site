@@ -1,0 +1,36 @@
+name: Test Yandex support and notifications UI
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "developer-requests-yandex.js"
+      - "developer-requests-entry.js"
+      - "notifications-yandex.js"
+      - "notifications-entry.js"
+      - "admin-yandex.html"
+      - "yandex-app-ui.test.js"
+      - "api-client.js"
+      - "index.html"
+      - ".github/workflows/test-yandex-app-ui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify Yandex support, notifications and admin workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Yandex app UI tests
+        run: node --test yandex-app-ui.test.js
