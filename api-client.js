@@ -7,7 +7,7 @@
  */
 const DEFAULT_BASE_URL = "/api/v1";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password"]);
+const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password", "/auth/password-reset-requests"]);
 
 function normalizeBaseUrl(value) {
   const raw = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_BASE_URL;
@@ -189,6 +189,26 @@ export function createApiClient({
         method: "POST", body: details, retryAuth: false,
       });
       return payload;
+    },
+
+    async requestPasswordReset(details) {
+      return rawRequest("/auth/password-reset-requests", {
+        method: "POST", body: details, retryAuth: false,
+      });
+    },
+
+    async adminPasswordResetRequests() {
+      return rawRequest("/auth/admin/password-reset-requests");
+    },
+
+    async adminProcessPasswordResetRequest(details) {
+      return rawRequest("/auth/admin/password-reset-requests", {
+        method: "POST", body: {
+          request_id: details.request_id,
+          action: details.action,
+          admin_note: details.admin_note ?? "",
+        },
+      });
     },
 
     async siteAccess() { return rawRequest("/site/access"); },
