@@ -219,6 +219,36 @@ async function showNextHint() {
   const cost = nextHintCost();
 
   if (cost > 0) {
+    if (window.GorizontYandexGameRewards) {
+      if (!pendingHintRequest) {
+        pendingHintRequest = {
+          idempotency_key: makeHintId(),
+          hint_number: nextNumber
+        };
+      }
+      const button = $("#hint-btn");
+      button.disabled = true;
+      try {
+        const result = await window.GorizontYandexGameRewards.hint(
+          "find_difference", hintAttemptId, pendingHintRequest.hint_number,
+          pendingHintRequest.idempotency_key,
+        );
+        if (result.status === "insufficient_funds") {
+          status.textContent = "Не хватает горизонтиков: следующая подсказка стоит " + result.cost + ", а у тебя " + result.balance + ".";
+          return;
+        }
+        hintsUsed = Math.max(hintsUsed, Number(result.hint_number) || nextNumber);
+        pendingHintRequest = null;
+        syncHintButton();
+        status.textContent = "Списано " + (result.cost || 0) + " горизонтиков. Осталось: " + result.balance + ".";
+      } catch (error) {
+        status.textContent = error.message || "Не удалось применить подсказку. Попробуй ещё раз.";
+        return;
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
       status.textContent = "Первые две подсказки бесплатны. Для следующих войди в аккаунт: они стоят 5, затем 10 горизонтиков.";
