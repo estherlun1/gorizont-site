@@ -25,6 +25,7 @@ const participants = [
 ].map(item => ({ ...item, uuid: new Uuid(item.id), normalized: item.nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "") }));
 const requestIds = [];
 let driverReady = false;
+let concurrencyDriver = null;
 const pushEndpoint = "https://fcm.googleapis.com/fcm/send/ci-" + randomBytes(12).toString("hex");
 
 async function createParticipant(item, staff = false) {
@@ -71,26 +72,53 @@ async function createParticipant(item, staff = false) {
   }
 }
 
+function textValue(value) {
+  return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value);
+}
+
+async function cleanupParticipant(userId) {
+  const requestRows = (await sql`SELECT id FROM developer_requests WHERE participant_id = ${userId}`)?.[0] ?? [];
+  for (const request of requestRows) {
+    await sql`DELETE FROM developer_request_replies WHERE request_id = ${request.id}`;
+    await sql`DELETE FROM developer_requests WHERE id = ${request.id}`;
+  }
+  await sql`DELETE FROM friend_requests WHERE sender_id = ${userId} OR recipient_id = ${userId}`;
+  await sql`DELETE FROM participant_friends WHERE user_low = ${userId} OR user_high = ${userId}`;
+  await sql`DELETE FROM nickname_moderation_log WHERE participant_id = ${userId} OR actor_id = ${userId}`;
+  await sql`DELETE FROM notifications WHERE user_id = ${userId} OR actor_id = ${userId}`;
+  await sql`DELETE FROM push_subscriptions WHERE user_id = ${userId}`;
+  await sql`DELETE FROM notification_preferences WHERE user_id = ${userId}`;
+  await sql`DELETE FROM developer_request_replies WHERE author_id = ${userId}`;
+  await sql`DELETE FROM auth_sessions WHERE user_id = ${userId}`;
+  await sql`DELETE FROM auth_identity_keys WHERE user_id = ${userId}`;
+  await sql`DELETE FROM staff_profiles WHERE user_id = ${userId}`;
+  await sql`DELETE FROM participants WHERE id = ${userId}`;
+  await sql`DELETE FROM accounts WHERE user_id = ${userId}`;
+}
+
+async function cleanupStaleSocialFixtures() {
+  const accountRows = (await sql`SELECT user_id, username FROM accounts`)?.[0] ?? [];
+  const allowedNames = new Set([
+    "CI Social Participant A", "CI Social Participant B", "CI Social Admin",
+  ]);
+  let removed = 0;
+  for (const account of accountRows) {
+    const username = textValue(account.username) ?? "";
+    if (!username.startsWith("ci_social_")) continue;
+    const id = new Uuid(String(account.user_id));
+    const person = (await sql`SELECT full_name FROM participants WHERE id = ${id} LIMIT 1`)?.[0]?.[0];
+    if (!allowedNames.has(textValue(person?.full_name))) continue;
+    await cleanupParticipant(id);
+    removed += 1;
+  }
+  if (removed) console.log("progress: removed " + removed + " stale CI social fixtures");
+}
+
 async function cleanup() {
-  for (const item of participants) {
-    await sql` DELETE FROM friend_requests WHERE sender_id = ${item.uuid} OR recipient_id = ${item.uuid} `;
-    await sql` DELETE FROM participant_friends WHERE user_low = ${item.uuid} OR user_high = ${item.uuid} `;
-    await sql` DELETE FROM nickname_moderation_log WHERE participant_id = ${item.uuid} OR actor_id = ${item.uuid} `;
-    await sql` DELETE FROM notifications WHERE user_id = ${item.uuid} OR actor_id = ${item.uuid} `;
-    await sql` DELETE FROM push_subscriptions WHERE user_id = ${item.uuid} `;
-    await sql` DELETE FROM notification_preferences WHERE user_id = ${item.uuid} `;
-    await sql` DELETE FROM developer_request_replies WHERE author_id = ${item.uuid} `;
-  }
+  for (const item of participants) await cleanupParticipant(item.uuid);
   for (const id of requestIds) {
-    await sql` DELETE FROM developer_request_replies WHERE request_id = ${id} `;
-    await sql` DELETE FROM developer_requests WHERE id = ${id} `;
-  }
-  for (const item of participants) {
-    await sql` DELETE FROM auth_sessions WHERE user_id = ${item.uuid} `;
-    await sql` DELETE FROM auth_identity_keys WHERE user_id = ${item.uuid} `;
-    await sql` DELETE FROM staff_profiles WHERE user_id = ${item.uuid} `;
-    await sql` DELETE FROM participants WHERE id = ${item.uuid} `;
-    await sql` DELETE FROM accounts WHERE user_id = ${item.uuid} `;
+    await sql`DELETE FROM developer_request_replies WHERE request_id = ${id}`;
+    await sql`DELETE FROM developer_requests WHERE id = ${id}`;
   }
 }
 
@@ -98,6 +126,7 @@ try {
   await driver.ready();
   driverReady = true;
   console.log("progress: connected to isolated YDB");
+  await cleanupStaleSocialFixtures();
   await createParticipant(participants[0]);
   await createParticipant(participants[1]);
   await createParticipant(participants[2], true);
@@ -112,9 +141,17 @@ try {
   );
   assert.ok(search.results.some(item => item.id === participants[0].id));
 
-  const sends = await Promise.allSettled([1, 2].map(() =>
-    social.sendFriendRequest({ participant_id: participants[1].id }, { userId: participants[0].id })
-  ));
+  const concurrentProvider = new EnvironCredentialsProvider(connectionString);
+  concurrencyDriver = new Driver(connectionString, {
+    credentialsProvider: concurrentProvider,
+    secureOptions: concurrentProvider.secureOptions,
+  });
+  await concurrencyDriver.ready();
+  const concurrentSocial = createYdbSocialRepository(query(concurrencyDriver));
+  const sends = await Promise.allSettled([
+    social.sendFriendRequest({ participant_id: participants[1].id }, { userId: participants[0].id }),
+    concurrentSocial.sendFriendRequest({ participant_id: participants[1].id }, { userId: participants[0].id }),
+  ]);
   const winners = sends.filter(item => item.status === "fulfilled");
   assert.equal(winners.length, 1, "one pair can only have one pending friend request");
   const friendRequestId = winners[0].value.request_id;
@@ -225,6 +262,10 @@ try {
       console.log("progress: synthetic fixtures cleaned");
     }
   } finally {
-    await driver.close();
+    try {
+      await concurrencyDriver?.close();
+    } finally {
+      await driver.close();
+    }
   }
 }
