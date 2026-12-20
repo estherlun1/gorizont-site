@@ -816,7 +816,7 @@ test("social routes authenticate, enforce CSRF on writes and use the signed-in u
   assert.equal((await handler(event("GET", "/social/achievements", undefined, {}, cookies))).statusCode, 200);
 
   assert.deepEqual(calls.map(call => call[0]), [
-    "friends", "incoming", "outgoing", "search", "send", "respond", "profile", "achievements",
+    "friends", "incoming", "outgoing", "search", "send", "respond", "profile", "auth-nickname", "achievements",
   ]);
   assert.ok(calls.every(call => call.at(-1) === USER_ID));
   assert.ok(calls.some(call => call[0] === "auth-nickname" && call[1] === "НовыйНик" && call[2] === USER_ID));
