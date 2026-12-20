@@ -6,6 +6,11 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:"gorizont-auth-session"}});
 async function submitDailyReward(gameSlug, score, statusElement) {
  try {
+  if (window.GorizontYandexGameRewards) {
+   const result = await window.GorizontYandexGameRewards.complete(gameSlug, score, []);
+   statusElement.textContent = window.GorizontYandexGameRewards.resultMessage(result);
+   return;
+  }
   const {data:{session}} = await supabase.auth.getSession();
   if(!session?.access_token){statusElement.textContent="Войди в аккаунт, чтобы получить горизонтики.";return;}
   const response=await fetch(SUPABASE_URL+"/functions/v1/complete-daily-game",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify({game_slug:gameSlug,score,idempotency_key:crypto.randomUUID()})});
