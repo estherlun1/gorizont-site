@@ -2,6 +2,11 @@ name: Audit Yandex Cloud IAM (read-only)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - ".github/workflows/audit-yandex-iam-readonly.yml"
 
 permissions:
   id-token: write
