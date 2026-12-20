@@ -283,6 +283,10 @@ try {
     friend_requests_and_acceptance: "passed",
     protected_friend_profile: "passed",
     support_update_and_reply: "passed",
+    bug_report_push_outbox: "passed",
+    developer_reply_push_outbox: "passed",
+    participant_unread_count: "passed",
+    admin_unread_count: "passed",
     push_subscription_save_remove: "passed",
     production_data_touched: false,
   }));
