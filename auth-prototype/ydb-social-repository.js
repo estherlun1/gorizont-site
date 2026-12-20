@@ -198,6 +198,91 @@ export function createYdbSocialRepository(sql) {
       };
     },
 
+
+    async getFriendProgress(input, principal) {
+      const userId = requireUser(principal);
+      if (!validUuid(input?.participant_id)) fail("Профиль не найден.", 400);
+      const friendId = new Uuid(input.participant_id);
+      if (asId(userId) === asId(friendId)) fail("Это твой собственный профиль.", 400);
+
+      const pair = normalizedPair(userId, friendId);
+      const friendship = firstRow(await sql`
+        SELECT user_low FROM participant_friends
+        WHERE user_low = ${pair.low} AND user_high = ${pair.high}
+        LIMIT 1
+      `);
+      if (!friendship) fail("Посмотреть этот профиль могут только друзья.", 403);
+
+      const [personResult, balanceResult, achievementResult, progressResult, earnedResult] = await Promise.all([
+        sql`
+          SELECT id, nickname, full_name, avatar_url, avatar_config
+          FROM participants WHERE id = ${friendId} AND status = ${"active"} LIMIT 1
+        `,
+        sql`
+          SELECT COALESCE(SUM(amount), 0) AS balance
+          FROM point_transactions WHERE participant_id = ${friendId}
+        `,
+        sql`
+          SELECT id, name, description, reward_points, category, icon_path,
+                 is_secret, hint, sort_order, criteria
+          FROM achievements WHERE is_active = ${true}
+          ORDER BY sort_order
+        `,
+        sql`
+          SELECT achievement_id, progress, level
+          FROM achievement_progress WHERE participant_id = ${friendId}
+        `,
+        sql`
+          SELECT achievement_id, level, earned_at
+          FROM participant_achievements WHERE participant_id = ${friendId}
+        `,
+      ]);
+      const personRow = firstRow(personResult);
+      if (!personRow) fail("Профиль не найден или недоступен.", 404);
+
+      let avatarConfig = personRow.avatar_config ?? "{}";
+      if (typeof avatarConfig === "string") {
+        try { avatarConfig = JSON.parse(avatarConfig); } catch { avatarConfig = {}; }
+      }
+      const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
+      const earnedById = new Map(rows(earnedResult).map(row => [asId(row.achievement_id), row]));
+      const achievements = rows(achievementResult).map(definition => {
+        const id = asId(definition.id);
+        const progress = progressById.get(id);
+        const earned = earnedById.get(id);
+        let criteria = definition.criteria ?? "{}";
+        if (typeof criteria === "string") {
+          try { criteria = JSON.parse(criteria); } catch { criteria = {}; }
+        }
+        const thresholds = Array.isArray(criteria?.thresholds) && criteria.thresholds.length
+          ? criteria.thresholds : [1];
+        const unlocked = Boolean(earned);
+        const secret = definition.is_secret === true && !unlocked;
+        const level = Number(earned?.level ?? progress?.level ?? 0);
+        return {
+          id, name: secret ? "Секретное достижение" : definition.name,
+          description: secret ? (definition.hint ?? "Здесь скрыта маленькая тайна.") : (definition.description ?? ""),
+          reward_points: Number(definition.reward_points ?? 0),
+          category: definition.category,
+          icon_path: definition.icon_path ?? null,
+          is_secret: secret,
+          hint: secret ? "" : (definition.hint ?? ""),
+          unlocked, level, progress: Number(progress?.progress ?? 0), thresholds,
+        };
+      });
+
+      return {
+        success: true,
+        person: {
+          id: asId(personRow.id), nickname: personRow.nickname,
+          full_name: personRow.full_name, avatar_url: personRow.avatar_url ?? null,
+          avatar_config: avatarConfig ?? {},
+        },
+        balance: Number(firstRow(balanceResult)?.balance ?? 0),
+        achievements,
+      };
+    },
+
     async respondFriendRequest(input, principal) {
       const recipientId = requireUser(principal);
       if (!validUuid(input?.request_id) || typeof input?.accept !== "boolean") {
