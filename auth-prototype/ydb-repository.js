@@ -338,10 +338,10 @@ export function createYdbAuthRepository(sql) {
                  ${"./admin-yandex.html"}, ${now})
             `;
             const preferences = firstRow(await tx`
-              SELECT push_enabled FROM notification_preferences
+              SELECT push_enabled, password_reset_requests FROM notification_preferences
               WHERE user_id = ${adminId} LIMIT 1
             `);
-            if (preferences?.push_enabled === true) {
+            if (preferences?.push_enabled === true && preferences?.password_reset_requests === true) {
               await tx`
                 INSERT INTO push_delivery_outbox
                   (notification_id, status, attempts, next_attempt_at, lease_until,
