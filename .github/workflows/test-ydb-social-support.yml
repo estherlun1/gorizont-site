@@ -127,4 +127,4 @@ jobs:
         run: |
           set -euo pipefail
           echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
-          node ydb-social-support-integration.js
+          timeout --signal=TERM --kill-after=20s 600s node ydb-social-support-integration.js
