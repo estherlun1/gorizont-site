@@ -245,7 +245,7 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
 
   const requests = calls.filter(call => call.url.includes("/social/friends"));
   assert.deepEqual(requests.map(call => call.options.method), [
-    "POST", "GET", "GET", "GET", "POST", "POST",
+    "POST", "GET", "GET", "GET", "POST", "POST", "POST",
   ]);
   assert.deepEqual(JSON.parse(requests[0].options.body), { query: "Ромашка" });
   assert.deepEqual(JSON.parse(requests[4].options.body), { participant_id: friendId });
