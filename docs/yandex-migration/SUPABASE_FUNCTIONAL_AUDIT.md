@@ -251,3 +251,74 @@ Push в браузере использует Service Worker `sw.js`, VAPID publ
 - Публичный Supabase publishable key сам по себе не является серверным секретом, но он не должен оставаться маркером того, что клиент продолжает ходить в старую базу.
 - Нужно отдельно перенести файлы аватаров из Storage в Yandex Object Storage и проверить, что сохранённые `avatar_url` обновлены или совместимо перенаправляются. Сначала провести инвентаризацию и dry-run; не менять исходные объекты.
 - После смены домена cookie/session и push subscription могут потребовать повторного входа и повторной подписки. UUID и парольные хеши при этом должны сохраняться, если формат хеширования и алгоритм входа совместимы.
+
+
+## 15. Повторная live-проверка Storage и подготовка Yandex Object Storage
+Дата проверки: 2026-12-20. Проверка Supabase выполнялась только SELECT-запросами; содержимое файлов не скачивалось.
+
+### Фактическое состояние Supabase Storage
+
+В `storage.buckets` подтверждён один bucket аватаров:
+- name / id: `participant-avatars`;
+- `public = true`;
+- `file_size_limit = 2,097,152` bytes (2 MiB);
+- `allowed_mime_types = [image/webp]`;
+- на момент проверки в bucket находилось 4 объекта.
+
+В `pg_policies` для `storage.objects` подтверждены четыре политики, каждая только для роли `authenticated`:
+- `participant_avatars_insert_own`: INSERT разрешён только при bucket_id = `participant-avatars` и первой папке object key = `auth.uid()`;
+- `participant_avatars_update_own`: UPDATE разрешён только для собственной папки; новое значение также обязано оставаться в собственной папке;
+- `participant_avatars_delete_own`: DELETE разрешён только для собственной папки;
+- `participant_avatars_select_own`: authenticated SELECT ограничен собственной папкой.
+
+Bucket публичный, поэтому публичная выдача известных URL для чтения сохраняется отдельно от owner-only правил записи. Реальные object keys и содержимое файлов не читались.
+
+### Уже подготовленный Yandex код
+
+В `auth-prototype/avatar-storage.js`:
+- принимает только WebP с проверкой RIFF/WEBP signature;
+- ограничивает файл 2 MiB;
+- строит ключ `participant-avatars/{authenticated YDB user UUID}/{random UUID}.webp`;
+- передаёт IAM token из контекста Cloud Function в S3 API через `Authorization: Bearer`;
+- удаляет старый объект только после успешного обновления профиля и только внутри prefix текущего пользователя.
+
+Официальная документация Yandex подтверждает IAM-token authentication для AWS S3 API и Bearer header для PUT object. Live-загрузка пока не тестировалась, поскольку bucket и runtime service account ещё не созданы.
+
+### Проверка доступа GitHub CI к Object Storage
+
+В workflow `.github/workflows/audit-yandex-iam-readonly.yml` добавлен read-only шаг инвентаризации bucket metadata. Run `50632875922` завершился успешно, но Object Storage inventory выдал предупреждение о недостатке прав. Никакие IAM bindings и ресурсы не менялись.
+
+Для повторного аудита достаточно назначить существующему CI service account `ci-cd-github` роль `storage.configViewer` на уровне целевого каталога `b1g8avehg39rlmpjh9gb`. Эта роль позволяет просматривать список bucket и настройки, но не содержимое объектов. Не выдавать CI роли `storage.viewer`, `storage.uploader`, `storage.editor` или `storage.admin` для этого этапа.
+
+### Целевая конфигурация Yandex bucket
+
+Предварительное имя: `gorizont-avatars` (имя должно быть глобально уникальным в Object Storage; сначала проверить наличие).
+
+Планируемые параметры:
+- folder: `b1g8avehg39rlmpjh9gb`;
+- storage class: STANDARD;
+- max_size: 1 GiB = 1,073,741,824 bytes;
+- public object read: enabled, because the legacy avatar bucket is public;
+- public object listing: disabled;
+- public bucket configuration read: disabled;
+- versioning: disabled unless a concrete recovery need is established;
+- file content: WebP only, max 2 MiB, enforced by API before PUT;
+- no KMS key, CDN, NAT, always-on VM or paid secret service added.
+
+Creation of a public-read bucket is a separate authorized console/owner action. Do not assign `storage.admin` or `storage.editor` to CI merely to create it. The creation guide states that bucket creation requires `storage.editor` at minimum, while enabling public access is a separate permission-sensitive setting.
+
+### Runtime least-privilege design (not applied)
+
+The CI identity must not become the Cloud Function runtime identity. Create/confirm a separate runtime service account only when the function deployment stage begins.
+
+For the runtime principal, investigate a bucket policy restricted to:
+- action `s3:PutObject` and `s3:DeleteObject`;
+- resource prefix `participant-avatars/*`;
+- principal = dedicated runtime service account;
+- no `s3:GetObject` and no `s3:ListBucket`.
+
+Yandex documents these S3 actions and bucket-scoped policies. Validate the exact policy on the empty test bucket before deploying the function. Do not grant the runtime service account broad folder-level `storage.editor` or `storage.admin` by default.
+
+### Next action
+
+Ask the Yandex Cloud assistant to add only `storage.configViewer` to `ci-cd-github` on folder `b1g8avehg39rlmpjh9gb`, without modifying any existing role. Then rerun the read-only IAM/Object Storage audit, inspect whether `gorizont-avatars` already exists, and only then proceed to bucket creation.
