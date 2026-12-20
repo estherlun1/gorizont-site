@@ -1,0 +1,49 @@
+name: Test Yandex game reward preview
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "game-rewards-entry.js"
+      - "game-rewards-yandex.js"
+      - "test-yandex-game-adapter.test.js"
+      - "backpack.js"
+      - "backpack.html"
+      - "memory-game.js"
+      - "memory-game.html"
+      - "find-difference.js"
+      - "find-difference.html"
+      - "maze.html"
+      - "index.html"
+      - "api-client.js"
+      - ".github/workflows/test-yandex-game-adapter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify Yandex game adapter wiring
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          set -euo pipefail
+          node --check backpack.js
+          node --check memory-game.js
+          node --check find-difference.js
+          node --check game-rewards-entry.js
+          node --check game-rewards-yandex.js
+          node --check api-client.js
+      - name: Run Yandex game integration contract tests
+        run: node --test test-yandex-game-adapter.test.js
