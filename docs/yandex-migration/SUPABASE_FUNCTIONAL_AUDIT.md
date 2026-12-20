@@ -591,3 +591,38 @@ No static keys, API keys, or secrets were created. No files were uploaded. No Cl
 The runtime identity now has the selected upload/overwrite role on one bucket only. Avatar code uses a stable key and does not issue DELETE. This pair of choices is consistent.
 
 Next, grant this service account the minimum required YDB permission scoped to database gorizont-test only. Inspect supported database-level access bindings first; do not grant ydb.editor on the whole folder unless a database-scoped mechanism is unavailable and that broader scope is separately reviewed. After that, deploy an isolated test Cloud Function and test PUT/overwrite using a synthetic file only.
+
+
+## 21. YDB gorizont-test direct access bindings: read-only inventory
+
+Дата: 2026-12-20. Источник: GitHub Actions audit run #8, ID 50641851625, job 156263586741; commit a8e69cef630c1dc6a5fe17b8acf27b53e8358658.
+
+### Результаты
+
+- YDB database: gorizont-test.
+- Database ID: etnofu6o1378vhl61amp.
+- Folder: b1g8avehg39rlmpjh9gb.
+- Status: RUNNING.
+- Command: yc ydb database list-access-bindings --id etnofu6o1378vhl61amp --format json.
+- Result: [] (no direct database-level IAM access bindings).
+- Inherited folder bindings still include ydb.editor for ci-cd-github (aje4mdjrgljil3vqn3p0) only; this is a pre-existing CI role, unchanged.
+- gorizont-avatar-runtime (aje56djkuam467nvcdjs) has no direct database binding and no folder-level YDB role.
+- Cloud Functions list remains empty.
+- The same audit reconfirmed bucket config and exactly one bucket-level storage.uploader binding for gorizont-avatar-runtime.
+
+### Security interpretation
+
+The runtime identity currently cannot connect to gorizont-test through any direct database role or inherited folder YDB role. This is intentional at this stage. No YDB access was opened accidentally.
+
+Yandex documentation allows IAM roles to be assigned directly to an individual YDB database. However, ydb.editor includes much more than data reads/writes: it manages schema objects and backups and can create/run/stop/modify/delete databases. Avoid assigning folder-level ydb.editor to the runtime identity.
+
+### Next design task
+
+Inspect actual YDB ACL / schema permissions and the auth/social/support/notifications/economy repositories. Evaluate a narrower combination:
+- database-scoped ydb.auditor (connection and metadata visibility);
+- explicit YDB ACL rights for the runtime IAM SID only on the tables it must read/update/insert/delete;
+- no schema DDL, backup management, database create/drop, or access administration.
+
+YDB documents row-level permissions such as ydb.granular.select_row, ydb.granular.update_row and ydb.granular.erase_row; the exact set and inheritance must be validated against gorizont-test's current ACLs. The Yandex IAM service-account SID format uses the @as authentication domain; verify the exact SID in a safe read-only identity check before issuing any GRANT.
+
+This is still design-only. Do not assign ydb.auditor/ydb.viewer/ydb.editor, do not run GRANT/REVOKE/ALTER GROUP, and do not deploy Cloud Functions until the required table map and exact permissions are confirmed.
