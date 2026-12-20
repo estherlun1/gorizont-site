@@ -1,0 +1,43 @@
+name: Test Yandex Web Push delivery worker
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "push-delivery/**"
+      - ".github/workflows/test-yandex-push-delivery.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-yandex-push-delivery
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Unit test push outbox worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: push-delivery
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Check worker and test syntax
+        run: |
+          node --check index.js
+          node --check index.test.js
+      - name: Run push delivery tests
+        run: npm test
