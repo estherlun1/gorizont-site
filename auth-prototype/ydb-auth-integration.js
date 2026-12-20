@@ -237,6 +237,13 @@ try {
   }, repository, now);
   assert.equal(finalLogin.success, true);
 
+  await sql`
+    INSERT INTO notification_preferences
+      (user_id, friend_requests, friend_accepted, messages, developer_replies,
+       admin_bug_reports, push_enabled, updated_at)
+    VALUES
+      (${new Uuid(staffOnlyId)}, ${true}, ${true}, ${true}, ${true}, ${true}, ${true}, ${now})
+  `;
   // Password-reset requests use an exact synthetic identity match and expose
   // the same public response for matching and non-matching data.
   const resetInput = {
@@ -268,7 +275,11 @@ try {
   `;
   assert.equal(resetAdminNotice[0].length, 1, "new password reset request notifies the active administrator");
   const resetNotificationId = String(resetAdminNotice[0][0].id);
-  passwordResetNotificationIds.push(resetNotificationId);
+  passwordResetNotificationIds.push(resetNotificationId);  const resetOutbox = await sql`
+    SELECT notification_id, status FROM push_delivery_outbox
+    WHERE notification_id = ${new Uuid(resetNotificationId)}
+  `;
+  assert.equal(resetOutbox[0].length, 1, "push-enabled administrator receives a durable push outbox event");
 
   const resetQueue = await listParticipantPasswordResetRequests(repository, staffOnlyId);
   assert.ok(resetQueue.requests.some(item => item.id === passwordResetRequestId));
@@ -340,7 +351,7 @@ try {
   const notificationsRepository = createYdbNotificationsRepository(sql);
   const socialRepository = createYdbSocialRepository(sql);
   await sql`
-    INSERT INTO notification_preferences
+    UPSERT INTO notification_preferences
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
        admin_bug_reports, push_enabled, updated_at)
     VALUES
