@@ -5,6 +5,7 @@ import { Optional } from "@ydbjs/value/optional";
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
 function asId(value) { return value == null ? null : String(value); }
+function asText(value) { return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value); }
 function isUuid(value) {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -120,8 +121,8 @@ export function createYdbNotificationsRepository(sql) {
       return {
         success: true,
         notifications: rows(listResult).map(row => ({
-          id: asId(row.id), type: row.type, title: row.title,
-          body: row.body ?? "", link: row.link ?? null,
+          id: asId(row.id), type: asText(row.type), title: asText(row.title),
+          body: asText(row.body) ?? "", link: asText(row.link),
           read_at: row.read_at ?? null, created_at: row.created_at,
         })),
         unread_count: Number(firstRow(countResult)?.unread_count ?? 0),
