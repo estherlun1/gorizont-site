@@ -5,6 +5,7 @@ import {
   notificationPreferenceKey,
   processPushOutbox,
   retryDelayMs,
+  createPushDeliveryHandler,
 } from "./index.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -246,4 +247,63 @@ test("does not run without a VAPID private key", async () => {
     processPushOutbox({ sql, sendPush: async () => {}, clock: () => NOW }),
     /VAPID private key is not configured/,
   );
+});
+
+test("Cloud Function entrypoint uses its invocation IAM token and closes its YDB driver", async () => {
+  const calls = { driverCreated: 0, ready: 0, closed: 0, providerToken: null };
+  class FakeCredentialsProvider {
+    constructor(options) { calls.providerToken = options.token; }
+  }
+  class FakeDriver {
+    constructor(connectionString, options) {
+      calls.driverCreated += 1;
+      calls.connectionString = connectionString;
+      calls.driverOptions = options;
+    }
+    async ready() { calls.ready += 1; }
+    async close() { calls.closed += 1; }
+  }
+  const emptySql = async () => [[]];
+  emptySql.begin = async (_options, callback) => callback(emptySql);
+
+  const handler = createPushDeliveryHandler({
+    DriverClass: FakeDriver,
+    CredentialsProviderClass: FakeCredentialsProvider,
+    queryFactory: driver => {
+      assert.ok(driver instanceof FakeDriver);
+      return emptySql;
+    },
+    sendPush: async () => {},
+    env: {
+      YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database",
+      VAPID_PRIVATE_KEY: "test-private-vapid-key",
+    },
+    clock: () => NOW,
+  });
+
+  const result = await handler({}, { token: { access_token: "invocation-iam-token" } });
+  assert.equal(result.scanned, 0);
+  assert.equal(calls.driverCreated, 1);
+  assert.equal(calls.ready, 1);
+  assert.equal(calls.closed, 1);
+  assert.equal(calls.providerToken, "invocation-iam-token");
+  assert.equal(calls.connectionString, "grpcs://ydb.example.test:2135/database");
+});
+
+test("Cloud Function entrypoint rejects missing invocation IAM token before opening YDB", async () => {
+  let driverCreated = false;
+  class FakeDriver {
+    constructor() { driverCreated = true; }
+  }
+  const handler = createPushDeliveryHandler({
+    DriverClass: FakeDriver,
+    CredentialsProviderClass: class {},
+    queryFactory: () => async () => [[]],
+    env: {
+      YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database",
+      VAPID_PRIVATE_KEY: "test-private-vapid-key",
+    },
+  });
+  await assert.rejects(handler({}, {}), /configuration is incomplete/);
+  assert.equal(driverCreated, false);
 });
