@@ -667,3 +667,88 @@ This is still design-only. Do not assign ydb.auditor/ydb.viewer/ydb.editor, do n
 - `gorizont-avatar-runtime` разделён от YDB и сохраняет только Object Storage binding.
 - Нельзя назначать `ydb.viewer` или `ydb.editor` всему приложению без обоснования: это откроет чтение/запись шире минимально необходимого.
 - До изменения ACL нужно проверить API SA отрицательным тестом данных и подготовить route-to-repository-to-table matrix.
+
+
+## 23. Создание отдельного Auth service account и первичное разделение кода
+
+Дата: 2026-12-20.
+
+### Новый Auth service account
+
+Создан Yandex Assistant:
+- name: `gorizont-auth-runtime`;
+- ID: `ajemq3g7s6634k97a231`;
+- folder: `b1g8avehg39rlmpjh9gb`;
+- status: ACTIVE;
+- description: Runtime service account for Horizont authentication, password and session operations;
+- create operation: `ajeoggkbo9nbfdeu9jo7`.
+
+Проверено:
+- дубликатов до создания не было;
+- folder roles отсутствуют;
+- прямой database binding на `gorizont-test` отсутствует;
+- API keys: пустой список;
+- S3 access keys: пустой список;
+- при создании не генерировались static/API keys/secrets;
+- `gorizont-api-runtime`, `gorizont-avatar-runtime`, `ci-cd-github`, YDB, Object Storage, Cloud Functions, API Gateway и Supabase не менялись.
+
+### Кодовое разделение (первый этап)
+
+На ветке `feat/yandex-serverless-migration` добавлены:
+- `auth-prototype/index.js` — dedicated Auth Cloud Function entrypoint. Инициализирует только `createYdbAuthRepository`; бизнес repositories больше не создаются.
+- `auth-prototype/api-index.js` — dedicated general App API Cloud Function entrypoint. Инициализирует `createYdbAppSessionRepository` и business repositories.
+- `auth-prototype/ydb-app-session-repository.js` — ограниченный repository для проверки сессий, статуса participant/staff, собственного профиля, avatar config и API rate limit. В нём отсутствуют методы работы с `accounts`, password hash, `auth_identity_keys`, созданием/ротацией/отзывом сессий и временными паролями.
+- `auth-prototype/http-handler.js` — добавлены фиксированные allowlists `AUTH_ROUTE_ALLOWLIST` и `APP_ROUTE_ALLOWLIST`; handler отклоняет неразрешённые пути до выполнения бизнес-логики.
+- тесты: `index.test.js`, `api-index.test.js`, `ydb-app-session-repository.test.js`, а также allowlist-тест в `http-handler.test.js`.
+
+### Маршруты
+
+Auth Function allowlist:
+- `/auth/register`;
+- `/auth/login`;
+- `/auth/refresh`;
+- `/auth/logout`;
+- `/auth/change-password`;
+- `/auth/change-temporary-password`;
+- `/auth/admin/reset-password`.
+
+App API allowlist включает профиль (кроме загрузки аватара), economy, games, site access, admin, support, notifications и social routes, кроме nickname mutation.
+
+Пока намеренно исключены из App API:
+- `/profile/me/avatar` — прямую загрузку в Object Storage нужно заменить на внутренний IAM-authenticated вызов отдельной Avatar Storage Function, запускаемой под `gorizont-avatar-runtime`;
+- `/social/nickname` — текущая реализация удаляет/добавляет `auth_identity_keys`; её надо перенести в Auth Function или оформить отдельный проверенный internal call, прежде чем давать API доступ к identity map.
+
+### Оставшиеся архитектурные риски
+
+- App API получает read-only доступ к `auth_sessions` для проверки cookie session и access/refresh token hashes, а также читает `participants`/`staff_profiles` для проверки активного статуса. Token hashes не возвращаются браузеру и не должны логироваться. Это ограничивает доступ к password hashes, но всё ещё оставляет App API доступ к session metadata; альтернативу в виде отдельного Auth introspection endpoint / подписанного краткоживущего утверждения надо оценить до финальной выдачи ACL.
+- `auth_rate_limits` остаётся общей таблицей для двух функций; обе функции требуют её SELECT/UPSERT. Позже можно разделить buckets/tables, если будет полезно.
+- Схема развёртывания ещё не выполнена: Cloud Functions и API Gateway не созданы.
+- Этот код — изолированный prototype на миграционной ветке, не production deployment; маршруты не переключены во frontend и Supabase остаётся действующим production backend.
+
+### Временная матрица минимальных прав (проект, не применена)
+
+Auth Function:
+- `accounts`: SELECT, INSERT, UPDATE;
+- `auth_identity_keys`: SELECT, INSERT;
+- `auth_sessions`: SELECT, INSERT, UPDATE;
+- `auth_rate_limits`: SELECT, UPSERT;
+- `participants`: SELECT, INSERT, UPDATE;
+- `staff_profiles`: SELECT;
+- `nickname_blocklist`: SELECT.
+
+App API Function:
+- `auth_sessions`: SELECT;
+- `auth_rate_limits`: SELECT, UPSERT;
+- `participants`: SELECT, UPDATE;
+- `staff_profiles`: SELECT;
+- плюс SQL-операции из economy, support, notifications и social repositories, перечисленные в `RUNTIME_BOUNDARIES_AND_ACCESS_MATRIX.md`.
+
+Не добавлять пока `auth_identity_keys` в App API и не выдавать ему доступ к `accounts`.
+
+### CI
+
+После изменения allowlist и entrypoints:
+- workflow `Test YDB auth prototype`, run #207, ID `50668613054`, commit `8fef54aa2535c56585a68d5b23c1bfaf50965789`: success.
+- workflow run #208, ID `50668656315`, commit `00d657444c1384e25ec04f5a99ab2057c6dcab5b`: добавлен отдельный тест ограниченного App session repository; результат ожидается/будет записан после завершения run.
+
+Ни IAM права новому Auth service account, ни table ACL, ни Cloud Functions пока не назначались/не создавались.
