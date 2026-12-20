@@ -74,8 +74,8 @@ test("sending a friend request writes a pending request and default-enabled noti
 
   assert.equal(response.success, true);
   assert.match(response.request_id, /^[0-9a-f-]{36}$/i);
-  assert.ok(mock.calls.some(call => call.queryText.includes("INSERT INTO friend_requests")));
-  const notice = mock.calls.find(call => call.queryText.includes("INSERT INTO notifications"));
+  assert.ok(mock.calls.some(call => call.queryText?.includes("INSERT INTO friend_requests")));
+  const notice = mock.calls.find(call => call.queryText?.includes("INSERT INTO notifications"));
   assert.ok(notice);
   assert.ok(notice.values.some(value => String(value) === FRIEND_ID));
   assert.ok(notice.values.some(value => String(value) === USER_ID));
