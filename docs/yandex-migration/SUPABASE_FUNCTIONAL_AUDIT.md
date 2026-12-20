@@ -313,6 +313,13 @@ The CI identity must not become the Cloud Function runtime identity. No runtime 
 
 Current `auth-prototype/avatar-storage.js` needs object upload and deletes the previous avatar only after the profile update succeeds. The exact runtime permission model must therefore be chosen together with the object-key / old-avatar cleanup strategy.
 
+Code inspection on the current migration branch:
+- `auth-prototype/http-handler.js` handles `POST /profile/me/avatar`: verifies the session/CSRF, reads the current profile, uploads a new object, updates `participants.avatar_url`, then attempts to delete the previous object.
+- `auth-prototype/avatar-storage.js` creates a random UUID filename under `participant-avatars/{userId}/`. The delete helper only attempts removal when the old URL is under the configured public base URL and belongs to the same user prefix.
+- A failed DELETE is non-fatal: the helper returns `false` on a non-2xx response, and the HTTP handler ignores that return value; thrown cleanup errors are also caught. Therefore the profile can return success while the old object remains.
+- If PUT succeeds but the profile update fails, the new object can remain orphaned because there is no rollback delete for the newly uploaded key.
+- With `storage.uploader`, the current request would continue to upload and update the profile, but its old-object DELETE would not be permitted; orphaned objects would accumulate. It must not be treated as equivalent to the current behavior.
+
 Verified Yandex IAM considerations:
 - `storage.uploader` can upload/overwrite objects but does not permit deleting objects; the role also includes `storage.viewer` capabilities, so it is not write-only.
 - `storage.editor` permits upload and delete, but is broader over objects in the bucket. Yandex supports assigning IAM roles to one specific bucket; if this option is chosen, scope it to `gorizont-avatars`, never to the whole folder.
