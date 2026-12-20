@@ -36,6 +36,7 @@ export function createAuthCloudFunctionHandler({
   AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
   repositoryFactory = createYdbAuthRepository,
   economyRepositoryFactory = createYdbEconomyRepository,
+  supportRepositoryFactory = createYdbSupportRepository,
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
 } = {}) {
@@ -62,7 +63,7 @@ export function createAuthCloudFunctionHandler({
       const sql = queryFactory(driver);
       const repository = repositoryFactory(sql);
       const economyRepository = economyRepositoryFactory(sql);
-      const supportRepository = createYdbSupportRepository(sql);
+      const supportRepository = supportRepositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
         economyRepository,
         supportRepository,
