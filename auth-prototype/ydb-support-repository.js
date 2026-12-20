@@ -83,11 +83,21 @@ async function createNotification(tx, { userId, actorId, type, title, body, link
   })[type];
   const enabled = prefs ? prefs[preferenceColumn] === true : defaultEnabled;
   if (!enabled) return false;
+  const notificationId = new Uuid(randomUUID());
+  const now = new Date();
   await tx`
     INSERT INTO notifications (id, user_id, actor_id, type, title, body, link, read_at, created_at)
-    VALUES (${new Uuid(randomUUID())}, ${notificationUserId}, ${notificationActorId}, ${type},
-      ${title.slice(0, 120)}, ${body.slice(0, 500)}, ${link}, NULL, ${new Date()})
+    VALUES (${notificationId}, ${notificationUserId}, ${notificationActorId}, ${type},
+      ${title.slice(0, 120)}, ${body.slice(0, 500)}, ${link}, NULL, ${now})
   `;
+  if (prefs?.push_enabled === true) {
+    await tx`
+      INSERT INTO push_delivery_outbox
+        (notification_id, status, attempts, next_attempt_at, lease_until, last_error, created_at, updated_at)
+      VALUES
+        (${notificationId}, ${"pending"}, ${0}, ${now}, NULL, NULL, ${now}, ${now})
+    `;
+  }
   return true;
 }
 async function requireActiveAdmin(tx, adminId) {
