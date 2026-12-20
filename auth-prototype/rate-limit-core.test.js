@@ -54,3 +54,23 @@ test("client IP is read only from API Gateway request context", () => {
   assert.equal(trustedClientIp({ requestContext: { identity: { sourceIp: "203.0.113.2" } } }), "203.0.113.2");
   assert.equal(trustedClientIp({ requestContext: { http: { sourceIp: "2001:DB8::1" } } }), "2001:db8::1");
 });
+
+
+test("social read and write actions have separate per-user and per-IP limits", async () => {
+  const repository = fakeRepository();
+  const limiter = createRateLimiter(repository, SECRET, () => new Date("2026-12-20T10:00:00.000Z"));
+  for (let i = 0; i < 60; i++) {
+    await limiter.consume("socialRead", { userId: "participant-1", ip: "192.0.2.40" });
+  }
+  await assert.rejects(
+    limiter.consume("socialRead", { userId: "participant-1", ip: "192.0.2.40" }),
+    { statusCode: 429 },
+  );
+  for (let i = 0; i < 20; i++) {
+    await limiter.consume("socialWrite", { userId: "participant-2", ip: "192.0.2.41" });
+  }
+  await assert.rejects(
+    limiter.consume("socialWrite", { userId: "participant-2", ip: "192.0.2.41" }),
+    { statusCode: 429 },
+  );
+});
