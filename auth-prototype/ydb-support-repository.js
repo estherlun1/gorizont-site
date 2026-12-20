@@ -15,6 +15,7 @@ function requireUser(principal) {
   }
   return new Uuid(principal.userId);
 }
+function isUuid(value) { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function requireText(value, min, max) {
   return typeof value === "string" && value.trim().length >= min && value.trim().length <= max;
 }
@@ -188,7 +189,7 @@ export function createYdbSupportRepository(sql) {
       const id = typeof input.request_id === "string" ? input.request_id : "";
       const status = input.status;
       const note = typeof input.admin_note === "string" ? input.admin_note.trim() : "";
-      if (!id || !["new", "in_progress", "fixed", "rejected"].includes(status) || note.length > 2000) {
+      if (!isUuid(id) || !["new", "in_progress", "fixed", "rejected"].includes(status) || note.length > 2000) {
         throw httpDomainError("Проверь статус или внутреннюю заметку.", "INVALID_SUPPORT_UPDATE");
       }
       return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
@@ -210,7 +211,7 @@ export function createYdbSupportRepository(sql) {
       const adminId = requireUser(principal);
       const id = typeof input.request_id === "string" ? input.request_id : "";
       const message = typeof input.message === "string" ? input.message.trim() : "";
-      if (!id || !requireText(message, 1, 2000)) {
+      if (!isUuid(id) || !requireText(message, 1, 2000)) {
         throw httpDomainError("Ответ должен содержать от 1 до 2000 символов.", "INVALID_SUPPORT_REPLY");
       }
       return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
