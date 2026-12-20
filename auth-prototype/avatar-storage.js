@@ -75,6 +75,8 @@ export async function uploadAvatarToObjectStorage({
       Authorization: `Bearer ${token}`,
       "Content-Type": "image/webp",
       "Content-Length": String(bytes.length),
+      // Stable URLs are overwritten in place; force caches to revalidate the avatar.
+      "Cache-Control": "no-cache, max-age=0, must-revalidate",
     },
     body: bytes,
   });
