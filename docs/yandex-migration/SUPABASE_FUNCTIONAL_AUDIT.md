@@ -286,9 +286,9 @@ Bucket публичный, поэтому публичная выдача изв
 
 ### Проверка доступа GitHub CI к Object Storage
 
-В workflow `.github/workflows/audit-yandex-iam-readonly.yml` добавлен read-only шаг инвентаризации bucket metadata. Run `50632875922` завершился успешно, но Object Storage inventory выдал предупреждение о недостатке прав. Никакие IAM bindings и ресурсы не менялись.
+В workflow `.github/workflows/audit-yandex-iam-readonly.yml` добавлен read-only шаг инвентаризации bucket metadata. Первоначальный run `50632875922` не имел прав на чтение Object Storage. После назначения `storage.configViewer` выполнен повторный запуск (attempt 2) того же run; он завершился `success`. Аудит подтвердил binding роли и успешное чтение bucket inventory.
 
-Для повторного аудита достаточно назначить существующему CI service account `ci-cd-github` роль `storage.configViewer` на уровне целевого каталога `b1g8avehg39rlmpjh9gb`. Эта роль позволяет просматривать список bucket и настройки, но не содержимое объектов. Не выдавать CI роли `storage.viewer`, `storage.uploader`, `storage.editor` или `storage.admin` для этого этапа.
+Роль `storage.configViewer` назначена существующему CI service account `ci-cd-github` на уровне каталога `b1g8avehg39rlmpjh9gb`. По официальному справочнику Yandex она разрешает просматривать список бакетов и список объектов/метаданные без чтения содержимого объектов, а также настройки доступа/ACL/policy. Не выдавать CI роли `storage.viewer`, `storage.uploader`, `storage.editor` или `storage.admin` для read-only инвентаризации. При этом на этом же CI account остаются `ydb.editor` и `functions.admin`; он не является изолированной read-only audit identity.
 
 ### Целевая конфигурация Yandex bucket
 
@@ -322,3 +322,48 @@ Yandex documents these S3 actions and bucket-scoped policies. Validate the exact
 ### Next action
 
 Ask the Yandex Cloud assistant to add only `storage.configViewer` to `ci-cd-github` on folder `b1g8avehg39rlmpjh9gb`, without modifying any existing role. Then rerun the read-only IAM/Object Storage audit, inspect whether `gorizont-avatars` already exists, and only then proceed to bucket creation.
+
+
+## 16. Live IAM / Object Storage inventory после назначения storage.configViewer
+Дата: 2026-12-20. Источник: GitHub Actions run 50632875922, attempt 2, job 156238193605. Все команды в этом workflow были read-only.
+
+### Проверенные IAM bindings
+На каталоге `b1g8avehg39rlmpjh9gb` CI service account `ci-cd-github` (`aje4mdjrgljil3vqn3p0`) имеет четыре роли:
+- `storage.configViewer` — добавлена отдельной операцией ADD;
+- `ydb.editor` — существующая;
+- `resource-manager.auditor` — существующая;
+- `functions.admin` — существующая.
+
+Другие роли не добавлялись. Роль `storage.configViewer` позволяет видеть список бакетов, object names/metadata, ACL и bucket policy, но не позволяет читать содержимое объектов. Следует помнить, что сам CI account всё ещё имеет `ydb.editor` и `functions.admin`, поэтому это не отдельный low-privilege audit account. Разделять CI/deploy и read-only audit identities можно только отдельным согласованным решением.
+
+### Результаты inventory
+- YDB: `gorizont-test`, статус `RUNNING`.
+- Cloud Functions: список пуст.
+- Object Storage: `yc storage bucket list --format json` вернул пустой список `[]` для каталога `b1g8avehg39rlmpjh9gb`.
+- `gorizont-avatars` в этом каталоге не найден.
+- Bucket details не запрашивались, потому что целевой бакет отсутствует.
+- Список бакетов в одном каталоге не доказывает глобальную доступность имени: имена Object Storage уникальны глобально; окончательно доступность имени покажет создание. Не менять имя в коде до результата этой проверки.
+
+Сервисный account list из CLI вернул пустой список, а `yc iam service-account get` не нашёл ID. Эти диагностические команды не отменяют подтверждённые folder role bindings и успешный OIDC token exchange; это отдельная особенность видимости карточки аккаунта.
+
+### Проверка роли storage.configViewer
+Официальная документация Yandex указывает, что роль разрешает видеть бакеты, object list/metadata и конфигурацию/права, но не содержимое объектов. Это соответствует задаче инвентаризации. Важно, что role assignment сделан на folder level и распространяется на вложенные бакеты этого каталога.
+
+### Следующий шаг создания bucket (не выполнен)
+Требуемые параметры:
+- bucket name: `gorizont-avatars` (проверить global name availability во время create);
+- folder: `b1g8avehg39rlmpjh9gb`;
+- `default_storage_class = STANDARD`;
+- `max_size = 1,073,741,824` bytes (1 GiB);
+- anonymous read objects: `true`;
+- anonymous list objects: `false`;
+- anonymous read bucket config: `false`;
+- versioning: `VERSIONING_DISABLED`;
+- no custom KMS key, CDN, NAT, VM, paid secrets service;
+- no data objects or real avatars uploaded at creation time.
+
+Public object read intentionally preserves the legacy public-avatar model. This means anyone who knows an avatar URL may read that object; public listing remains disabled. Yandex documents these flags as independent access settings. Do not enable public list or public config read.
+
+Bucket creation requires at least `storage.editor`; Yandex documentation also states that `storage.editor` does not permit creating public buckets. Use the already-authorized human/owner identity in the Yandex Cloud console/Assistant if it has sufficient permissions. Do not grant `storage.editor` or `storage.admin` to CI just to create this bucket. If the current human identity lacks the required permission to create a public-read bucket, stop and report the exact missing role; do not broaden service-account permissions.
+
+Do not create a runtime service account yet. Runtime identity and per-bucket object permissions will be a separate stage after the empty bucket has been created and verified.
