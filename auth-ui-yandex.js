@@ -99,12 +99,31 @@ import { api } from "./api-client.js";
     setStatus("");
   }
 
+  function setProfileTab(name) {
+    const allowed = ["achievements", "friends", "balance"];
+    const active = allowed.includes(name) ? name : "balance";
+    profile?.querySelectorAll("[data-profile-tab]").forEach(button => {
+      const selected = button.dataset.profileTab === active;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    });
+    profile?.querySelectorAll("[data-profile-panel]").forEach(panel => {
+      panel.hidden = panel.dataset.profilePanel !== active;
+    });
+  }
+
+  profile?.addEventListener("click", event => {
+    const button = event.target.closest("[data-profile-tab]");
+    if (button) setProfileTab(button.dataset.profileTab);
+  });
+
   function showProfile(user) {
     currentUser = user || null;
     const participant = currentUser?.participant ?? null;
     const staff = currentUser?.staff ?? null;
     const display = participant?.full_name || staff?.display_name || "Привет!";
     profile.hidden = false;
+    setProfileTab("balance");
     registerForm.hidden = true;
     loginForm.hidden = true;
     if (tabs) tabs.hidden = true;
@@ -150,6 +169,7 @@ import { api } from "./api-client.js";
 
     const nicknameDetails = $("profileNicknameDetails");
     if (nicknameDetails) nicknameDetails.hidden = true;
+    profile.querySelector(".auth-avatar-edit")?.setAttribute("hidden", "");
     localStorage.setItem("gorizont-participant", JSON.stringify(participant || staff));
     window.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
       detail: { participant: participant || null, staff: staff || null, backend: "yandex" },
