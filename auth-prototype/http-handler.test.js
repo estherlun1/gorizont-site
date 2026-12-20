@@ -713,7 +713,7 @@ test("notification routes reject missing sessions and do not call the repository
     rateLimitSecret: RATE_LIMIT_SECRET, notificationsRepository,
   }));
   const result = await handler(event("GET", "/notifications", undefined, {}, [
-    "__Host-gorizont_access=invalid-token",
+    `__Host-gorizont_access=${"z".repeat(43)}`,
   ]));
   assert.equal(result.statusCode, 401);
   assert.equal(called, false);
