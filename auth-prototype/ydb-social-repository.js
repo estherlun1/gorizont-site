@@ -286,6 +286,7 @@ export function createYdbSocialRepository(sql) {
       try {
         return await performUpdate();
       } catch (error) {
+        if (error?.statusCode) throw error;
         const reserved = firstRow(await sql`
           SELECT user_id FROM auth_identity_keys
           WHERE identity_type = ${"nickname"} AND normalized_value = ${normalized}
