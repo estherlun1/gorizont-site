@@ -18,7 +18,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/login:
@@ -29,7 +29,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/refresh:
@@ -40,7 +40,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/logout:
@@ -51,7 +51,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/change-password:
@@ -62,7 +62,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/change-temporary-password:
@@ -73,7 +73,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/admin/reset-password:
@@ -84,7 +84,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/password-reset-requests:
@@ -95,7 +95,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/update-nickname:
@@ -106,7 +106,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/auth/admin/password-reset-requests:
@@ -117,7 +117,7 @@ paths:
         type: cloud_functions
         function_id: __AUTH_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
   /api/v1/{proxy+}:
@@ -134,5 +134,5 @@ paths:
         type: cloud_functions
         function_id: __APP_API_FUNCTION_ID__
         tag: "$latest"
-        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        service_account_id: __APP_API_RUNTIME_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
