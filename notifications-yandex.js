@@ -110,9 +110,12 @@ import { api } from "./api-client.js";
       if (!pollTimer) {
         pollTimer = window.setInterval(async () => {
           if (document.visibilityState === "hidden" || !user) return;
+          if (overlay?.classList.contains("open") && view === "list") {
+            await loadList();
+            return;
+          }
           await refreshCount();
-          if (overlay?.classList.contains("open") && view === "list") await loadList();
-        }, 30000);
+        }, 120000);
       }
     } catch { unmount(); }
   }
@@ -120,7 +123,7 @@ import { api } from "./api-client.js";
   async function refreshCount() {
     if (!user) return null;
     try {
-      const result = await api.notifications();
+      const result = await api.notificationCount();
       setCount(result.unread_count);
       return result;
     } catch { return null; }
@@ -310,6 +313,14 @@ import { api } from "./api-client.js";
       showError("Не удалось загрузить настройки. " + (error?.message || ""));
     }
   }
+
+  function refreshVisibleState() {
+    if (!user || document.visibilityState === "hidden") return;
+    if (overlay?.classList.contains("open") && view === "list") void loadList();
+    else void refreshCount();
+  }
+  document.addEventListener("visibilitychange", refreshVisibleState);
+  window.addEventListener("focus", refreshVisibleState);
 
   window.addEventListener("gorizont:auth-changed", event => {
     if (event.detail?.participant || event.detail?.user) void resolveIdentity();
