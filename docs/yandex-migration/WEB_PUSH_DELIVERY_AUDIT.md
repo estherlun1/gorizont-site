@@ -4,6 +4,13 @@
 
 The active Supabase Edge Function `send-web-push` (version 5 at the time of this audit) receives a database webhook for an INSERT into `public.notifications`.
 
+The source notification rows are created by three database triggers:
+- a pending friend request creates `friend_request`;
+- accepting a friend request creates `friend_accepted`;
+- a new bug report creates `admin_bug_report`, and an admin reply creates `developer_reply`.
+
+The legacy `gorizont_notification_enabled` rule uses these defaults when no preference row exists: friend requests, accepted requests, messages and developer replies are enabled; admin bug reports are disabled. The YDB repositories preserve these defaults.
+
 It:
 - accepts only notification INSERT events containing `id` and `user_id`;
 - checks the per-user `push_enabled` setting and the notification-type preference;
@@ -37,5 +44,7 @@ The browser service worker `sw.js` expects the payload fields `title`, `body`, `
 3. Deploy the private Cloud Function and its service-account permissions.
 4. Create an internal timer trigger (one-minute schedule) only after the function version is validated.
 5. Keep the Supabase sender and production pages unchanged until the full migration is approved.
+
+The old Supabase database webhook currently calls the legacy sender using a project API secret embedded in its trigger arguments. This secret is not copied into the Yandex implementation or this document. It must be removed from the trigger configuration and rotated during the approved cutover; do not disable the active production trigger before the Yandex sender is live and verified.
 
 The private VAPID key value is not in this repository. Do not rotate the key casually: existing browser subscriptions depend on the matching key pair.
