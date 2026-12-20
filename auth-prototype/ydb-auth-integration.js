@@ -34,10 +34,12 @@ let staffOnlyId = null;
 const supportRequestIds = [];
 
 try {
+  console.log("progress: connected to isolated YDB");
   await driver.ready();
   const sql = query(driver);
   const repository = createYdbAuthRepository(sql);
   const passwordHash = await bcrypt.hash(testPassword, 10);
+  console.log("progress: auth fixture prepared");
 
   await sql`
     INSERT INTO accounts
@@ -70,6 +72,7 @@ try {
   const nicknameLookup = await repository.findParticipantByNormalizedNickname(normalizedNickname);
   assert.equal(nicknameLookup.id, userId);
 
+  console.log("progress: auth fixture inserted");
   const login = await loginWithLegacyBcrypt(
     { username, password: testPassword }, repository, now,
   );
@@ -105,6 +108,8 @@ try {
     refreshSession(login.session.refresh_token, repository, now),
     { statusCode: 401 },
   );
+
+  console.log("progress: session lifecycle checks passed");
 
   // A real source account exists with a staff profile but no participant row.
   // Exercise that identity shape using a fully synthetic bcrypt $2a$ credential.
@@ -147,6 +152,8 @@ try {
   assert.equal(staffIdentity.user_id, staffOnlyId);
   sessionIds.add(staffIdentity.session_id);
   await logoutWithAccessToken(staffLogin.session.access_token, repository, now);
+
+  console.log("progress: staff-only login checks passed");
 
   // Exercise registration, password change, admin reset and one-time temporary password
   // with synthetic identities only. No existing participant rows are modified.
@@ -221,6 +228,8 @@ try {
   }, repository, now);
   assert.equal(finalLogin.success, true);
 
+  console.log("progress: password and registration checks passed");
+
   // Support requests: exercise the new YDB repository using only the synthetic participant/admin.
   const supportRepository = createYdbSupportRepository(sql);
   const notificationsRepository = createYdbNotificationsRepository(sql);
@@ -237,6 +246,7 @@ try {
     description: "Synthetic support request created by the YDB integration test.",
     attachment_url: "https://disk.yandex.ru/d/ci-fixture",
   };
+  console.log("progress: support fixture and notification preferences prepared");
   const submittedSupport = await supportRepository.submitRequest(
     supportInput, { userId: registeredUserId },
   );
@@ -266,6 +276,7 @@ try {
     { code: "INVALID_ATTACHMENT" },
   );
 
+  console.log("progress: support submit/list/role guard checks passed");
   const updatedSupport = await supportRepository.updateRequest({
     request_id: supportId, status: "in_progress", admin_note: "CI проверяет обработку.",
   }, { userId: staffOnlyId });
@@ -296,6 +307,8 @@ try {
     }, { userId: registeredUserId }),
     { code: "SUPPORT_RATE_LIMIT" },
   );
+
+  console.log("progress: support reply and daily limit checks passed");
 
   // Notification center: defaults, ownership, unread tracking, preferences and browser push subscriptions.
   const defaultPreferences = await notificationsRepository.getPreferences({}, { userId: registeredUserId });
@@ -377,6 +390,7 @@ try {
   `;
   assert.equal(remainingSubscription[0].length, 0);
 
+  console.log("progress: notification center and push subscription checks passed");
   console.log(JSON.stringify({
     integration: "passed",
     fixture: "temporary synthetic accounts only",
@@ -406,6 +420,7 @@ try {
     production_data_touched: false,
   }));
 } finally {
+  console.log("progress: cleaning synthetic fixture");
   // Best-effort cleanup of this run's random synthetic fixture only.
   try {
     const sql = query(driver);
