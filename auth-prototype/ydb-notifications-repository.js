@@ -38,6 +38,7 @@ const DEFAULTS = Object.freeze({
   messages: true,
   developer_replies: true,
   admin_bug_reports: false,
+  password_reset_requests: false,
   push_enabled: false,
 });
 const PREFERENCE_KEYS = Object.keys(DEFAULTS);
@@ -57,7 +58,7 @@ function mapPreferences(row) {
 async function ensurePreferences(tx, userId) {
   let prefs = firstRow(await tx`
     SELECT friend_requests, friend_accepted, messages, developer_replies,
-           admin_bug_reports, push_enabled, updated_at
+           admin_bug_reports, password_reset_requests, push_enabled, updated_at
     FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
   `);
   if (prefs) return prefs;
@@ -65,11 +66,11 @@ async function ensurePreferences(tx, userId) {
   await tx`
     INSERT INTO notification_preferences (
       user_id, friend_requests, friend_accepted, messages, developer_replies,
-      admin_bug_reports, push_enabled, updated_at
+      admin_bug_reports, password_reset_requests, push_enabled, updated_at
     ) VALUES (
       ${userId}, ${DEFAULTS.friend_requests}, ${DEFAULTS.friend_accepted},
       ${DEFAULTS.messages}, ${DEFAULTS.developer_replies},
-      ${DEFAULTS.admin_bug_reports}, ${DEFAULTS.push_enabled}, ${now}
+      ${DEFAULTS.admin_bug_reports}, ${DEFAULTS.password_reset_requests}, ${DEFAULTS.push_enabled}, ${now}
     )
   `;
   return firstRow(await tx`
@@ -197,12 +198,12 @@ export function createYdbNotificationsRepository(sql) {
     async updatePreference(input, principal) {
       const userId = userIdOf(principal);
       const { key, value } = input ?? {};
-      if (!["friend_requests", "friend_accepted", "admin_bug_reports", "push_enabled"].includes(key) ||
+      if (!["friend_requests", "friend_accepted", "admin_bug_reports", "password_reset_requests", "push_enabled"].includes(key) ||
           typeof value !== "boolean") {
         fail("Не удалось сохранить эту настройку уведомлений.", 400);
       }
       return runTransaction(sql, async tx => {
-        if (key === "admin_bug_reports") await requireActiveAdmin(tx, userId);
+        if (["admin_bug_reports", "password_reset_requests"].includes(key)) await requireActiveAdmin(tx, userId);
         await ensurePreferences(tx, userId);
         const now = new Date();
         if (key === "friend_requests") {
@@ -218,6 +219,11 @@ export function createYdbNotificationsRepository(sql) {
         } else if (key === "admin_bug_reports") {
           await tx`
             UPDATE notification_preferences SET admin_bug_reports = ${value}, updated_at = ${now}
+            WHERE user_id = ${userId}
+          `;
+        } else if (key === "password_reset_requests") {
+          await tx`
+            UPDATE notification_preferences SET password_reset_requests = ${value}, updated_at = ${now}
             WHERE user_id = ${userId}
           `;
         } else {
