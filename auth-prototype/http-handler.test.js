@@ -752,6 +752,12 @@ test("social routes authenticate, enforce CSRF on writes and use the signed-in u
     async getFriendProgress(input, principal) {
       calls.push(["profile", input.participant_id, principal.userId]); return { success: true, achievements: [] };
     },
+    async updateNickname(input, principal) {
+      calls.push(["nickname", input.nickname, principal.userId]); return { success: true, nickname: input.nickname };
+    },
+    async getOwnAchievements(_input, principal) {
+      calls.push(["achievements", principal.userId]); return { success: true, achievements: [] };
+    },
   };
   const handler = createAuthHttpHandler(authRepository, options({
     rateLimitSecret: RATE_LIMIT_SECRET, socialRepository,
@@ -785,9 +791,11 @@ test("social routes authenticate, enforce CSRF on writes and use the signed-in u
   assert.equal((await post("/social/friends/profile", {
     participant_id: "00000000-0000-4000-8000-000000000003",
   })).statusCode, 200);
+  assert.equal((await post("/social/nickname", { nickname: "НовыйНик" })).statusCode, 200);
+  assert.equal((await handler(event("GET", "/social/achievements", undefined, {}, cookies))).statusCode, 200);
 
   assert.deepEqual(calls.map(call => call[0]), [
-    "friends", "incoming", "outgoing", "search", "send", "respond", "profile",
+    "friends", "incoming", "outgoing", "search", "send", "respond", "profile", "nickname", "achievements",
   ]);
   assert.ok(calls.every(call => call.at(-1) === USER_ID));
 });
