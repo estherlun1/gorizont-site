@@ -230,6 +230,39 @@ test("expired subscriptions are deleted and the remaining devices are kept", asy
   assert.equal(state.outbox.status, "delivered");
 });
 
+test("a missing browser subscription disables push for that account", async () => {
+  const { sql, state } = createSqlFixture({ subscriptions: [] });
+  let sends = 0;
+  const summary = await processPushOutbox(workerArgs(sql, async () => { sends += 1; }));
+
+  assert.equal(sends, 0);
+  assert.equal(summary.skipped, 1);
+  assert.equal(state.preferences.push_enabled, false);
+  assert.equal(state.outbox.status, "skipped");
+});
+
+test("an HTTP timeout is retried rather than treated as a permanent rejection", async () => {
+  const { sql, state } = createSqlFixture();
+  const summary = await processPushOutbox(workerArgs(sql, async () => {
+    throw Object.assign(new Error("request timed out"), { statusCode: 408 });
+  }));
+
+  assert.equal(summary.retried, 1);
+  assert.equal(state.outbox.status, "pending");
+  assert.equal(state.outbox.last_error, "push_delivery_http_408");
+});
+
+test("the eighth failed delivery is marked failed and is not retried again", async () => {
+  const { sql, state } = createSqlFixture({ attempts: 7 });
+  const summary = await processPushOutbox(workerArgs(sql, async () => {
+    throw Object.assign(new Error("provider unavailable"), { statusCode: 503 });
+  }));
+
+  assert.equal(summary.failed, 1);
+  assert.equal(state.outbox.attempts, 8);
+  assert.equal(state.outbox.status, "failed");
+});
+
 test("temporary provider failures schedule a retry with a safe error label", async () => {
   const { sql, state } = createSqlFixture();
   const summary = await processPushOutbox(workerArgs(sql, async () => {
