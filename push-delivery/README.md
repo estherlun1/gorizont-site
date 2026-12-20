@@ -38,7 +38,7 @@ Do not create a public API Gateway route for this worker. It is an internal time
 - Uses a 10-minute lease so a crashed invocation can be recovered by a later timer tick.
 - Does not log subscription endpoints, browser encryption keys, VAPID keys, or provider response bodies.
 
-The outbox table is created by `database/ydb/schema/008_push_delivery_outbox.yql`. Social and support notification transactions add outbox records atomically with the notification.
+The outbox table is created by `database/ydb/schema/008_push_delivery_outbox.yql`. Per-browser delivery state is stored in `database/ydb/schema/009_push_delivery_attempts.yql`. Successful devices are marked delivered independently, so a later retry is sent only to a device that has not completed delivery. Social and support notification transactions add outbox records atomically with the notification.
 
 ## Local checks
 
