@@ -85,10 +85,8 @@ function createSqlFixture({
       return [[]];
     }
     if (queryText.includes("UPDATE push_delivery_attempts")) {
-      const subscriptionId = String(values[queryText.includes("next_attempt_at =") ? 0 : 0]);
-      const row = [...state.attemptsBySubscription.values()].find(item =>
-        item.subscription_id === subscriptionId
-      ) || [...state.attemptsBySubscription.values()][0];
+      const subscriptionId = String(values.at(-1));
+      const row = state.attemptsBySubscription.get(subscriptionId);
       if (!row) throw new Error("Missing push attempt row");
       row.status = values[0];
       if (queryText.includes("attempts =")) {
