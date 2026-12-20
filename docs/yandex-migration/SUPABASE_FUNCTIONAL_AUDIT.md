@@ -626,3 +626,44 @@ Inspect actual YDB ACL / schema permissions and the auth/social/support/notifica
 YDB documents row-level permissions such as ydb.granular.select_row, ydb.granular.update_row and ydb.granular.erase_row; the exact set and inheritance must be validated against gorizont-test's current ACLs. The Yandex IAM service-account SID format uses the @as authentication domain; verify the exact SID in a safe read-only identity check before issuing any GRANT.
 
 This is still design-only. Do not assign ydb.auditor/ydb.viewer/ydb.editor, do not run GRANT/REVOKE/ALTER GROUP, and do not deploy Cloud Functions until the required table map and exact permissions are confirmed.
+
+
+## 22. Проверка runtime IAM и подтверждение запрета чтения данных
+
+Дата: 2026-12-20. Источники: результаты ручной проверки YDB CLI под временными IAM-токенами service accounts и отчёт Yandex Assistant о переносе database binding.
+
+### Итоговые IAM-привязки
+
+Тестовая база: `gorizont-test`, ID `etnofu6o1378vhl61amp`.
+
+После операции Yandex Assistant:
+- `gorizont-api-runtime` (`ajepu2gibl0v08v4kvjs`) — прямая database binding `ydb.auditor`.
+- `gorizont-avatar-runtime` (`aje56djkuam467nvcdjs`) — прямой YDB binding отсутствует.
+- Операция удаления старой binding: `etn1cdi9g783vlkgjvv6`.
+- `gorizont-avatar-runtime` сохранил единственную прямую binding `storage.uploader` на bucket `gorizont-avatars`.
+- Folder roles `ci-cd-github` не менялись; в частности, `ydb.editor` остаётся назначенной на весь folder. Это отдельный риск и отдельная задача, не решённая этим этапом.
+
+### Проверка YDB CLI
+
+- YDB CLI 2.36.0 и Yandex Cloud CLI 1.55.0 установлены на Windows.
+- Для получения токенов использовался `yc iam create-token --impersonate-service-account-id ...`.
+- Для avatar SA до удаления его database binding `discovery whoami` вернул SID `aje56djkuam467nvcdjs@as`.
+- Под этой identity команда `scheme ls` показала системный каталог `.sys` и 41 таблицу непосредственно в корне базы.
+- `scheme permissions list .` показала владельца корня `aje1v506u80hu5hh7b0e@as`; собственный список `accounts` и `participants` пуст (`Permissions: none`), владельцем обеих таблиц является `ci-cd-github` (`aje4mdjrgljil3vqn3p0@as`). Права на таблицы наследуются от родительского объекта; список Effective permissions сам по себе не является списком прав конкретного runtime SID.
+- При запросе `SELECT * FROM accounts LIMIT 0` под avatar SA YDB вернула только метаданные/названия столбцов, без строк. Этот запрос не считается доказательством чтения или запрета чтения данных.
+- Настоящий тест чтения `SELECT COUNT(*) AS row_count FROM accounts` под avatar SA завершился `AccessDenied` (code 2028) / `Query invalidated` (code 2019). Это подтверждает, что в тот момент avatar SA не мог читать строки таблицы `accounts`.
+- Важно: после переноса database binding на `gorizont-api-runtime` отдельный отрицательный тест `SELECT COUNT(*)` под новой API identity ещё не выполнен. Его необходимо повторить до назначения любых прав на строки.
+- Предупреждение Windows CLI `Couldn't save config to file (Error 183)` не мешало выполнению команд и не изменяло YDB; это локальная проблема сохранения конфигурации CLI.
+
+### Фактическая инвентаризация таблиц
+
+В корне YDB CLI показал 41 таблицу:
+`accounts`, `achievement_event_keys`, `achievement_events`, `achievement_progress`, `achievements`, `activity_log`, `auth_identity_keys`, `auth_rate_limits`, `auth_sessions`, `camp_sessions`, `daily_reward_claims`, `developer_request_replies`, `developer_requests`, `enrollments`, `friend_requests`, `game_daily_rewards`, `game_hint_sessions`, `game_hint_uses`, `game_results`, `game_weekly_rewards`, `games`, `hint_attempt_state`, `nickname_blocklist`, `nickname_moderation_log`, `notification_preferences`, `notifications`, `operation_idempotency`, `orders`, `participant_achievements`, `participant_friends`, `participants`, `password_reset_requests`, `point_transactions`, `products`, `push_delivery_attempts`, `push_delivery_outbox`, `push_subscriptions`, `site_access_settings`, `staff_profiles`, `stereogram_answers`, `weekly_reward_claims`.
+
+### Текущий вывод
+
+- `ydb.auditor` — это только соединение и метаданные; она не даёт запросы на чтение и запись строк. Официальное описание ролей: https://yandex.cloud/ru/docs/ydb/security/
+- `gorizont-api-runtime` пока является только DB metadata identity; полномочия для работы приложения ещё не назначены.
+- `gorizont-avatar-runtime` разделён от YDB и сохраняет только Object Storage binding.
+- Нельзя назначать `ydb.viewer` или `ydb.editor` всему приложению без обоснования: это откроет чтение/запись шире минимально необходимого.
+- До изменения ACL нужно проверить API SA отрицательным тестом данных и подготовить route-to-repository-to-table matrix.
