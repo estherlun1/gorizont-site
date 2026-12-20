@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Uuid, Text, TextType } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
 
@@ -224,7 +225,7 @@ export function createYdbAuthRepository(sql) {
           `);
           if (activeRequest) return { created: false, duplicate: true };
 
-          const requestId = new Uuid((await import("node:crypto")).randomUUID());
+          const requestId = new Uuid(randomUUID());
           await tx`
             INSERT INTO password_reset_requests
               (id, username, full_name, nickname, participant_id, status, created_at, updated_at)
@@ -233,6 +234,36 @@ export function createYdbAuthRepository(sql) {
                ${textValue(participant.nickname)}, ${new Uuid(uuidValue(participant.id))},
                ${"new"}, ${now}, ${now})
           `;
+          const admins = await tx`
+            SELECT user_id FROM staff_profiles
+            WHERE role = ${"admin"} AND is_active = ${true}
+          `;
+          for (const admin of (admins?.[0] ?? [])) {
+            const adminId = new Uuid(uuidValue(admin.user_id));
+            const notificationId = new Uuid(randomUUID());
+            await tx`
+              INSERT INTO notifications
+                (id, user_id, actor_id, type, title, body, link, created_at)
+              VALUES
+                (${notificationId}, ${adminId}, ${new Uuid(uuidValue(participant.id))},
+                 ${"password_reset_request"}, ${"Запрос на восстановление пароля"},
+                 ${"Новый запрос от " + textValue(participant.full_name) + " · " + username},
+                 ${"./admin-yandex.html"}, ${now})
+            `;
+            const preferences = firstRow(await tx`
+              SELECT push_enabled FROM notification_preferences
+              WHERE user_id = ${adminId} LIMIT 1
+            `);
+            if (preferences?.push_enabled === true) {
+              await tx`
+                INSERT INTO push_delivery_outbox
+                  (notification_id, status, attempts, next_attempt_at, lease_until,
+                   last_error, created_at, updated_at)
+                VALUES
+                  (${notificationId}, ${"pending"}, ${0}, ${now}, NULL, NULL, ${now}, ${now})
+              `;
+            }
+          }
           return { created: true };
         },
       );
