@@ -58,7 +58,9 @@ jobs:
           cp -a economy-prototype "$ROOT/app/"
 
           for DIR in "$ROOT/auth/auth-prototype" "$ROOT/app/auth-prototype" "$ROOT/app/economy-prototype"; do
-            find "$DIR" -type f \\( -name "*.test.js" -o -name "*integration*.js" -o -name "*smoke*.js" \\) -delete
+            find "$DIR" -type f -name "*.test.js" -delete
+            find "$DIR" -type f -name "*integration*.js" -delete
+            find "$DIR" -type f -name "*smoke*.js" -delete
             rm -rf "$DIR/node_modules"
           done
 
