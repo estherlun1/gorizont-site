@@ -1,12 +1,8 @@
 import { Driver } from "@ydbjs/core";
 import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
 import { query } from "@ydbjs/query";
-import { createAuthHttpHandler } from "./http-handler.js";
+import { createAuthHttpHandler, AUTH_ROUTE_ALLOWLIST } from "./http-handler.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
-import { createYdbSupportRepository } from "./ydb-support-repository.js";
-import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
-import { createYdbSocialRepository } from "./ydb-social-repository.js";
-import { createYdbEconomyRepository } from "../economy-prototype/ydb-economy-repository.js";
 
 function jsonResponse(statusCode, message) {
   return {
@@ -28,19 +24,17 @@ function allowedOriginsFrom(env) {
 }
 
 /**
- * Build an injectable Cloud Functions handler. A fresh YDB Driver is created
- * per invocation so the short-lived IAM token from that invocation context is
- * never retained beyond it. The driver is always closed after the request.
+ * Dedicated Auth Cloud Function entrypoint.
+ *
+ * Only authentication routes are exposed. This function owns password hash
+ * reads/writes, account registration and auth session issuance/rotation.
+ * Business repositories are deliberately not initialized here.
  */
 export function createAuthCloudFunctionHandler({
   DriverClass = Driver,
   queryFactory = query,
   AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
   repositoryFactory = createYdbAuthRepository,
-  economyRepositoryFactory = createYdbEconomyRepository,
-  supportRepositoryFactory = createYdbSupportRepository,
-  notificationsRepositoryFactory = createYdbNotificationsRepository,
-  socialRepositoryFactory = createYdbSocialRepository,
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
 } = {}) {
@@ -66,20 +60,11 @@ export function createAuthCloudFunctionHandler({
 
       const sql = queryFactory(driver);
       const repository = repositoryFactory(sql);
-      const economyRepository = economyRepositoryFactory(sql);
-      const supportRepository = supportRepositoryFactory(sql);
-      const notificationsRepository = notificationsRepositoryFactory(sql);
-      const socialRepository = socialRepositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
-        economyRepository,
-        supportRepository,
-        notificationsRepository,
-        socialRepository,
+        allowedRoutes: AUTH_ROUTE_ALLOWLIST,
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
-        avatarStorageBucket: env.AVATAR_STORAGE_BUCKET,
-        avatarPublicBaseUrl: env.AVATAR_PUBLIC_BASE_URL,
       });
       return await httpHandler(event, context);
     } catch {
@@ -95,5 +80,5 @@ export function createAuthCloudFunctionHandler({
   };
 }
 
-// Yandex Cloud Functions entry point: index.handler
+// Yandex Cloud Functions entry point for the dedicated Auth function.
 export const handler = createAuthCloudFunctionHandler();
