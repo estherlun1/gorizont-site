@@ -749,6 +749,6 @@ App API Function:
 
 После изменения allowlist и entrypoints:
 - workflow `Test YDB auth prototype`, run #207, ID `50668613054`, commit `8fef54aa2535c56585a68d5b23c1bfaf50965789`: success.
-- workflow run #208, ID `50668656315`, commit `00d657444c1384e25ec04f5a99ab2057c6dcab5b`: добавлен отдельный тест ограниченного App session repository; результат ожидается/будет записан после завершения run.
+- workflow run #208, ID `50668656315`, commit `00d657444c1384e25ec04f5a99ab2057c6dcab5b`: success; отдельный тест ограниченного App session repository прошёл вместе со всем набором `npm test`.
 
 Ни IAM права новому Auth service account, ни table ACL, ни Cloud Functions пока не назначались/не создавались.
