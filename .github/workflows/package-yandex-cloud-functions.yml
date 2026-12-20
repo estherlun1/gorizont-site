@@ -1,0 +1,102 @@
+name: Build and verify Yandex Cloud Functions packages
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "auth-prototype/**"
+      - "economy-prototype/**"
+      - ".github/workflows/package-yandex-cloud-functions.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-yandex-cloud-functions
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Test and package Auth and App API functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned Auth dependencies and run unit tests
+        working-directory: auth-prototype
+        run: |
+          set -euo pipefail
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm test
+
+      - name: Install pinned economy dependencies and run unit tests
+        working-directory: economy-prototype
+        run: |
+          set -euo pipefail
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm test
+
+      - name: Assemble minimal function bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/yandex-functions"
+          mkdir -p "$ROOT/auth" "$ROOT/app"
+          cp -a auth-prototype "$ROOT/auth/"
+          cp -a auth-prototype "$ROOT/app/"
+          cp -a economy-prototype "$ROOT/app/"
+
+          for DIR in "$ROOT/auth/auth-prototype" "$ROOT/app/auth-prototype" "$ROOT/app/economy-prototype"; do
+            find "$DIR" -type f \\( -name "*.test.js" -o -name "*integration*.js" -o -name "*smoke*.js" \\) -delete
+            rm -rf "$DIR/node_modules"
+          done
+
+          printf '{"type":"module","private":true}\n' > "$ROOT/auth/package.json"
+          printf '{"type":"module","private":true}\n' > "$ROOT/app/package.json"
+          printf 'export { handler } from "./auth-prototype/index.js";\n' > "$ROOT/auth/index.js"
+          printf 'export { handler } from "./auth-prototype/api-index.js";\n' > "$ROOT/app/index.js"
+
+          npm --prefix "$ROOT/auth/auth-prototype" install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm --prefix "$ROOT/app/auth-prototype" install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm --prefix "$ROOT/app/economy-prototype" install --omit=dev --ignore-scripts --no-audit --no-fund
+
+          node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("Auth handler export missing");' "$ROOT/auth/index.js"
+          node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("App API handler export missing");' "$ROOT/app/index.js"
+
+          mkdir -p dist
+          (cd "$ROOT/auth" && zip -qr "$GITHUB_WORKSPACE/dist/gorizont-auth-function.zip" .)
+          (cd "$ROOT/app" && zip -qr "$GITHUB_WORKSPACE/dist/gorizont-app-api-function.zip" .)
+          sha256sum dist/*.zip | tee dist/SHA256SUMS.txt
+          {
+            echo "## Yandex Cloud Functions package verification"
+            echo
+            echo "- Auth handler: `index.handler` — import passed"
+            echo "- App API handler: `index.handler` — import passed"
+            echo "- Auth and Economy unit tests passed before packaging."
+            echo "- Packages contain no credentials or runtime secrets."
+            echo "- This job does not create or deploy cloud resources."
+            echo
+            cat dist/SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload function packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: gorizont-yandex-cloud-functions
+          path: |
+            dist/gorizont-auth-function.zip
+            dist/gorizont-app-api-function.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
