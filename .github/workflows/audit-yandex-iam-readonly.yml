@@ -58,6 +58,18 @@ jobs:
             echo "::warning::Could not list service accounts with the current IAM permissions."
           fi
 
+          echo "=== Runtime service-account metadata and who may attach/use them (read-only) ==="
+          for SERVICE_ACCOUNT_ID in \
+            ajemq3g7s6634k97a231 \
+            ajepu2gibl0v08v4kvjs \
+            aje56djkuam467nvcdjs; do
+            echo "--- Service account $SERVICE_ACCOUNT_ID ---"
+            "${YC[@]}" iam service-account get "$SERVICE_ACCOUNT_ID" --format json \
+              | jq '{id, name, description, folder_id}'
+            "${YC[@]}" iam service-account list-access-bindings "$SERVICE_ACCOUNT_ID" --format json \
+              | jq '[.[] | {role_id, subject}]'
+          done
+
           echo "=== CI service-account details (diagnostic; not required for folder-role audit) ==="
           if ! "${YC[@]}" iam service-account get "$GITHUB_SERVICE_ACCOUNT_ID" --format json \
             | jq '{id, name, description, folder_id}'; then
