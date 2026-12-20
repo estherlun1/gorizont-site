@@ -29,6 +29,7 @@ function createSqlFixture({
   }],
 } = {}) {
   const state = {
+    attemptsBySubscription: new Map(),
     outbox: {
       notification_id: NOTICE_ID,
       status: outboxStatus,
@@ -67,6 +68,50 @@ function createSqlFixture({
     }
     if (queryText.includes("SELECT id, endpoint, p256dh, auth")) {
       return [state.subscriptions.map(item => ({ ...item }))];
+    }
+    if (queryText.includes("SELECT status, attempts, next_attempt_at, lease_until") &&
+        queryText.includes("FROM push_delivery_attempts")) {
+      const row = state.attemptsBySubscription.get(String(values[1]));
+      return [row ? [{ ...row }] : []];
+    }
+    if (queryText.includes("INSERT INTO push_delivery_attempts")) {
+      const [, subscriptionId, status, attemptCount, nextAttempt, leaseUntil, lastError] = values;
+      state.attemptsBySubscription.set(String(subscriptionId), {
+        notification_id: NOTICE_ID,
+        subscription_id: String(subscriptionId),
+        status, attempts: attemptCount, next_attempt_at: nextAttempt,
+        lease_until: leaseUntil, last_error: lastError,
+      });
+      return [[]];
+    }
+    if (queryText.includes("UPDATE push_delivery_attempts")) {
+      const subscriptionId = String(values[queryText.includes("next_attempt_at =") ? 0 : 0]);
+      const row = [...state.attemptsBySubscription.values()].find(item =>
+        item.subscription_id === subscriptionId
+      ) || [...state.attemptsBySubscription.values()][0];
+      if (!row) throw new Error("Missing push attempt row");
+      row.status = values[0];
+      if (queryText.includes("attempts =")) {
+        row.attempts = values[1];
+        row.lease_until = values[2];
+      } else if (queryText.includes("next_attempt_at =")) {
+        row.next_attempt_at = values[1];
+        row.lease_until = null;
+        row.last_error = values[2];
+      } else if (queryText.includes("last_error = NULL")) {
+        row.lease_until = null;
+        row.last_error = null;
+      } else if (queryText.includes("last_error =")) {
+        row.lease_until = null;
+        row.last_error = values[1];
+      }
+      return [[]];
+    }
+    if (queryText.includes("SELECT status, next_attempt_at") &&
+        queryText.includes("FROM push_delivery_attempts")) {
+      return [[...state.attemptsBySubscription.values()].map(item => ({
+        status: item.status, next_attempt_at: item.next_attempt_at,
+      }))];
     }
     if (queryText.includes("SELECT id FROM push_subscriptions")) {
       return [state.subscriptions.map(item => ({ id: item.id }))];
@@ -200,6 +245,47 @@ test("does not send when the notification type preference is disabled", async ()
   assert.equal(state.outbox.status, "skipped");
 });
 
+test("a retry after one device fails does not resend to a device already delivered", async () => {
+  const secondId = "00000000-0000-4000-8000-000000000004";
+  const { sql, state } = createSqlFixture({
+    subscriptions: [
+      {
+        id: SUBSCRIPTION_ID,
+        endpoint: "https://fcm.googleapis.com/fcm/send/first-device",
+        p256dh: "first-public-key", auth: "first-auth",
+      },
+      {
+        id: secondId,
+        endpoint: "https://fcm.googleapis.com/fcm/send/second-device",
+        p256dh: "second-public-key", auth: "second-auth",
+      },
+    ],
+  });
+  const calls = new Map();
+  const sendPush = async subscription => {
+    const count = (calls.get(subscription.endpoint) || 0) + 1;
+    calls.set(subscription.endpoint, count);
+    if (subscription.endpoint.endsWith("/second-device") && count === 1) {
+      throw Object.assign(new Error("temporary provider failure"), { statusCode: 503 });
+    }
+    return { statusCode: 201 };
+  };
+
+  const first = await processPushOutbox(workerArgs(sql, sendPush));
+  assert.equal(first.retried, 1);
+  assert.equal(state.attemptsBySubscription.get(SUBSCRIPTION_ID).status, "delivered");
+  assert.equal(state.attemptsBySubscription.get(secondId).status, "pending");
+
+  const second = await processPushOutbox({
+    ...workerArgs(sql, sendPush),
+    clock: () => new Date(NOW.getTime() + 61_000),
+  });
+  assert.equal(second.delivered, 1);
+  assert.equal(state.outbox.status, "delivered");
+  assert.equal(calls.get("https://fcm.googleapis.com/fcm/send/first-device"), 1);
+  assert.equal(calls.get("https://fcm.googleapis.com/fcm/send/second-device"), 2);
+});
+
 test("expired subscriptions are deleted and the remaining devices are kept", async () => {
   const secondId = "00000000-0000-4000-8000-000000000004";
   const { sql, state } = createSqlFixture({
@@ -259,11 +345,12 @@ test("the eighth failed delivery is marked failed and is not retried again", asy
   }));
 
   assert.equal(summary.failed, 1);
-  assert.equal(state.outbox.attempts, 8);
   assert.equal(state.outbox.status, "failed");
+  assert.equal(state.attemptsBySubscription.get(SUBSCRIPTION_ID).attempts, 8);
+  assert.equal(state.attemptsBySubscription.get(SUBSCRIPTION_ID).status, "failed");
 });
 
-test("temporary provider failures schedule a retry with a safe error label", async () => {
+test("temporary provider failures schedule a per-subscription retry with a safe error label", async () => {
   const { sql, state } = createSqlFixture();
   const summary = await processPushOutbox(workerArgs(sql, async () => {
     throw Object.assign(new Error("provider internals and secrets"), { statusCode: 503 });
@@ -273,8 +360,12 @@ test("temporary provider failures schedule a retry with a safe error label", asy
   assert.equal(state.outbox.status, "pending");
   assert.equal(state.outbox.attempts, 1);
   assert.equal(state.outbox.next_attempt_at.toISOString(), "2026-12-20T12:01:00.000Z");
-  assert.equal(state.outbox.last_error, "push_delivery_http_503");
-  assert.doesNotMatch(state.outbox.last_error, /secrets|internals/);
+  assert.equal(state.outbox.last_error, "push_delivery_subscription_pending");
+  const attempt = state.attemptsBySubscription.get(SUBSCRIPTION_ID);
+  assert.equal(attempt.status, "pending");
+  assert.equal(attempt.attempts, 1);
+  assert.equal(attempt.last_error, "push_delivery_http_503");
+  assert.doesNotMatch(attempt.last_error, /secrets|internals/);
 });
 
 test("permanent provider rejection marks the outbox entry failed", async () => {
