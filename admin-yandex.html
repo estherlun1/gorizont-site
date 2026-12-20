@@ -21,7 +21,7 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 .access{background:#f5f7ef;border:1px solid var(--line);border-radius:16px;padding:17px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .row-actions{display:grid;gap:8px;min-width:240px}.row-actions .line{display:flex;gap:6px;align-items:center}.row-actions input{width:70px;padding:8px}.row-actions .reason{flex:1;width:100px}
-.pill{display:inline-block;border-radius:99px;background:#e7eee7;color:#315b43;padding:4px 8px;font-size:11px}.pill.warn{background:#fff0dc;color:#955b1a}
+.pill{display:inline-block;border-radius:99px;background:#e7eee7;color:#315b43;padding:4px 8px;font-size:11px}.pill.warn{background:#fff0dc;color:#955b1a}.reset-card{background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}.reset-meta{font-size:13px;color:var(--muted);margin:7px 0 12px}.reset-card textarea{display:block;width:100%;min-height:64px;resize:vertical;font:inherit;padding:10px;border:1px solid #d8e0d7;border-radius:10px}.reset-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.password-once{margin-top:12px;padding:13px;background:#fff0dc;border-radius:12px;overflow-wrap:anywhere}.password-once code{font-size:15px;font-weight:700}
 #historyPanel{margin-top:18px}.history-table{min-width:600px}
 @media(max-width:700px){.grid{grid-template-columns:1fr}header{align-items:flex-start}}
 </style>
@@ -60,6 +60,14 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 <div class="table-wrap"><table class="history-table"><thead><tr><th>Дата</th><th>Операция</th><th>Описание</th><th>Сумма</th><th>Кошелёк</th></tr></thead><tbody id="historyRows"></tbody></table></div>
 <div id="historyStatus" class="status"></div>
 </section>
+<section id="passwordResetPanel" class="access hidden">
+<h2>Запросы на восстановление пароля</h2>
+<p class="muted">Очередь видна только активным администраторам. Временный пароль показывается один раз — скопируй и передай участнику по безопасному каналу.</p>
+<div class="actions"><button id="passwordResetRefresh" type="button" class="secondary">Обновить запросы</button></div>
+<div id="passwordResetIssued" class="password-once hidden" role="status"></div>
+<div id="passwordResetRequests"></div>
+<div id="passwordResetStatus" class="status"></div>
+</section>
 <div id="dashboardStatus" class="status" role="status"></div>
 </section>
 </main>
@@ -70,14 +78,71 @@ let participants=[], currentStaff=null;
 const money=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0));
 function status(id,message,error=false){$(id).textContent=message||"";$(id).classList.toggle("error",!!error)}
 function node(tag,text,className){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el}
-function showDashboard(staff){currentStaff=staff||{};$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("whoami").textContent="Вход выполнен · "+(currentStaff.display_name||currentStaff.role||"сотрудник")+" · "+(currentStaff.role||"");}
-function signOut(){api.logout().catch(()=>{});participants=[];currentStaff=null;$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";}
+function showDashboard(staff){currentStaff=staff||{};$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("passwordResetPanel").classList.toggle("hidden",currentStaff.role!=="admin");$("whoami").textContent="Вход выполнен · "+(currentStaff.display_name||currentStaff.role||"сотрудник")+" · "+(currentStaff.role||"");}
+function signOut(){api.logout().catch(()=>{});participants=[];currentStaff=null;$("dashboard").classList.add("hidden");$("passwordResetPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;status("loginStatus","Проверяем учётные данные…");try{const result=await api.login({username:$("username").value.trim(),password:$("password").value});if(!result.success||!result.staff){throw new Error(result.message||"Эта учётная запись не имеет профиля сотрудника.");}if(result.staff.is_active===false||!["admin","creator"].includes(result.staff.role)){throw new Error("Недостаточно административных прав.");}showDashboard(result.staff);await loadAll();}catch(err){status("loginStatus",err.message||"Не удалось войти.",true);}finally{$("loginButton").disabled=false;}});
 $("logout").addEventListener("click",signOut);
 $("refresh").addEventListener("click",loadAll);
 $("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("hidden"));
 $("search").addEventListener("input",renderParticipants);
-async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
+async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);if(currentStaff?.role==="admin")await loadPasswordResetRequests();status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
+function renderPasswordResetRequests(requests){
+ const host=$("passwordResetRequests");host.replaceChildren();
+ const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
+ if(!requests.length){host.textContent="Запросов пока нет.";return;}
+ for(const item of requests){
+  const card=node("article",undefined,"reset-card");
+  card.append(node("strong","Запрос на сброс пароля · "+(item.username||"—")));
+  const meta=node("div",(item.full_name||"Без имени")+" · ник: "+(item.nickname||"—")+" · "+(item.created_at?new Date(item.created_at).toLocaleString("ru-RU"):"—"),"reset-meta");
+  card.append(meta);
+  const pill=node("span",labels[item.status]||item.status||"Неизвестный статус","pill"+(item.status==="new"?" warn":""));
+  card.append(pill);
+  const note=document.createElement("textarea");note.maxLength=2000;note.placeholder="Внутренняя заметка (только для администраторов)";note.value=item.admin_note||"";card.append(note);
+  const actions=node("div",undefined,"reset-actions");
+  if(["new","in_progress"].includes(item.status)){
+   if(item.status==="new"){
+    const take=node("button","Взять в работу","secondary");take.type="button";
+    take.addEventListener("click",()=>processPasswordReset(item,"mark_in_progress",note,take));
+    actions.append(take);
+   }
+   const issue=node("button","Выдать временный пароль");issue.type="button";
+   issue.addEventListener("click",()=>processPasswordReset(item,"issue_temporary_password",note,issue));
+   const reject=node("button","Отклонить","danger");reject.type="button";
+   reject.addEventListener("click",()=>{if(confirm("Отклонить запрос на восстановление пароля?"))processPasswordReset(item,"reject",note,reject);});
+   actions.append(issue,reject);
+  }
+  card.append(actions);host.append(card);
+ }
+}
+async function loadPasswordResetRequests(){
+ if(currentStaff?.role!=="admin")return;
+ status("passwordResetStatus","Загружаем очередь…");
+ try{const result=await api.adminPasswordResetRequests();renderPasswordResetRequests(result.requests||[]);status("passwordResetStatus","Запросов: "+(result.requests||[]).length);}
+ catch(err){status("passwordResetStatus",err.message||"Не удалось загрузить запросы.",true);}
+}
+async function processPasswordReset(item,action,note,button){
+ if(action==="issue_temporary_password"&&!confirm("Сбросить текущий пароль и выдать участнику временный?"))return;
+ button.disabled=true;
+ try{
+  const result=await api.adminProcessPasswordResetRequest({request_id:item.id,action,admin_note:note.value.trim()});
+  if(result.temporary_password){
+   const panel=$("passwordResetIssued");panel.replaceChildren();
+   panel.append(node("strong","Временный пароль для "+result.username));
+   const code=node("code",result.temporary_password);panel.append(code);
+   panel.append(node("p","Действует до: "+new Date(result.expires_at).toLocaleString("ru-RU")));
+   const copy=node("button","Скопировать пароль","secondary");copy.type="button";
+   copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(result.temporary_password);status("passwordResetStatus","Пароль скопирован. Передай его участнику безопасно.");}catch{status("passwordResetStatus","Не удалось скопировать. Выдели пароль вручную.",true);}});
+   panel.append(copy);panel.classList.remove("hidden");
+   status("passwordResetStatus","Временный пароль создан. Он показан только в этой сессии.");
+  }else{
+   status("passwordResetStatus",action==="reject"?"Запрос отклонён.":"Запрос взят в работу.");
+  }
+  await loadPasswordResetRequests();
+ }catch(err){status("passwordResetStatus",err.message||"Не удалось обработать запрос.",true);}
+ finally{button.disabled=false;}
+}
+$("passwordResetRefresh").addEventListener("click",loadPasswordResetRequests);
+
 function renderMode(mode){const labels={open_all:"Сайт открыт для всех участников",winter_test:"Активен режим зимнего теста",closed_profile:"Участникам доступен только профиль"};$("modeStatus").textContent=labels[mode]||("Текущий режим: "+mode);document.querySelectorAll("[data-mode]").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.classList.toggle("secondary",b.dataset.mode!==mode);});}
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Изменить режим доступа сайта? Это повлияет на доступ участников."))return;b.disabled=true;try{const r=await api.adminSetSiteAccess(b.dataset.mode);renderMode(r.mode||b.dataset.mode);status("dashboardStatus","Режим доступа изменён.");}catch(err){status("dashboardStatus",err.message,true);}finally{b.disabled=false;}}));
 function renderParticipants(){const q=$("search").value.trim().toLocaleLowerCase("ru");const rows=participants.filter(p=>[p.full_name,p.nickname,p.username].some(v=>String(v||"").toLocaleLowerCase("ru").includes(q)));$("count").textContent=rows.length+" из "+participants.length;$("participants").replaceChildren();for(const p of rows){const tr=document.createElement("tr");const name=node("td",p.full_name||"Без имени");const nick=node("td",(p.nickname||"—")+"\n"+(p.username||"—"));nick.style.whiteSpace="pre-line";const roleCell=document.createElement("td");roleCell.append(node("span",p.staff_role||p.access_role||"participant","pill"));if(!p.is_admin){const sel=document.createElement("select");for(const [v,l] of [["participant","Участник"],["winter_test","Зимний тест"]]){const o=node("option",l);o.value=v;sel.append(o);}sel.value=p.access_role||"participant";sel.addEventListener("change",async()=>{try{await api.adminSetParticipantRole(p.id,sel.value);p.access_role=sel.value;status("dashboardStatus","Роль обновлена.");}catch(err){status("dashboardStatus",err.message,true);sel.value=p.access_role||"participant";}});roleCell.append(document.createElement("br"),sel);}const bal=node("td","Обычный: "+money(p.balance)+"\nЗимний: "+money(p.winter_test_balance));bal.style.whiteSpace="pre-line";const actions=node("td",undefined,"row-actions");if(!p.is_admin){actions.append(actionForm(p,"award","Начислить"),actionForm(p,"penalty","Списать"));}if(currentStaff?.role==="admin"){const hist=node("button","История","secondary");hist.addEventListener("click",()=>loadHistory(p));actions.append(hist);}tr.append(name,nick,roleCell,bal,actions);$("participants").append(tr);}}
