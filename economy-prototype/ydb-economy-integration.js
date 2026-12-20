@@ -216,7 +216,7 @@ try {
     repeated_game_request: "no duplicate result or reward",
     second_same_day_completion: "result accepted, reward not duplicated",
     map_hunt_daily_limit: "first completion awards 20; second same-day completion awards 0",
-    regular_wallet_balance: 45,
+    regular_wallet_balance: 55 + fixtureAchievementRewards,
     production_data_touched: false,
   }));
 } finally {
