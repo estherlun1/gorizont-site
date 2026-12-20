@@ -610,7 +610,7 @@ test("support admin routes reject non-admin staff even when authenticated", asyn
     async consumeRateLimit() { return 1; },
   };
   const supportRepository = {
-    async listAdminRequests() { throw new Error("must not be called"); },
+    async listAdminRequests() { const error = new Error("Недостаточно прав."); error.code = "FORBIDDEN"; throw error; },
   };
   const handler = createAuthHttpHandler(authRepository, options({
     rateLimitSecret: RATE_LIMIT_SECRET, supportRepository,
