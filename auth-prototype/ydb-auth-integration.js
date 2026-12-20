@@ -285,7 +285,7 @@ try {
   assert.ok(resetQueue.requests.some(item => item.id === passwordResetRequestId));
   await assert.rejects(
     listParticipantPasswordResetRequests(repository, registeredUserId),
-    { statusCode: 403 },
+    error => error?.statusCode === 403 || error?.cause?.statusCode === 403,
   );
 
   const markedReset = await processParticipantPasswordResetRequest({
