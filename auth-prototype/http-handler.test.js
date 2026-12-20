@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import { hashOpaqueToken } from "./auth-core.js";
 import { createCsrfToken } from "./cookie-session.js";
-import { createAuthHttpHandler } from "./http-handler.js";
+import { createAuthHttpHandler, AUTH_ROUTE_ALLOWLIST, APP_ROUTE_ALLOWLIST } from "./http-handler.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 const ACCESS_TOKEN = "a".repeat(43);
@@ -863,4 +863,80 @@ test("route allowlist prevents Auth-only and deferred routes from running in the
   const allowedProfileRoute = await handler(event("GET", "/profile/me"));
   assert.equal(allowedProfileRoute.statusCode, 401);
   assert.notEqual(allowedProfileRoute.statusCode, 404);
+});
+
+
+test("password reset routes are exposed only by the Auth Function", () => {
+  assert.ok(AUTH_ROUTE_ALLOWLIST.includes("/auth/password-reset-requests"));
+  assert.ok(AUTH_ROUTE_ALLOWLIST.includes("/auth/admin/password-reset-requests"));
+  assert.equal(APP_ROUTE_ALLOWLIST.includes("/auth/password-reset-requests"), false);
+  assert.equal(APP_ROUTE_ALLOWLIST.includes("/auth/admin/password-reset-requests"), false);
+});
+
+test("public password reset request is rate-limited and does not reveal account existence", async () => {
+  const submitted = [];
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async createPasswordResetRequest(input) { submitted.push(input); return { created: false }; },
+  };
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
+  const result = await handler(event("POST", "/auth/password-reset-requests", {
+    username: "child_01", full_name: "Иван Иванов", nickname: "Ромашка",
+  }));
+  assert.equal(result.statusCode, 200);
+  const payload = JSON.parse(result.body);
+  assert.equal(payload.success, true);
+  assert.match(payload.message, /Если данные совпадают/);
+  assert.equal(JSON.stringify(payload).includes("created"), false);
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].username, "child_01");
+});
+
+test("admin password reset queue requires an administrator session and CSRF on changes", async () => {
+  const actions = [];
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById(id) {
+      return id === USER_ID ? { user_id: USER_ID, role: "admin", is_active: true } : null;
+    },
+    async listPasswordResetRequests(id) {
+      actions.push(["list", id]);
+      return { success: true, requests: [] };
+    },
+    async markPasswordResetRequestInProgress(input) {
+      actions.push(["progress", input]);
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+
+  const list = await handler(event("GET", "/auth/admin/password-reset-requests", undefined, {}, cookies));
+  assert.equal(list.statusCode, 200);
+  assert.deepEqual(JSON.parse(list.body).requests, []);
+
+  const denied = await handler(event("POST", "/auth/admin/password-reset-requests", {
+    request_id: "00000000-0000-4000-8000-000000000002",
+    action: "mark_in_progress",
+    admin_note: "Проверяем",
+  }, {}, cookies));
+  assert.equal(denied.statusCode, 403);
+  assert.equal(actions.length, 1);
+
+  const accepted = await handler(event("POST", "/auth/admin/password-reset-requests", {
+    request_id: "00000000-0000-4000-8000-000000000002",
+    action: "mark_in_progress",
+    admin_note: "Проверяем",
+  }, { "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, cookies));
+  assert.equal(accepted.statusCode, 200);
+  assert.deepEqual(JSON.parse(accepted.body), { success: true, status: "in_progress" });
+  assert.equal(actions.length, 2);
+  assert.equal(actions[1][0], "progress");
+  assert.equal(actions[1][1].admin_id, USER_ID);
 });
