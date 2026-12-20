@@ -87,6 +87,10 @@ Application API сначала проверяет cookie-session и CSRF, зат
 | `participants` | SELECT, INSERT, UPDATE | Регистрация и временные пароли; App API тоже использует отдельные поля профиля/ролей |
 | `staff_profiles` | SELECT | Проверка административного субъекта |
 | `nickname_blocklist` | SELECT | Проверка никнейма при регистрации |
+| `password_reset_requests` | SELECT, INSERT, UPDATE | Очередь восстановления пароля: создание, чтение администратором, статусы и завершение |
+| `notifications` | INSERT | Уведомить активных администраторов о новом запросе восстановления |
+| `notification_preferences` | SELECT | Проверить push_enabled для адресата уведомления |
+| `push_delivery_outbox` | INSERT | Добавить push-событие в очередь, если администратор включил push |
 
 ### Application API Function (предварительно)
 
@@ -211,3 +215,25 @@ Code split не означает deployment:
 - frontend и production Supabase не менялись.
 
 До назначения row-level ACL провести positive/negative YDB integration tests под каждой runtime identity и убедиться, что таблица `accounts` недоступна App API.
+
+## 11. Поток восстановления пароля (2026-12-21)
+
+Реализован в ветке feat/yandex-serverless-migration, но ещё не развернут в Cloud Functions и не подключён к основной форме сайта.
+
+Auth routes:
+- POST /auth/password-reset-requests — публичный запрос. Проверяются синтаксис логина, ФИО и ника; репозиторий сопоставляет точные нормализованные значения с активным участником. Ответ не раскрывает, найден ли аккаунт.
+- Ограничения: 3 попытки на логин и 20 на IP за 24 часа; активный дублирующий запрос подавляется в течение 15 минут.
+- GET /auth/admin/password-reset-requests — очередь, доступная только активной роли admin.
+- POST /auth/admin/password-reset-requests — действия mark_in_progress, reject, issue_temporary_password; обязательны действующая cookie-сессия и CSRF.
+- Выдача временного пароля выполняется в одной serializable transaction: bcrypt hash, must_reset_password, срок 24 часа, сброс temporary_password_claimed_at, отзыв старых auth sessions, статус completed и handled_by.
+- Пароль показывается администратору один раз и никогда не сохраняется в password_reset_requests.
+- При создании запроса уведомление и (при push_enabled) запись push_delivery_outbox создаются в той же транзакции.
+
+Дополнительные таблицы и права Auth runtime:
+- password_reset_requests: SELECT, INSERT, UPDATE.
+- notifications: INSERT.
+- notification_preferences: SELECT.
+- push_delivery_outbox: INSERT.
+Эти права добавлены в SQL-матрицу проектирования, но ещё не выданы как YDB ACL. До выдачи проверить positive/negative access от Auth runtime и не выдавать ему общий ydb.editor.
+
+Integration workflow должен проверить этот поток на синтетических пользователях с очисткой только созданных fixtures. Нулевые production-данные Supabase и другие пользовательские строки YDB не должны изменяться.
