@@ -303,7 +303,7 @@ export function createApiClient({
       return rawRequest("/social/friends/profile", { method: "POST", body: { participant_id: participantId } });
     },
     async updateNickname(nickname) {
-      return rawRequest("/social/nickname", { method: "POST", body: { nickname } });
+      return rawRequest("/auth/update-nickname", { method: "POST", body: { nickname } });
     },
     async myAchievements() { return rawRequest("/social/achievements"); },
     async recordAchievementEvent(event, eventKey) {
