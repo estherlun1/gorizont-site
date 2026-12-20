@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     messages Bool NOT NULL,
     developer_replies Bool NOT NULL,
     admin_bug_reports Bool NOT NULL,
+    password_reset_requests Bool?,
     push_enabled Bool NOT NULL,
     updated_at Timestamp NOT NULL,
     PRIMARY KEY (user_id)
