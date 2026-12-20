@@ -66,6 +66,7 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
             ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
           STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb.json")"
