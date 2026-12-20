@@ -1,0 +1,13 @@
+-- Durable outbox for Web Push delivery.
+-- Apply only to isolated YDB during migration tests; additive and safe to re-run.
+CREATE TABLE IF NOT EXISTS push_delivery_outbox (
+    notification_id Uuid NOT NULL,
+    status Utf8 NOT NULL,
+    attempts Int32 NOT NULL,
+    next_attempt_at Timestamp NOT NULL,
+    lease_until Timestamp?,
+    last_error Utf8?,
+    created_at Timestamp NOT NULL,
+    updated_at Timestamp NOT NULL,
+    PRIMARY KEY (notification_id)
+);
