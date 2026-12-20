@@ -307,21 +307,27 @@ Bucket публичный, поэтому публичная выдача изв
 
 Бакет создан через уже авторизованную учётную запись в Yandex Assistant. Для этого не выдавались роли `storage.editor` или `storage.admin` сервисному аккаунту CI. Не расширять права CI ради операций с бакетом.
 
-### Runtime least-privilege design (not applied)
+### Runtime least-privilege design (not applied; permission model needs one decision)
 
-The CI identity must not become the Cloud Function runtime identity. Create/confirm a separate runtime service account only when the function deployment stage begins.
+The CI identity must not become the Cloud Function runtime identity. No runtime service account, access key, bucket policy, or object permission has been created yet.
 
-For the runtime principal, investigate a bucket policy restricted to:
-- action `s3:PutObject` and `s3:DeleteObject`;
-- resource prefix `participant-avatars/*`;
-- principal = dedicated runtime service account;
-- no `s3:GetObject` and no `s3:ListBucket`.
+Current `auth-prototype/avatar-storage.js` needs object upload and deletes the previous avatar only after the profile update succeeds. The exact runtime permission model must therefore be chosen together with the object-key / old-avatar cleanup strategy.
 
-Yandex documents these S3 actions and bucket-scoped policies. Validate the exact policy on the empty test bucket before deploying the function. Do not grant the runtime service account broad folder-level `storage.editor` or `storage.admin` by default.
+Verified Yandex IAM considerations:
+- `storage.uploader` can upload/overwrite objects but does not permit deleting objects; the role also includes `storage.viewer` capabilities, so it is not write-only.
+- `storage.editor` permits upload and delete, but is broader over objects in the bucket. Yandex supports assigning IAM roles to one specific bucket; if this option is chosen, scope it to `gorizont-avatars`, never to the whole folder.
+- Do not give the runtime identity `storage.admin`, and do not add `storage.editor` or `storage.uploader` to the CI service account.
+
+Bucket-policy documentation has an unresolved inconsistency: the S3 actions reference lists `s3:DeleteObject`, while the bucket-policy configuration guide describes the supported Action examples/values as `s3:GetObject`, `s3:PutObject`, or `*`. Do not assume a `PutObject + DeleteObject` policy is accepted or least-privilege without a controlled validation on the empty test bucket and explicit approval. No policy has been applied.
+
+Possible implementation choices to evaluate before granting permissions:
+1. Keep current random object keys and old-object deletion; this likely needs a bucket-scoped role that permits deletion, with the additional read/object permissions documented for that role.
+2. Change upload/cleanup design so the runtime needs upload/overwrite only, then evaluate `storage.uploader` on this one bucket; account for its included viewer permissions and any orphaned old objects.
+3. Validate a bucket policy / narrowly scoped alternative only after resolving the official documentation mismatch.
 
 ### Следующий этап
 
-Повторная read-only проверка после создания бакета зафиксирована в разделе 17. Следующая отдельная задача — спроектировать runtime identity и минимальные права на запись/удаление объектов; до этого live upload не запускать.
+First inspect the current avatar handler and profile update transaction in the repository. Compare the three options above and choose the smallest working permission set. Only then create a dedicated runtime service account and apply an explicitly approved permission on the single bucket. Keep the bucket empty for now; do not test live uploads, create policy, or grant new roles until that decision is made.
 
 
 ## 16. Исторический снимок IAM / Object Storage до создания бакета
