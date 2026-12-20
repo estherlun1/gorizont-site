@@ -43,6 +43,14 @@ const POLICIES = Object.freeze({
     { key: "user", limit: 60, windowMs: MINUTE },
     { key: "ip", limit: 120, windowMs: MINUTE },
   ],
+  notificationsRead: [
+    { key: "user", limit: 60, windowMs: MINUTE },
+    { key: "ip", limit: 120, windowMs: MINUTE },
+  ],
+  notificationsWrite: [
+    { key: "user", limit: 30, windowMs: MINUTE },
+    { key: "ip", limit: 60, windowMs: MINUTE },
+  ],
 });
 
 function rateLimitError(retryAfter) {
