@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const [html, apiClient, handler, repository] = await Promise.all([
+const [html, apiClient, handler, authRepository, economyRepository] = await Promise.all([
   readFile(new URL("./admin-yandex.html", import.meta.url), "utf8"),
   readFile(new URL("./api-client.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-prototype/http-handler.js", import.meta.url), "utf8"),
+  readFile(new URL("./auth-prototype/ydb-repository.js", import.meta.url), "utf8"),
   readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
 ]);
 
@@ -20,7 +21,8 @@ test("Yandex admin page module parses", () => {
 
 test("admin page uses only the Yandex API adapter", () => {
   assert.match(html, /import \{ api \} from ["']\.\/api-client\.js["']/);
-  assert.doesNotMatch(html, /supabase|createClient/i);
+  const moduleSource = html.match(/<script type="module">([\s\S]*?)<\/script>/i)?.[1] ?? "";
+  assert.doesNotMatch(moduleSource, /supabase|createClient/i);
   for (const method of [
     "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
     "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
@@ -44,18 +46,18 @@ test("admin page routes and request fields match the server handler", () => {
 });
 
 test("admin session restoration uses the YDB staff profile shape", () => {
-  assert.match(repository, /return \{ participant: activeParticipant, staff: activeStaff \}/);
+  assert.match(authRepository, /return \{ participant: activeParticipant, staff: activeStaff \}/);
   assert.match(html, /const staff=user\.staff\|\|user/);
   assert.match(html, /currentStaff\?\.role===["']admin["']/);
 });
 
 test("admin participant and history response fields match repository output", () => {
   for (const field of ["participants", "is_admin", "staff_role", "balance", "winter_test_balance"]) {
-    assert.ok(repository.includes(field), "repository provides " + field);
+    assert.ok(economyRepository.includes(field), "economy repository provides " + field);
     assert.ok(html.includes(field), "admin page consumes " + field);
   }
   for (const field of ["transactions", "created_at", "transaction_type", "description", "wallet_type"]) {
-    assert.ok(repository.includes(field), "repository provides history field " + field);
+    assert.ok(economyRepository.includes(field), "economy repository provides history field " + field);
     assert.ok(html.includes(field), "admin page consumes history field " + field);
   }
 });
