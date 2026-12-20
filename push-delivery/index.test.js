@@ -334,11 +334,24 @@ test("an HTTP timeout is retried rather than treated as a permanent rejection", 
 
   assert.equal(summary.retried, 1);
   assert.equal(state.outbox.status, "pending");
-  assert.equal(state.outbox.last_error, "push_delivery_http_408");
+  assert.equal(state.outbox.last_error, "push_delivery_subscription_pending");
+  assert.equal(
+    state.attemptsBySubscription.get(SUBSCRIPTION_ID).last_error,
+    "push_delivery_http_408",
+  );
 });
 
 test("the eighth failed delivery is marked failed and is not retried again", async () => {
   const { sql, state } = createSqlFixture({ attempts: 7 });
+  state.attemptsBySubscription.set(SUBSCRIPTION_ID, {
+    notification_id: NOTICE_ID,
+    subscription_id: SUBSCRIPTION_ID,
+    status: "pending",
+    attempts: 7,
+    next_attempt_at: new Date(NOW.getTime() - 1000),
+    lease_until: null,
+    last_error: null,
+  });
   const summary = await processPushOutbox(workerArgs(sql, async () => {
     throw Object.assign(new Error("provider unavailable"), { statusCode: 503 });
   }));
@@ -375,7 +388,10 @@ test("permanent provider rejection marks the outbox entry failed", async () => {
 
   assert.equal(summary.failed, 1);
   assert.equal(state.outbox.status, "failed");
-  assert.equal(state.outbox.last_error, "push_delivery_http_403");
+  assert.equal(state.outbox.last_error, null);
+  const attempt = state.attemptsBySubscription.get(SUBSCRIPTION_ID);
+  assert.equal(attempt.status, "failed");
+  assert.equal(attempt.last_error, "push_delivery_http_403");
 });
 
 test("does not run without a VAPID private key", async () => {
