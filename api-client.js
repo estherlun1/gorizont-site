@@ -246,6 +246,7 @@ export function createApiClient({
       } });
     },
     async notifications() { return rawRequest("/notifications"); },
+    async notificationCount() { return rawRequest("/notifications/unread-count"); },
     async markNotificationRead(notificationId) {
       return rawRequest("/notifications/read", { method: "POST", body: { notification_id: notificationId } });
     },
