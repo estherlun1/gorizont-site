@@ -33,18 +33,20 @@ async function createParticipant(item, staff = false) {
     INSERT INTO accounts
       (user_id, username, password_hash, password_hash_scheme, auth_state,
        must_reset_password, created_at, password_changed_at)
-    VALUES
+    VALUES (
       ${item.uuid}, ${item.username}, ${Buffer.from("synthetic-test-only", "utf8")},
       ${"bcrypt"}, ${"active"}, ${false}, ${createdAt}, ${createdAt}
+    )
   `;
   await sql`
     INSERT INTO participants
       (id, full_name, nickname, username, status, created_at,
        must_change_password, temporary_password_expires_at,
        temporary_password_claimed_at, avatar_url, avatar_config, access_role)
-    VALUES
+    VALUES (
       ${item.uuid}, ${item.name}, ${item.nickname}, ${item.username}, ${"active"},
       ${createdAt}, ${false}, NULL, NULL, NULL, ${"{}"}, ${"participant"}
+    )
   `;
   await sql`
     INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
