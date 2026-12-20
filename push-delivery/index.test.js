@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   isExpiredPushError,
   notificationPreferenceKey,
@@ -116,6 +117,19 @@ function workerArgs(sql, sendPush, extra = {}) {
     ...extra,
   };
 }
+
+test("worker public VAPID key matches the key used by the browser UI", async () => {
+  const [worker, browser] = await Promise.all([
+    readFile(new URL("./index.js", import.meta.url), "utf8"),
+    readFile(new URL("../notifications-yandex.js", import.meta.url), "utf8"),
+  ]);
+  const workerKey = worker.match(/LEGACY_VAPID_PUBLIC_KEY\s*=\s*["']([^"']+)["']/)?.[1];
+  const browserKey = browser.match(/VAPID_PUBLIC_KEY\s*=\s*["']([^"']+)["']/)?.[1];
+  assert.ok(workerKey, "push worker public VAPID key should be present");
+  assert.ok(browserKey, "browser public VAPID key should be present");
+  assert.equal(workerKey, browserKey);
+  assert.doesNotMatch(worker, /(?:const|let|var)\s+VAPID_PRIVATE_KEY\s*=\s*["']/);
+});
 
 test("notification preference mapping covers every notification type", () => {
   assert.equal(notificationPreferenceKey("friend_request"), "friend_requests");
