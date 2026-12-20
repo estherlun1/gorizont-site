@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { randomUUID, randomBytes } from "node:crypto";
+import { Driver } from "@ydbjs/core";
+import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
+import { query } from "@ydbjs/query";
+import { Uuid } from "@ydbjs/value/primitive";
+import { createYdbSupportRepository } from "./ydb-support-repository.js";
+import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
+import { createYdbSocialRepository } from "./ydb-social-repository.js";
+
+const connectionString = process.env.YDB_CONNECTION_STRING;
+if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
+if (!process.env.YDB_ACCESS_TOKEN_CREDENTIALS) throw new Error("YDB_ACCESS_TOKEN_CREDENTIALS is required");
+
+const provider = new EnvironCredentialsProvider(connectionString);
+const driver = new Driver(connectionString, {
+  credentialsProvider: provider,
+  secureOptions: provider.secureOptions,
+});
+const sql = query(driver);
+const participants = [
+  { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social A " + randomBytes(4).toString("hex"), name: "CI Social Participant A" },
+  { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social B " + randomBytes(4).toString("hex"), name: "CI Social Participant B" },
+  { id: randomUUID(), username: "ci_social_admin_" + randomBytes(6).toString("hex"), nickname: "CI Social Admin " + randomBytes(4).toString("hex"), name: "CI Social Admin" },
+].map(item => ({ ...item, uuid: new Uuid(item.id), normalized: item.nickname.toLocaleLowerCase("ru-RU") }));
+const requestIds = [];
+const pushEndpoint = "https://fcm.googleapis.com/fcm/send/ci-" + randomBytes(12).toString("hex");
+
+async function createParticipant(item, staff = false) {
+  const createdAt = new Date();
+  await sql`
+    INSERT INTO accounts
+      (user_id, username, password_hash, password_hash_scheme, auth_state,
+       must_reset_password, created_at, password_changed_at)
+    VALUES
+      ${item.uuid}, ${item.username}, ${Buffer.from("synthetic-test-only", "utf8")},
+      ${"bcrypt"}, ${"active"}, ${false}, ${createdAt}, ${createdAt}
+  `;
+  await sql`
+    INSERT INTO participants
+      (id, full_name, nickname, username, status, created_at,
+       must_change_password, temporary_password_expires_at,
+       temporary_password_claimed_at, avatar_url, avatar_config, access_role)
+    VALUES
+      ${item.uuid}, ${item.name}, ${item.nickname}, ${item.username}, ${"active"},
+      ${createdAt}, ${false}, NULL, NULL, NULL, ${"{}"}, ${"participant"}
+  `;
+  await sql`
+    INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+    VALUES (${"username"}, ${item.username}, ${item.uuid}, ${createdAt})
+  `;
+  await sql`
+    INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+    VALUES (${"nickname"}, ${item.normalized}, ${item.uuid}, ${createdAt})
+  `;
+  await sql`
+    INSERT INTO notification_preferences
+      (user_id, friend_requests, friend_accepted, messages, developer_replies,
+       admin_bug_reports, push_enabled, updated_at)
+    VALUES
+      (${item.uuid}, ${true}, ${true}, ${true}, ${true}, ${staff}, ${false}, ${createdAt})
+  `;
+  if (staff) {
+    await sql`
+      INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
+      VALUES (${item.uuid}, ${"CI Social Admin"}, ${"admin"}, ${true}, ${createdAt})
+    `;
+  }
+}
+
+async function cleanup() {
+  for (const item of participants) {
+    await sql` DELETE FROM friend_requests WHERE sender_id = ${item.uuid} OR recipient_id = ${item.uuid} `;
+    await sql` DELETE FROM participant_friends WHERE user_low = ${item.uuid} OR user_high = ${item.uuid} `;
+    await sql` DELETE FROM nickname_moderation_log WHERE participant_id = ${item.uuid} OR actor_id = ${item.uuid} `;
+    await sql` DELETE FROM notifications WHERE user_id = ${item.uuid} OR actor_id = ${item.uuid} `;
+    await sql` DELETE FROM push_subscriptions WHERE user_id = ${item.uuid} `;
+    await sql` DELETE FROM notification_preferences WHERE user_id = ${item.uuid} `;
+    await sql` DELETE FROM developer_request_replies WHERE author_id = ${item.uuid} `;
+  }
+  for (const id of requestIds) {
+    await sql` DELETE FROM developer_request_replies WHERE request_id = ${id} `;
+    await sql` DELETE FROM developer_requests WHERE id = ${id} `;
+  }
+  for (const item of participants) {
+    await sql` DELETE FROM auth_sessions WHERE user_id = ${item.uuid} `;
+    await sql` DELETE FROM auth_identity_keys WHERE user_id = ${item.uuid} `;
+    await sql` DELETE FROM staff_profiles WHERE user_id = ${item.uuid} `;
+    await sql` DELETE FROM participants WHERE id = ${item.uuid} `;
+    await sql` DELETE FROM accounts WHERE user_id = ${item.uuid} `;
+  }
+}
+
+try {
+  await driver.ready();
+  console.log("progress: connected to isolated YDB");
+  await createParticipant(participants[0]);
+  await createParticipant(participants[1]);
+  await createParticipant(participants[2], true);
+  console.log("progress: synthetic participant and admin fixtures created");
+
+  const support = createYdbSupportRepository(sql);
+  const notifications = createYdbNotificationsRepository(sql);
+  const social = createYdbSocialRepository(sql);
+
+  const search = await social.searchFriends(
+    { query: participants[0].nickname.slice(0, 10) }, { userId: participants[1].id },
+  );
+  assert.ok(search.results.some(item => item.id === participants[0].id));
+
+  const sends = await Promise.allSettled([1, 2].map(() =>
+    social.sendFriendRequest({ participant_id: participants[1].id }, { userId: participants[0].id })
+  ));
+  const winners = sends.filter(item => item.status === "fulfilled");
+  assert.equal(winners.length, 1, "one pair can only have one pending friend request");
+  const friendRequestId = winners[0].value.request_id;
+  requestIds.push(new Uuid(friendRequestId));
+
+  await assert.rejects(
+    social.sendFriendRequest({ participant_id: participants[0].id }, { userId: participants[1].id }),
+    { statusCode: 409 },
+  );
+  const incoming = await social.listFriendRequests({ direction: "incoming" }, { userId: participants[1].id });
+  assert.ok(incoming.results.some(item => item.id === friendRequestId));
+  const outgoing = await social.listFriendRequests({ direction: "outgoing" }, { userId: participants[0].id });
+  assert.ok(outgoing.results.some(item => item.id === friendRequestId));
+
+  await assert.rejects(
+    social.respondFriendRequest({ request_id: friendRequestId, accept: true }, { userId: participants[0].id }),
+    { statusCode: 404 },
+  );
+  const accepted = await social.respondFriendRequest(
+    { request_id: friendRequestId, accept: true }, { userId: participants[1].id },
+  );
+  assert.equal(accepted.status, "accepted");
+
+  const friendsA = await social.listFriends({}, { userId: participants[0].id });
+  const friendsB = await social.listFriends({}, { userId: participants[1].id });
+  assert.ok(friendsA.results.some(item => item.id === participants[1].id));
+  assert.ok(friendsB.results.some(item => item.id === participants[0].id));
+
+  const profile = await social.getFriendProgress(
+    { participant_id: participants[1].id }, { userId: participants[0].id },
+  );
+  assert.equal(profile.person.id, participants[1].id);
+  await assert.rejects(
+    social.getFriendProgress({ participant_id: participants[1].id }, { userId: participants[2].id }),
+    { statusCode: 403 },
+  );
+
+  const received = await notifications.listOwnNotifications({}, { userId: participants[1].id });
+  assert.ok(received.notifications.some(item => item.type === "friend_request"));
+  const senderNotice = await notifications.listOwnNotifications({}, { userId: participants[0].id });
+  assert.ok(senderNotice.notifications.some(item => item.type === "friend_accepted"));
+  console.log("progress: friend request, acceptance, reciprocal lists, protected profile and notices passed");
+
+  const submitted = await support.submitRequest({
+    category: "bug", topic: "CI synthetic support request",
+    description: "An isolated integration test checks the support workflow.",
+    attachment_url: "https://disk.yandex.ru/d/ci-fixture",
+  }, { userId: participants[0].id });
+  requestIds.push(new Uuid(submitted.request.id));
+  const own = await support.listOwnRequests({}, { userId: participants[0].id });
+  assert.ok(own.requests.some(item => item.id === submitted.request.id));
+  const adminList = await support.listAdminRequests({}, { userId: participants[2].id });
+  assert.ok(adminList.requests.some(item => item.id === submitted.request.id));
+  await assert.rejects(
+    support.listAdminRequests({}, { userId: participants[0].id }),
+    { code: "FORBIDDEN" },
+  );
+
+  const updated = await support.updateRequest({
+    request_id: submitted.request.id, status: "in_progress",
+    admin_note: "Тестовая заметка администрации.",
+  }, { userId: participants[2].id });
+  assert.equal(updated.request.status, "in_progress");
+  assert.equal(updated.request.admin_note, "Тестовая заметка администрации.");
+
+  const reply = await support.replyToRequest({
+    request_id: submitted.request.id, message: "Тестовый ответ администратора.",
+  }, { userId: participants[2].id });
+  assert.equal(reply.reply.author_role, "admin");
+  const afterReply = await support.listOwnRequests({}, { userId: participants[0].id });
+  assert.ok(afterReply.replies.some(item => item.message === "Тестовый ответ администратора."));
+  console.log("progress: support request, admin note, reply and notification checks passed");
+
+  const keys = { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" };
+  const saved = await notifications.savePushSubscription({
+    endpoint: pushEndpoint, keys, user_agent: "YDB social integration test",
+  }, { userId: participants[0].id });
+  assert.equal(saved.push_enabled, true);
+  await assert.rejects(
+    notifications.savePushSubscription({ endpoint: pushEndpoint, keys }, { userId: participants[1].id }),
+    { statusCode: 409 },
+  );
+  const removed = await notifications.removePushSubscription(
+    { endpoint: pushEndpoint }, { userId: participants[0].id },
+  );
+  assert.equal(removed.push_enabled, false);
+  console.log("progress: push subscription save, ownership and remove passed");
+
+  console.log(JSON.stringify({
+    integration: "passed",
+    synthetic_participants: 3,
+    friend_requests_and_acceptance: "passed",
+    protected_friend_profile: "passed",
+    support_update_and_reply: "passed",
+    push_subscription_save_remove: "passed",
+    production_data_touched: false,
+  }));
+} finally {
+  try {
+    await cleanup();
+    console.log("progress: synthetic fixtures cleaned");
+  } finally {
+    await driver.close();
+  }
+}
