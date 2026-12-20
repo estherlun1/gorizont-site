@@ -579,16 +579,17 @@ export function createAuthHttpHandler(repository, options = {}) {
         return response(200, await economyRepository.setSiteAccessMode({ mode: body.mode }, { userId: identity.user_id }), origin, allowedOrigins);
       }
 
+      if (path === "/economy/me/transactions" && method === "GET") {
+        if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
+        const identity = await cookieIdentity(event, repository);
+        await enforceRateLimit("economyRead", { userId: identity.user_id });
+        return response(200, await economyRepository.listOwnTransactions({}, { userId: identity.user_id }), origin, allowedOrigins);
+      }
       if (path.startsWith("/economy/")) {
         if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         const principal = { userId: identity.user_id };
         const rateIdentity = { userId: identity.user_id };
-        if (path === "/economy/me/transactions" && method === "GET") {
-        const identity = await cookieIdentity(event, repository);
-        await enforceRateLimit("economyRead", { userId: identity.user_id });
-        return response(200, await economyRepository.listOwnTransactions({}, { userId: identity.user_id }), origin, allowedOrigins);
-      }
       if (path === "/economy/daily-game") {
           await enforceRateLimit("economyWrite", rateIdentity);
           if (typeof body.game_slug !== "string" || !Number.isInteger(body.score) ||
