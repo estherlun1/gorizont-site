@@ -264,6 +264,11 @@ async function submitMazeResult(){
  const message=$('#reward-message');
  if(message)message.textContent='Проверяем прохождение и начисляем горизонтики…';
  try{
+  if(window.GorizontYandexGameRewards){
+   const result=await window.GorizontYandexGameRewards.complete('maze',score,[]);
+   if(message)message.textContent=window.GorizontYandexGameRewards.resultMessage(result);
+   return;
+  }
   const sessionResult=await supabase.auth.getSession();
   const session=sessionResult.data&&sessionResult.data.session;
   if(!session||!session.access_token){if(message)message.textContent='Лабиринт пройден! Чтобы получить горизонтики, войди в аккаунт и пройди игру ещё раз.';return;}
