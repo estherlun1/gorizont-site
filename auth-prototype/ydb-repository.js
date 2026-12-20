@@ -273,6 +273,41 @@ export function createYdbAuthRepository(sql) {
       });
     },
 
+    async markPasswordResetRequestInProgress(input) {
+      const adminId = new Uuid(input.admin_id);
+      const requestId = new Uuid(input.request_id);
+      const now = new Date(input.now);
+      const note = typeof input.admin_note === "string" ? input.admin_note.trim() : "";
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const staff = firstRow(await tx`
+            SELECT role, is_active FROM staff_profiles
+            WHERE user_id = ${adminId} LIMIT 1
+          `);
+          if (!staff || staff.is_active !== true || staff.role !== "admin") {
+            throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+          }
+          const request = firstRow(await tx`
+            SELECT id, status FROM password_reset_requests
+            WHERE id = ${requestId} LIMIT 1
+          `);
+          if (!request) throw Object.assign(new Error("Запрос не найден."), { statusCode: 404 });
+          if (!["new", "in_progress"].includes(textValue(request.status))) {
+            throw Object.assign(new Error("Этот запрос уже обработан."), { statusCode: 409 });
+          }
+          await tx`
+            UPDATE password_reset_requests
+            SET status = ${"in_progress"},
+                admin_note = ${new Optional(note ? new Text(note) : null, new TextType())},
+                updated_at = ${now}, handled_by = ${adminId}
+            WHERE id = ${requestId}
+          `;
+          return { success: true };
+        },
+      );
+    },
+
     async rejectPasswordResetRequest(input) {
       const adminId = new Uuid(input.admin_id);
       const requestId = new Uuid(input.request_id);
