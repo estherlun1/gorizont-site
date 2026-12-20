@@ -174,7 +174,7 @@ export function createYdbNotificationsRepository(sql) {
     async updatePreference(input, principal) {
       const userId = userIdOf(principal);
       const { key, value } = input ?? {};
-      if (!["friend_requests", "friend_accepted", "admin_bug_reports"].includes(key) ||
+      if (!["friend_requests", "friend_accepted", "admin_bug_reports", "push_enabled"].includes(key) ||
           typeof value !== "boolean") {
         fail("Не удалось сохранить эту настройку уведомлений.", 400);
       }
@@ -192,13 +192,18 @@ export function createYdbNotificationsRepository(sql) {
             UPDATE notification_preferences SET friend_accepted = ${value}, updated_at = ${now}
             WHERE user_id = ${userId}
           `;
-        } else {
+        } else if (key === "admin_bug_reports") {
           await tx`
             UPDATE notification_preferences SET admin_bug_reports = ${value}, updated_at = ${now}
             WHERE user_id = ${userId}
           `;
+        } else {
+          await tx`
+            UPDATE notification_preferences SET push_enabled = ${value}, updated_at = ${now}
+            WHERE user_id = ${userId}
+          `;
         }
-        if (value && key !== "admin_bug_reports") {
+        if (value && key !== "admin_bug_reports" && key !== "push_enabled") {
           await tx`
             UPDATE notification_preferences SET developer_replies = true, updated_at = ${now}
             WHERE user_id = ${userId}
