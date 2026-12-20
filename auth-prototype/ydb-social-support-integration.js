@@ -62,7 +62,7 @@ async function createParticipant(item, staff = false) {
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
        admin_bug_reports, push_enabled, updated_at)
     VALUES
-      (${item.uuid}, ${true}, ${true}, ${true}, ${true}, ${staff}, ${false}, ${createdAt})
+      (${item.uuid}, ${true}, ${true}, ${true}, ${true}, ${staff}, ${true}, ${createdAt})
   `;
   if (staff) {
     await sql`
@@ -85,6 +85,12 @@ async function cleanupParticipant(userId) {
   await sql`DELETE FROM friend_requests WHERE sender_id = ${userId} OR recipient_id = ${userId}`;
   await sql`DELETE FROM participant_friends WHERE user_low = ${userId} OR user_high = ${userId}`;
   await sql`DELETE FROM nickname_moderation_log WHERE participant_id = ${userId} OR actor_id = ${userId}`;
+  const notificationRows = (await sql`
+    SELECT id FROM notifications WHERE user_id = ${userId} OR actor_id = ${userId}
+  `)?.[0] ?? [];
+  for (const notification of notificationRows) {
+    await sql`DELETE FROM push_delivery_outbox WHERE notification_id = ${new Uuid(String(notification.id))}`;
+  }
   await sql`DELETE FROM notifications WHERE user_id = ${userId} OR actor_id = ${userId}`;
   await sql`DELETE FROM push_subscriptions WHERE user_id = ${userId}`;
   await sql`DELETE FROM notification_preferences WHERE user_id = ${userId}`;
@@ -112,6 +118,20 @@ async function cleanupStaleSocialFixtures() {
     removed += 1;
   }
   if (removed) console.log("progress: removed " + removed + " stale CI social fixtures");
+}
+
+async function assertPushOutboxEntry(userId, type) {
+  const noticeRows = (await sql`
+    SELECT id FROM notifications WHERE user_id = ${userId} AND type = ${type}
+    ORDER BY created_at DESC LIMIT 1
+  `)?.[0] ?? [];
+  assert.ok(noticeRows.length, "expected notification " + type + " for " + userId);
+  const outboxRows = (await sql`
+    SELECT notification_id, status FROM push_delivery_outbox
+    WHERE notification_id = ${new Uuid(String(noticeRows[0].id))} LIMIT 1
+  `)?.[0] ?? [];
+  assert.equal(outboxRows.length, 1, "push outbox entry should be created for " + type);
+  assert.equal(outboxRows[0].status, "pending");
 }
 
 async function cleanup() {
@@ -193,6 +213,8 @@ try {
   assert.ok(received.notifications.some(item => item.type === "friend_request"));
   const senderNotice = await notifications.listOwnNotifications({}, { userId: participants[0].id });
   assert.ok(senderNotice.notifications.some(item => item.type === "friend_accepted"));
+  await assertPushOutboxEntry(participants[1].uuid, "friend_request");
+  await assertPushOutboxEntry(participants[0].uuid, "friend_accepted");
   console.log("progress: friend request, acceptance, reciprocal lists, protected profile and notices passed");
 
   const submitted = await support.submitRequest({
@@ -229,6 +251,7 @@ try {
   assert.equal(reply.reply.author_role, "admin");
   const afterReply = await support.listOwnRequests({}, { userId: participants[0].id });
   assert.ok(afterReply.replies.some(item => item.message === "Тестовый ответ администратора."));
+  await assertPushOutboxEntry(participants[0].uuid, "developer_reply");
   console.log("progress: support request, admin note, reply and notification checks passed");
 
   const keys = { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" };
