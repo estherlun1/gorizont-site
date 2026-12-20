@@ -219,3 +219,38 @@ test("notification API methods use user-scoped YDB routes and attach CSRF to wri
     call.options.headers.get("X-CSRF-Token") === "csrf-notifications-token-123456"
   ));
 });
+
+
+test("social API methods map the legacy friend actions to authenticated YDB endpoints", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-social-token-123456789" });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+  const friendId = "00000000-0000-4000-8000-000000000001";
+  const requestId = "00000000-0000-4000-8000-000000000002";
+
+  await api.searchFriends("Ромашка");
+  await api.friends();
+  await api.incomingFriendRequests();
+  await api.outgoingFriendRequests();
+  await api.sendFriendRequest(friendId);
+  await api.respondFriendRequest(requestId, true);
+
+  const requests = calls.filter(call => call.url.includes("/social/friends"));
+  assert.deepEqual(requests.map(call => call.options.method), [
+    "POST", "GET", "GET", "GET", "POST", "POST",
+  ]);
+  assert.deepEqual(JSON.parse(requests[0].options.body), { query: "Ромашка" });
+  assert.deepEqual(JSON.parse(requests[4].options.body), { participant_id: friendId });
+  assert.deepEqual(JSON.parse(requests[5].options.body), { request_id: requestId, accept: true });
+  const writes = requests.filter(call => call.options.method === "POST");
+  assert.ok(writes.every(call =>
+    call.options.headers.get("X-CSRF-Token") === "csrf-social-token-123456789"
+  ));
+});
