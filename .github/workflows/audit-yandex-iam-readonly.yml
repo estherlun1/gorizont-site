@@ -68,6 +68,10 @@ jobs:
           "${YC[@]}" ydb database list --format json \
             | jq '[.[] | {id, name, status, folder_id, endpoint, database_path}]'
 
+          echo "=== gorizont-test database-level access bindings (read-only) ==="
+          "${YC[@]}" ydb database list-access-bindings --id etnofu6o1378vhl61amp --format json \
+            | jq '.'
+
           echo "=== Cloud Functions in the target folder (read-only) ==="
           "${YC[@]}" serverless function list --format json \
             | jq '[.[] | {id, name, status, folder_id}]'
