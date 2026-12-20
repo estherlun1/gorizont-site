@@ -222,6 +222,29 @@ export function createApiClient({
     async adminPointTransactions(participantId) {
       return rawRequest("/economy/admin/transactions", { method: "POST", body: { participant_id: participantId } });
     },
+    async supportRequests() { return rawRequest("/support/requests"); },
+    async submitSupportRequest(details) {
+      return rawRequest("/support/requests", { method: "POST", body: {
+        category: details.category,
+        topic: details.topic,
+        description: details.description,
+        attachment_url: details.attachment_url ?? null,
+      } });
+    },
+    async adminSupportRequests() { return rawRequest("/support/admin/requests"); },
+    async adminUpdateSupportRequest(details) {
+      return rawRequest("/support/admin/requests", { method: "PATCH", body: {
+        request_id: details.request_id,
+        status: details.status,
+        admin_note: details.admin_note ?? "",
+      } });
+    },
+    async adminReplyToSupportRequest(details) {
+      return rawRequest("/support/admin/replies", { method: "POST", body: {
+        request_id: details.request_id,
+        message: details.message,
+      } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
