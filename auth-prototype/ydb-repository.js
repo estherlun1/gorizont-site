@@ -1,4 +1,5 @@
-import { Uuid } from "@ydbjs/value/primitive";
+import { Uuid, Text, TextType } from "@ydbjs/value/primitive";
+import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(resultSets) { return resultSets?.[0]?.[0] ?? null; }
 function textValue(value) {
@@ -194,6 +195,190 @@ export function createYdbAuthRepository(sql) {
           WHERE user_id = ${id} AND revoked_at IS NULL`;
       });
     },
+    async createPasswordResetRequest(input) {
+      const now = new Date(input.requested_at);
+      const username = String(input.username ?? "");
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const participant = firstRow(await tx`
+            SELECT id, full_name, nickname, status
+            FROM participants WHERE username = ${username} LIMIT 1
+          `);
+          const normalizeName = value => String(value ?? "").trim()
+            .replace(/\\s+/g, " ").toLocaleLowerCase("ru-RU");
+          const normalizeNick = value => String(value ?? "").toLocaleLowerCase("ru-RU")
+            .replace(/[^a-zа-яё0-9]/g, "");
+          const matches = participant &&
+            participant.status === "active" &&
+            normalizeName(textValue(participant.full_name)) === input.normalized_full_name &&
+            normalizeNick(textValue(participant.nickname)) === input.normalized_nickname;
+          if (!matches) return { created: false };
+
+          const duplicateSince = new Date(now.getTime() - 15 * 60 * 1000);
+          const activeRequest = firstRow(await tx`
+            SELECT id FROM password_reset_requests
+            WHERE username = ${username} AND created_at >= ${duplicateSince}
+              AND (status = ${"new"} OR status = ${"in_progress"})
+            ORDER BY created_at DESC LIMIT 1
+          `);
+          if (activeRequest) return { created: false, duplicate: true };
+
+          const requestId = new Uuid((await import("node:crypto")).randomUUID());
+          await tx`
+            INSERT INTO password_reset_requests
+              (id, username, full_name, nickname, participant_id, status, created_at, updated_at)
+            VALUES
+              (${requestId}, ${username}, ${textValue(participant.full_name)},
+               ${textValue(participant.nickname)}, ${new Uuid(uuidValue(participant.id))},
+               ${"new"}, ${now}, ${now})
+          `;
+          return { created: true };
+        },
+      );
+    },
+
+    async listPasswordResetRequests(adminId) {
+      const adminUuid = new Uuid(adminId);
+      return sql.begin(async (tx) => {
+        const staff = firstRow(await tx`
+          SELECT role, is_active FROM staff_profiles
+          WHERE user_id = ${adminUuid} LIMIT 1
+        `);
+        if (!staff || staff.is_active !== true || staff.role !== "admin") {
+          throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+        }
+        const result = await tx`
+          SELECT id, username, full_name, nickname, participant_id, status,
+                 admin_note, created_at, updated_at, resolved_at, handled_by
+          FROM password_reset_requests
+          ORDER BY created_at DESC LIMIT 50
+        `;
+        return {
+          success: true,
+          requests: (result?.[0] ?? []).map(row => ({
+            id: uuidValue(row.id),
+            username: textValue(row.username),
+            full_name: textValue(row.full_name),
+            nickname: textValue(row.nickname),
+            participant_id: uuidValue(row.participant_id),
+            status: textValue(row.status),
+            admin_note: textValue(row.admin_note),
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            resolved_at: row.resolved_at,
+            handled_by: uuidValue(row.handled_by),
+          })),
+        };
+      });
+    },
+
+    async rejectPasswordResetRequest(input) {
+      const adminId = new Uuid(input.admin_id);
+      const requestId = new Uuid(input.request_id);
+      const now = new Date(input.now);
+      const note = typeof input.admin_note === "string" ? input.admin_note.trim() : "";
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const staff = firstRow(await tx`
+            SELECT role, is_active FROM staff_profiles
+            WHERE user_id = ${adminId} LIMIT 1
+          `);
+          if (!staff || staff.is_active !== true || staff.role !== "admin") {
+            throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+          }
+          const request = firstRow(await tx`
+            SELECT id, status FROM password_reset_requests
+            WHERE id = ${requestId} LIMIT 1
+          `);
+          if (!request) throw Object.assign(new Error("Запрос не найден."), { statusCode: 404 });
+          if (!["new", "in_progress"].includes(textValue(request.status))) {
+            throw Object.assign(new Error("Этот запрос уже обработан."), { statusCode: 409 });
+          }
+          await tx`
+            UPDATE password_reset_requests
+            SET status = ${"rejected"},
+                admin_note = ${new Optional(note ? new Text(note) : null, new TextType())},
+                updated_at = ${now}, resolved_at = ${now}, handled_by = ${adminId}
+            WHERE id = ${requestId}
+          `;
+          return { success: true };
+        },
+      );
+    },
+
+    async issuePasswordResetRequest(input) {
+      const adminId = new Uuid(input.admin_id);
+      const requestId = new Uuid(input.request_id);
+      const now = new Date(input.now);
+      const expiresAt = new Date(input.expires_at);
+      const passwordHash = passwordHashBytes(input.password_hash);
+      const note = typeof input.admin_note === "string" && input.admin_note.trim()
+        ? input.admin_note.trim()
+        : "Временный пароль выдан участнику.";
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const staff = firstRow(await tx`
+            SELECT role, is_active FROM staff_profiles
+            WHERE user_id = ${adminId} LIMIT 1
+          `);
+          if (!staff || staff.is_active !== true || staff.role !== "admin") {
+            throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+          }
+          const request = firstRow(await tx`
+            SELECT id, username, participant_id, status
+            FROM password_reset_requests WHERE id = ${requestId} LIMIT 1
+          `);
+          if (!request) throw Object.assign(new Error("Запрос не найден."), { statusCode: 404 });
+          if (!["new", "in_progress"].includes(textValue(request.status))) {
+            throw Object.assign(new Error("Этот запрос уже обработан."), { statusCode: 409 });
+          }
+          const participantId = uuidValue(request.participant_id);
+          if (!participantId) {
+            throw Object.assign(new Error("У запроса нет связанного активного аккаунта."), { statusCode: 409 });
+          }
+          const id = new Uuid(participantId);
+          const participant = firstRow(await tx`
+            SELECT status FROM participants WHERE id = ${id} LIMIT 1
+          `);
+          const account = firstRow(await tx`
+            SELECT user_id FROM accounts WHERE user_id = ${id} LIMIT 1
+          `);
+          if (!participant || participant.status !== "active" || !account) {
+            throw Object.assign(new Error("Активный аккаунт участника больше недоступен."), { statusCode: 409 });
+          }
+
+          await tx`
+            UPDATE accounts
+            SET password_hash = ${passwordHash}, password_hash_scheme = ${"bcrypt"},
+                must_reset_password = ${true}, password_changed_at = ${now}
+            WHERE user_id = ${id}
+          `;
+          await tx`
+            UPDATE participants
+            SET must_change_password = ${true},
+                temporary_password_expires_at = ${expiresAt},
+                temporary_password_claimed_at = NULL
+            WHERE id = ${id}
+          `;
+          await tx`
+            UPDATE auth_sessions SET revoked_at = ${now}
+            WHERE user_id = ${id} AND revoked_at IS NULL
+          `;
+          await tx`
+            UPDATE password_reset_requests
+            SET status = ${"completed"},
+                admin_note = ${new Optional(new Text(note.slice(0, 2000)), new TextType())},
+                updated_at = ${now}, resolved_at = ${now}, handled_by = ${adminId}
+            WHERE id = ${requestId}
+          `;
+          return { username: textValue(request.username) };
+        },
+      );
+    },
+
     async getOwnProfile(userId) {
       const row = firstRow(await sql`
         SELECT id, full_name, nickname, username, status, avatar_url,
