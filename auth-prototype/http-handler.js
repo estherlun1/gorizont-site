@@ -6,6 +6,11 @@ import {
   loginWithLegacyBcrypt,
   registerParticipant,
 } from "./auth-core.js";
+import {
+  listParticipantPasswordResetRequests,
+  processParticipantPasswordResetRequest,
+  requestParticipantPasswordReset,
+} from "./password-reset-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
 import { buildOwnProfilePatch } from "./profile-core.js";
 import { uploadAvatarToObjectStorage } from "./avatar-storage.js";
@@ -38,6 +43,8 @@ const ROUTE_METHODS = new Map([
   ["/auth/change-password", ["POST"]],
   ["/auth/change-temporary-password", ["POST"]],
   ["/auth/admin/reset-password", ["POST"]],
+  ["/auth/password-reset-requests", ["POST"]],
+  ["/auth/admin/password-reset-requests", ["GET", "POST"]],
   ["/economy/daily-game", ["POST"]],
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
@@ -80,6 +87,8 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/change-password",
   "/auth/change-temporary-password",
   "/auth/admin/reset-password",
+  "/auth/password-reset-requests",
+  "/auth/admin/password-reset-requests",
 ]);
 
 // These routes are intentionally deferred until their service boundaries are
@@ -398,6 +407,22 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/auth/change-temporary-password") {
         await enforceRateLimit("temporaryPassword", { username: body.username });
         return response(200, await changeTemporaryPassword(body, repository), origin, allowedOrigins);
+      }
+      if (path === "/auth/password-reset-requests") {
+        await enforceRateLimit("passwordResetRequest", { username: body.username });
+        return response(200, await requestParticipantPasswordReset(body, repository), origin, allowedOrigins);
+      }
+      if (path === "/auth/admin/password-reset-requests" && method === "GET") {
+        const identity = await cookieIdentity(event, repository);
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
+        return response(200, await listParticipantPasswordResetRequests(repository, identity.user_id), origin, allowedOrigins);
+      }
+      if (path === "/auth/admin/password-reset-requests" && method === "POST") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("adminReset", { userId: identity.user_id });
+        return response(200, await processParticipantPasswordResetRequest(
+          body, repository, identity.user_id,
+        ), origin, allowedOrigins);
       }
       if (path === "/auth/admin/reset-password") {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
