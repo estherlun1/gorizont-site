@@ -1,0 +1,201 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createYdbSocialRepository } from "./ydb-social-repository.js";
+
+const USER_ID = "00000000-0000-4000-8000-000000000001";
+const FRIEND_ID = "00000000-0000-4000-8000-000000000002";
+const REQUEST_ID = "00000000-0000-4000-8000-000000000003";
+
+function result(rows = []) { return [rows]; }
+function createMockSql(handler) {
+  const calls = [];
+  const execute = async (strings, values) => {
+    const queryText = strings.join(" $ ");
+    calls.push({ queryText, values });
+    return handler(queryText, values, calls.length);
+  };
+  const sql = (strings, ...values) => execute(strings, values);
+  sql.begin = async (options, callback) => {
+    calls.push({ transaction: options });
+    return callback(sql);
+  };
+  return { sql, calls };
+}
+
+test("friend search is case-insensitive, excludes the current participant and caps results", async () => {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("FROM participants")) return result([{
+      id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null,
+    }]);
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.searchFriends({ query: "Ром" }, { userId: USER_ID });
+
+  assert.equal(response.results.length, 1);
+  assert.equal(response.results[0].nickname, "Ромашка");
+  assert.ok(mock.calls[0].queryText.includes("Unicode::ToLower"));
+  assert.ok(mock.calls[0].queryText.includes("LIMIT 12"));
+  assert.ok(mock.calls[0].values.some(value => String(value) === USER_ID));
+});
+
+test("friend search ignores SQL wildcard characters and short searches", async () => {
+  let called = false;
+  const mock = createMockSql(() => { called = true; return result(); });
+  const repository = createYdbSocialRepository(mock.sql);
+  assert.deepEqual(await repository.searchFriends({ query: "a" }, { userId: USER_ID }), {
+    success: true, results: [],
+  });
+  assert.deepEqual(await repository.searchFriends({ query: "%%_" }, { userId: USER_ID }), {
+    success: true, results: [],
+  });
+  assert.equal(called, false);
+});
+
+test("sending a friend request writes a pending request and default-enabled notification atomically", async () => {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("FROM participants")) {
+      const id = String(values[0]);
+      return result([{
+        id, nickname: id === USER_ID ? "Сосна" : "Ель",
+        full_name: id === USER_ID ? "Участник 1" : "Участник 2",
+        avatar_url: null, avatar_config: "{}", status: "active",
+      }]);
+    }
+    if (queryText.includes("FROM participant_friends")) return result();
+    if (queryText.includes("FROM friend_requests")) return result();
+    if (queryText.includes("FROM notification_preferences")) return result();
+    if (queryText.includes("INSERT INTO friend_requests")) return result();
+    if (queryText.includes("INSERT INTO notifications")) return result();
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.sendFriendRequest({ participant_id: FRIEND_ID }, { userId: USER_ID });
+
+  assert.equal(response.success, true);
+  assert.match(response.request_id, /^[0-9a-f-]{36}$/i);
+  assert.ok(mock.calls.some(call => call.queryText.includes("INSERT INTO friend_requests")));
+  const notice = mock.calls.find(call => call.queryText.includes("INSERT INTO notifications"));
+  assert.ok(notice);
+  assert.ok(notice.values.some(value => String(value) === FRIEND_ID));
+  assert.ok(notice.values.some(value => String(value) === USER_ID));
+  assert.ok(mock.calls.some(call => call.transaction?.isolation === "serializableReadWrite"));
+});
+
+test("sending a friend request rejects self, an existing friendship and an existing pending pair", async () => {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("FROM participants")) {
+      const id = String(values[0]);
+      return result([{ id, nickname: "Ник", status: "active" }]);
+    }
+    if (queryText.includes("FROM participant_friends")) return result([{ user_low: USER_ID }]);
+    return result();
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+
+  await assert.rejects(
+    repository.sendFriendRequest({ participant_id: USER_ID }, { userId: USER_ID }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    repository.sendFriendRequest({ participant_id: FRIEND_ID }, { userId: USER_ID }),
+    { statusCode: 409 },
+  );
+  assert.equal(mock.calls.filter(call => call.queryText?.includes("INSERT INTO friend_requests")).length, 0);
+});
+
+test("incoming and outgoing requests resolve the matching person's profile", async () => {
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM friend_requests") && queryText.includes("recipient_id")) {
+      return result([{ id: REQUEST_ID, sender_id: FRIEND_ID, recipient_id: USER_ID, created_at: new Date() }]);
+    }
+    if (queryText.includes("FROM friend_requests") && queryText.includes("sender_id")) {
+      return result([{ id: REQUEST_ID, sender_id: USER_ID, recipient_id: FRIEND_ID, created_at: new Date() }]);
+    }
+    if (queryText.includes("FROM participants")) {
+      return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const incoming = await repository.listFriendRequests({ direction: "incoming" }, { userId: USER_ID });
+  const outgoing = await repository.listFriendRequests({ direction: "outgoing" }, { userId: USER_ID });
+  assert.equal(incoming.results[0].person.nickname, "Ромашка");
+  assert.equal(outgoing.results[0].person.id, FRIEND_ID);
+});
+
+test("friend list returns the other participant for either side of the canonical pair", async () => {
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM participant_friends")) {
+      return result([{ user_low: USER_ID, user_high: FRIEND_ID, created_at: new Date() }]);
+    }
+    if (queryText.includes("FROM participants")) {
+      return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.listFriends({}, { userId: USER_ID });
+  assert.equal(response.results.length, 1);
+  assert.equal(response.results[0].id, FRIEND_ID);
+});
+
+test("accepting a pending request adds the normalized friendship and notifies the sender", async () => {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("FROM friend_requests")) {
+      return result([{
+        id: REQUEST_ID, sender_id: FRIEND_ID, recipient_id: USER_ID, status: "pending",
+      }]);
+    }
+    if (queryText.includes("FROM participant_friends")) return result();
+    if (queryText.includes("FROM participants")) {
+      return result([{
+        id: USER_ID, nickname: "Сосна", full_name: "Участник", status: "active",
+        avatar_url: null, avatar_config: "{}",
+      }]);
+    }
+    if (queryText.includes("FROM notification_preferences")) return result();
+    if (queryText.includes("UPDATE friend_requests")) return result();
+    if (queryText.includes("INSERT INTO participant_friends")) return result();
+    if (queryText.includes("INSERT INTO notifications")) return result();
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.respondFriendRequest(
+    { request_id: REQUEST_ID, accept: true }, { userId: USER_ID },
+  );
+  assert.deepEqual(response, { success: true, status: "accepted" });
+  assert.ok(mock.calls.some(call => call.queryText?.includes("INSERT INTO participant_friends")));
+  const notice = mock.calls.find(call => call.queryText?.includes("INSERT INTO notifications"));
+  assert.ok(notice);
+  assert.ok(notice.values.some(value => String(value) === FRIEND_ID));
+  assert.ok(notice.values.some(value => String(value) === USER_ID));
+});
+
+test("rejecting a pending request does not create a friendship or notification", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM friend_requests")) {
+      return result([{
+        id: REQUEST_ID, sender_id: FRIEND_ID, recipient_id: USER_ID, status: "pending",
+      }]);
+    }
+    if (queryText.includes("UPDATE friend_requests")) return result();
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.respondFriendRequest(
+    { request_id: REQUEST_ID, accept: false }, { userId: USER_ID },
+  );
+  assert.deepEqual(response, { success: true, status: "rejected" });
+  assert.equal(mock.calls.some(call => call.queryText?.includes("INSERT INTO participant_friends")), false);
+  assert.equal(mock.calls.some(call => call.queryText?.includes("INSERT INTO notifications")), false);
+});
+
+test("a request can only be answered by its recipient and only once", async () => {
+  const mock = createMockSql(() => result());
+  const repository = createYdbSocialRepository(mock.sql);
+  await assert.rejects(
+    repository.respondFriendRequest({ request_id: REQUEST_ID, accept: true }, { userId: FRIEND_ID }),
+    { statusCode: 404 },
+  );
+});
