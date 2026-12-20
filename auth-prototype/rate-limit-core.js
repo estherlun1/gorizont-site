@@ -35,6 +35,14 @@ const POLICIES = Object.freeze({
     { key: "user", limit: 30, windowMs: MINUTE },
     { key: "ip", limit: 60, windowMs: MINUTE },
   ],
+  supportSubmit: [
+    { key: "user", limit: 5, windowMs: HOUR },
+    { key: "ip", limit: 20, windowMs: HOUR },
+  ],
+  supportRead: [
+    { key: "user", limit: 60, windowMs: MINUTE },
+    { key: "ip", limit: 120, windowMs: MINUTE },
+  ],
 });
 
 function rateLimitError(retryAfter) {
