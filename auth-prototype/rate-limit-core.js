@@ -35,6 +35,10 @@ const POLICIES = Object.freeze({
     { key: "user", limit: 60, windowMs: MINUTE },
     { key: "ip", limit: 120, windowMs: MINUTE },
   ],
+  economyRead: [
+    { key: "user", limit: 60, windowMs: MINUTE },
+    { key: "ip", limit: 120, windowMs: MINUTE },
+  ],
   adminWrite: [
     { key: "user", limit: 30, windowMs: MINUTE },
     { key: "ip", limit: 60, windowMs: MINUTE },
