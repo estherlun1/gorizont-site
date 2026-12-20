@@ -67,7 +67,34 @@ const ROUTE_METHODS = new Map([
   ["/social/friends/profile", ["POST"]],
   ["/social/nickname", ["POST"]],
   ["/social/achievements", ["GET"]],
+ ]);
+
+
+// Auth routes are isolated in the Auth Cloud Function. The App API receives
+// only its own allowlist and never exposes password/account endpoints.
+export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
+  "/auth/register",
+  "/auth/login",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/change-password",
+  "/auth/change-temporary-password",
+  "/auth/admin/reset-password",
 ]);
+
+// These routes are intentionally deferred until their service boundaries are
+// implemented: avatar upload uses the dedicated Object Storage identity, and
+// nickname mutation changes auth_identity_keys.
+const DEFERRED_APP_ROUTES = new Set([
+  "/profile/me/avatar",
+  "/social/nickname",
+]);
+
+export const APP_ROUTE_ALLOWLIST = Object.freeze(
+  [...ROUTE_METHODS.keys()].filter(path =>
+    !AUTH_ROUTE_ALLOWLIST.includes(path) && !DEFERRED_APP_ROUTES.has(path)
+  )
+);
 
 function httpError(message, statusCode) {
   return Object.assign(new Error(message), { statusCode });
@@ -228,11 +255,18 @@ export function createAuthHttpHandler(repository, options = {}) {
   const supportRepository = options.supportRepository ?? null;
   const notificationsRepository = options.notificationsRepository ?? null;
   const socialRepository = options.socialRepository ?? null;
+  const allowedRoutes = options.allowedRoutes == null
+    ? null
+    : new Set(options.allowedRoutes);
 
   return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
     const method = getMethod(event);
     if (method === "OPTIONS") {
+      const preflightPath = getPath(event);
+      if (allowedRoutes && !allowedRoutes.has(preflightPath)) {
+        return response(404, { error: "Маршрут не найден." });
+      }
       if (!origin || !allowedOrigins.includes(origin)) {
         return response(403, { error: "Origin is not allowed." });
       }
@@ -245,6 +279,9 @@ export function createAuthHttpHandler(repository, options = {}) {
       requireOrigin(origin, allowedOrigins);
       requireCsrfSecret(csrfSecret);
       const path = getPath(event);
+      if (allowedRoutes && !allowedRoutes.has(path)) {
+        return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
+      }
       const supportedMethods = ROUTE_METHODS.get(path);
       if (!supportedMethods) return response(404, { error: "Маршрут не найден." }, origin, allowedOrigins);
       if (!supportedMethods.includes(method)) {
