@@ -529,3 +529,94 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
   assert.equal(JSON.parse(publicMode.body).mode, "closed_profile");
   assert.deepEqual(calls.map(call => call[0]), ["list", "role", "getMode", "setMode"]);
 });
+
+
+test("support routes authenticate from session cookies, require CSRF for writes, and delegate safely", async () => {
+  const calls = [];
+  const authRepository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return { role: "admin", is_active: true }; },
+    async consumeRateLimit() { return 1; },
+  };
+  const supportRepository = {
+    async listOwnRequests(_input, principal) {
+      calls.push(["mine", principal.userId]); return { success: true, requests: [], replies: [] };
+    },
+    async submitRequest(input, principal) {
+      calls.push(["submit", input.category, principal.userId]); return { success: true, request: { id: "request-1" } };
+    },
+    async listAdminRequests(_input, principal) {
+      calls.push(["admin-list", principal.userId]); return { success: true, requests: [], participants: [], replies: [] };
+    },
+    async updateRequest(input, principal) {
+      calls.push(["admin-update", input.status, principal.userId]); return { success: true, request: input };
+    },
+    async replyToRequest(input, principal) {
+      calls.push(["admin-reply", input.message, principal.userId]); return { success: true, reply: input };
+    },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, supportRepository,
+  }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const mine = await handler(event("GET", "/support/requests", undefined, {}, cookies));
+  assert.equal(mine.statusCode, 200);
+
+  const request = {
+    category: "bug", topic: "Ошибка в игре",
+    description: "После прохождения лабиринта результат не сохраняется.",
+    attachment_url: "https://disk.yandex.ru/d/example",
+  };
+  const noCsrf = await handler(event("POST", "/support/requests", request, {}, cookies));
+  assert.equal(noCsrf.statusCode, 403);
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const submitted = await handler(event("POST", "/support/requests", request,
+    { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(submitted.statusCode, 201);
+
+  const adminList = await handler(event("GET", "/support/admin/requests", undefined, {}, cookies));
+  assert.equal(adminList.statusCode, 200);
+  const updated = await handler(event("PATCH", "/support/admin/requests", {
+    request_id: "00000000-0000-4000-8000-000000000002",
+    status: "in_progress", admin_note: "Проверяем.",
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(updated.statusCode, 200);
+  const replied = await handler(event("POST", "/support/admin/replies", {
+    request_id: "00000000-0000-4000-8000-000000000002", message: "Исправим в ближайшем обновлении.",
+  }, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(replied.statusCode, 201);
+  assert.deepEqual(calls.map(call => call[0]), [
+    "mine", "submit", "admin-list", "admin-update", "admin-reply",
+  ]);
+  assert.ok(calls.every(call => call.at(-1) === USER_ID));
+});
+
+test("support admin routes reject non-admin staff even when authenticated", async () => {
+  const authRepository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return { role: "creator", is_active: true }; },
+    async consumeRateLimit() { return 1; },
+  };
+  const supportRepository = {
+    async listAdminRequests() { throw new Error("must not be called"); },
+  };
+  const handler = createAuthHttpHandler(authRepository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, supportRepository,
+  }));
+  const result = await handler(event("GET", "/support/admin/requests", undefined, {}, [
+    `__Host-gorizont_access=${ACCESS_TOKEN}`,
+  ]));
+  assert.equal(result.statusCode, 403);
+});
