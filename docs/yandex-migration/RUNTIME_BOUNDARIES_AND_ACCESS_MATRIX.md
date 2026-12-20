@@ -1,7 +1,7 @@
 # Границы runtime-сервисов и матрица доступа YDB
 
-Дата: 2026-12-20  
-Статус: проектирование; разделение функций и новые ACL ещё не применены.  
+Дата актуализации: 2026-12-21  
+Статус: code split и интерфейсный preview реализованы в ветке; Cloud Functions и API Gateway ещё не развёрнуты; row-level ACL для runtime не подтверждены.  
 Ветка: `feat/yandex-serverless-migration`  
 Исходный commit кода для аудита: `72dbad1ff508b844086d353aa823fba6fbd2bc99`.
 
@@ -17,7 +17,7 @@
 |---|---|---|---|
 | CI/CD | `ci-cd-github` | `aje4mdjrgljil3vqn3p0` | Folder roles: `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin` |
 | Object Storage avatar | `gorizont-avatar-runtime` | `aje56djkuam467nvcdjs` | Bucket-level `storage.uploader` only; no direct YDB DB binding after operation `etn1cdi9g783vlkgjvv6` |
-| General application API | `gorizont-api-runtime` | `ajepu2gibl0v08v4kvjs` | Database-level `ydb.auditor` on `gorizont-test`; no row permissions granted |
+| General application API | `gorizont-api-runtime` | `ajepu2gibl0v08v4kvjs` | Database-level `ydb.auditor` reported on `gorizont-test`; no table-level row permissions confirmed |
 
 Folder-wide `ydb.editor` on `ci-cd-github` remains a separate high-privilege issue. Do not remove it until workflows and deployment operations are inventoried and a replacement database-scoped role is tested.
 
@@ -237,3 +237,18 @@ Auth routes:
 Эти права добавлены в SQL-матрицу проектирования, но ещё не выданы как YDB ACL. До выдачи проверить positive/negative access от Auth runtime и не выдавать ему общий ydb.editor.
 
 Integration workflow должен проверить этот поток на синтетических пользователях с очисткой только созданных fixtures. Нулевые production-данные Supabase и другие пользовательские строки YDB не должны изменяться.
+## 12. Runtime identity ACL inventory — 2026-12-21
+
+Read-only workflow: `.github/workflows/audit-ydb-runtime-acl-readonly.yml`, run `50682680382` (success). It queried the database root and the relevant Auth/App tables with `scheme permissions list`, under the CI/CD identity `ci-cd-github`.
+
+Observed output:
+- Each listed table reported `Permissions: none` for direct object bindings.
+- The `Effective permissions` lists contained a set of service-account/group principals, but did not contain the known IDs of `gorizont-auth-runtime` (`ajemq3g7s6634k97a231`) or `gorizont-api-runtime` (`ajepu2gibl0v08v4kvjs`).
+- The database IAM report separately reported `ydb.auditor` for runtime accounts; this must not be interpreted as proof of the required row-level SELECT/INSERT/UPDATE/DELETE access.
+- The audit did not impersonate either runtime identity and made no changes.
+
+Conclusion: **do not deploy the Auth/App Functions as live endpoints yet**. First establish the precise YDB access model for the two runtime identities, add only the table/row operations in this document's matrix, and run positive plus negative access tests. In particular, App API must be denied access to `accounts` and `auth_identity_keys`.
+
+Additional requirement for deployment:
+- Before binding a runtime account to a Cloud Function version, verify CI has the required `iam.serviceAccounts.user`/service-account-use binding on that exact account.
+- For private Cloud Function invocation from API Gateway, use a dedicated/in-scope invoker identity with `functions.functionInvoker` on the target function only; do not make a function public or reuse the broad CI identity as an end-user-facing runtime identity.
