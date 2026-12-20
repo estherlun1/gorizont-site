@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+import { Uuid } from "@ydbjs/value/primitive";
+
+function firstRow(result) { return result?.[0]?.[0] ?? null; }
+function rows(result) { return result?.[0] ?? []; }
+function asId(value) { return value == null ? null : String(value); }
+function uuid(value) { return value == null ? null : new Uuid(asId(value)); }
+function fail(message, statusCode) {
+  throw Object.assign(new Error(message), { statusCode });
+}
+function validUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+function requireUser(principal) {
+  if (!principal || !validUuid(principal.userId)) fail("Требуется войти в аккаунт.", 401);
+  return new Uuid(principal.userId);
+}
+function normalizedPair(a, b) {
+  const values = [asId(a), asId(b)].sort();
+  return { low: new Uuid(values[0]), high: new Uuid(values[1]) };
+}
+
+async function createFriendNotification(tx, { userId, actorId, type, title, body }) {
+  const preferenceColumn = type === "friend_request" ? "friend_requests" : "friend_accepted";
+  const preference = firstRow(await tx`
+    SELECT friend_requests, friend_accepted
+    FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
+  `);
+  const enabled = preference ? preference[preferenceColumn] === true : true;
+  if (!enabled) return false;
+
+  await tx`
+    INSERT INTO notifications (
+      id, user_id, actor_id, type, title, body, link, read_at, created_at
+    )
+    VALUES (
+      ${new Uuid(randomUUID())}, ${userId}, ${actorId}, ${type},
+      ${title.slice(0, 120)}, ${body.slice(0, 500)},
+      ${"./index.html?auth=login"}, NULL, ${new Date()}
+    )
+  `;
+  return true;
+}
+
+async function participantById(tx, id) {
+  return firstRow(await tx`
+    SELECT id, nickname, full_name, avatar_url, avatar_config, status
+    FROM participants WHERE id = ${id} LIMIT 1
+  `);
+}
+
+async function mapRequests(sql, requestRows, personColumn) {
+  const result = [];
+  for (const request of requestRows) {
+    const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
+    const person = firstRow(await sql`
+      SELECT id, nickname, full_name, avatar_url
+      FROM participants WHERE id = ${uuid(personId)} LIMIT 1
+    `);
+    result.push({
+      id: asId(request.id),
+      sender_id: asId(request.sender_id),
+      recipient_id: asId(request.recipient_id),
+      created_at: request.created_at,
+      person: person ? {
+        id: asId(person.id), nickname: person.nickname,
+        full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+      } : null,
+    });
+  }
+  return result;
+}
+
+export function createYdbSocialRepository(sql) {
+  if (typeof sql !== "function" || typeof sql.begin !== "function") {
+    throw new TypeError("A YDB SQL client is required");
+  }
+
+  return {
+    async searchFriends(input, principal) {
+      const userId = requireUser(principal);
+      const query = typeof input?.query === "string" ? input.query.trim() : "";
+      if (query.length < 2) return { success: true, results: [] };
+      const cleaned = query.replace(/[%_]/g, "");
+      if (cleaned.length < 2) return { success: true, results: [] };
+      const pattern = "%" + cleaned + "%";
+      const result = await sql`
+        SELECT id, nickname, full_name, avatar_url
+        FROM participants
+        WHERE id != ${userId}
+          AND Unicode::ToLower(nickname) LIKE Unicode::ToLower(${pattern})
+        ORDER BY nickname
+        LIMIT 12
+      `;
+      return {
+        success: true,
+        results: rows(result).map(person => ({
+          id: asId(person.id), nickname: person.nickname,
+          full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+        })),
+      };
+    },
+
+    async sendFriendRequest(input, principal) {
+      const senderId = requireUser(principal);
+      if (!validUuid(input?.participant_id)) fail("Профиль не найден.", 400);
+      const recipientId = new Uuid(input.participant_id);
+      if (asId(senderId) === asId(recipientId)) fail("Нельзя отправить заявку самому себе.", 400);
+
+      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+        const [sender, recipient] = await Promise.all([
+          participantById(tx, senderId),
+          participantById(tx, recipientId),
+        ]);
+        if (!sender || sender.status !== "active" || !recipient || recipient.status !== "active") {
+          fail("Профиль не найден или недоступен.", 404);
+        }
+
+        const pair = normalizedPair(senderId, recipientId);
+        const friendship = firstRow(await tx`
+          SELECT user_low FROM participant_friends
+          WHERE user_low = ${pair.low} AND user_high = ${pair.high}
+          LIMIT 1
+        `);
+        if (friendship) fail("Вы уже друзья.", 409);
+
+        const pending = firstRow(await tx`
+          SELECT id FROM friend_requests
+          WHERE status = ${"pending"}
+            AND (
+              (sender_id = ${senderId} AND recipient_id = ${recipientId})
+              OR (sender_id = ${recipientId} AND recipient_id = ${senderId})
+            )
+          LIMIT 1
+        `);
+        if (pending) fail("Заявка уже отправлена или ожидает ответа.", 409);
+
+        const requestId = new Uuid(randomUUID());
+        const now = new Date();
+        await tx`
+          INSERT INTO friend_requests (id, sender_id, recipient_id, status, created_at, responded_at)
+          VALUES (${requestId}, ${senderId}, ${recipientId}, ${"pending"}, ${now}, NULL)
+        `;
+
+        await createFriendNotification(tx, {
+          userId: recipientId, actorId: senderId, type: "friend_request",
+          title: "Новая заявка в друзья",
+          body: (sender.nickname || "Участник") + " хочет добавить тебя в друзья",
+        });
+        return { success: true, request_id: asId(requestId) };
+      });
+    },
+
+    async listFriends(_input = {}, principal) {
+      const userId = requireUser(principal);
+      const links = rows(await sql`
+        SELECT user_low, user_high, created_at
+        FROM participant_friends
+        WHERE user_low = ${userId} OR user_high = ${userId}
+        ORDER BY created_at DESC
+      `);
+      const results = [];
+      for (const link of links) {
+        const otherId = asId(link.user_low) === asId(userId) ? link.user_high : link.user_low;
+        const person = firstRow(await sql`
+          SELECT id, nickname, full_name, avatar_url
+          FROM participants WHERE id = ${uuid(otherId)} LIMIT 1
+        `);
+        if (person) results.push({
+          id: asId(person.id), nickname: person.nickname,
+          full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+        });
+      }
+      return { success: true, results };
+    },
+
+    async listFriendRequests(input, principal) {
+      const userId = requireUser(principal);
+      const direction = input?.direction;
+      if (!["incoming", "outgoing"].includes(direction)) fail("Неизвестный тип заявок.", 400);
+      const requestRows = direction === "incoming"
+        ? rows(await sql`
+            SELECT id, sender_id, recipient_id, created_at
+            FROM friend_requests
+            WHERE recipient_id = ${userId} AND status = ${"pending"}
+            ORDER BY created_at DESC
+          `)
+        : rows(await sql`
+            SELECT id, sender_id, recipient_id, created_at
+            FROM friend_requests
+            WHERE sender_id = ${userId} AND status = ${"pending"}
+            ORDER BY created_at DESC
+          `);
+      return {
+        success: true,
+        results: await mapRequests(sql, requestRows, direction === "incoming" ? "sender_id" : "recipient_id"),
+      };
+    },
+
+    async respondFriendRequest(input, principal) {
+      const recipientId = requireUser(principal);
+      if (!validUuid(input?.request_id) || typeof input?.accept !== "boolean") {
+        fail("Не удалось обработать заявку.", 400);
+      }
+      const requestId = new Uuid(input.request_id);
+      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+        const request = firstRow(await tx`
+          SELECT id, sender_id, recipient_id, status
+          FROM friend_requests
+          WHERE id = ${requestId} AND recipient_id = ${recipientId}
+          LIMIT 1
+        `);
+        if (!request || request.status !== "pending") {
+          fail("Заявка уже обработана или не найдена.", 404);
+        }
+
+        const status = input.accept ? "accepted" : "rejected";
+        const now = new Date();
+        await tx`
+          UPDATE friend_requests
+          SET status = ${status}, responded_at = ${now}
+          WHERE id = ${requestId} AND recipient_id = ${recipientId}
+            AND status = ${"pending"}
+        `;
+
+        if (input.accept) {
+          const pair = normalizedPair(request.sender_id, request.recipient_id);
+          const friendship = firstRow(await tx`
+            SELECT user_low FROM participant_friends
+            WHERE user_low = ${pair.low} AND user_high = ${pair.high}
+            LIMIT 1
+          `);
+          if (!friendship) {
+            await tx`
+              INSERT INTO participant_friends (user_low, user_high, created_at)
+              VALUES (${pair.low}, ${pair.high}, ${now})
+            `;
+          }
+
+          const recipient = await participantById(tx, recipientId);
+          await createFriendNotification(tx, {
+            userId: uuid(request.sender_id), actorId: recipientId,
+            type: "friend_accepted", title: "Заявка в друзья принята",
+            body: (recipient?.nickname || "Участник") + " принял(а) твою заявку",
+          });
+        }
+        return { success: true, status };
+      });
+    },
+  };
+}
