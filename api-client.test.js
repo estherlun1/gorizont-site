@@ -203,19 +203,19 @@ test("notification API methods use user-scoped YDB routes and attach CSRF to wri
     "GET", "GET", "POST", "POST", "GET", "PATCH", "POST", "POST",
   ]);
   assert.equal(requests[1].url.endsWith("/notifications/unread-count"), true);
-  assert.deepEqual(JSON.parse(requests[1].options.body), {
+  assert.deepEqual(JSON.parse(requests[2].options.body), {
     notification_id: "00000000-0000-4000-8000-000000000001",
   });
-  assert.deepEqual(JSON.parse(requests[2].options.body), {});
-  assert.deepEqual(JSON.parse(requests[4].options.body), {
+  assert.deepEqual(JSON.parse(requests[3].options.body), {});
+  assert.deepEqual(JSON.parse(requests[5].options.body), {
     key: "friend_requests", value: false,
   });
-  assert.deepEqual(JSON.parse(requests[5].options.body), {
+  assert.deepEqual(JSON.parse(requests[6].options.body), {
     endpoint,
     keys: { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" },
     user_agent: "Test browser",
   });
-  assert.deepEqual(JSON.parse(requests[6].options.body), { endpoint });
+  assert.deepEqual(JSON.parse(requests[7].options.body), { endpoint });
   const writes = requests.filter(call => ["POST", "PATCH"].includes(call.options.method));
   assert.ok(writes.every(call =>
     call.options.headers.get("X-CSRF-Token") === "csrf-notifications-token-123456"
