@@ -242,6 +242,27 @@ export function createApiClient({
     async adminPointTransactions(participantId) {
       return rawRequest("/economy/admin/transactions", { method: "POST", body: { participant_id: participantId } });
     },
+
+    async myTransactions() {
+      return rawRequest("/economy/me/transactions");
+    },
+
+    async completeDailyGame(gameSlug, score, itemIds = []) {
+      const idempotencyKey = globalThis.crypto?.randomUUID?.() ??
+        ("gorizont-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+      return rawRequest("/economy/daily-game", {
+        method: "POST",
+        body: { game_slug: gameSlug, score, item_ids: itemIds, idempotency_key: idempotencyKey },
+      });
+    },
+
+    async useGameHint(gameSlug, attemptId, hintNumber, idempotencyKey) {
+      return rawRequest("/economy/hint", {
+        method: "POST",
+        body: { game_slug: gameSlug, attempt_id: attemptId, hint_number: hintNumber,
+          idempotency_key: idempotencyKey ?? (globalThis.crypto?.randomUUID?.() ?? ("hint-" + Date.now())) },
+      });
+    },
     async supportRequests() { return rawRequest("/support/requests"); },
     async submitSupportRequest(details) {
       return rawRequest("/support/requests", { method: "POST", body: {
