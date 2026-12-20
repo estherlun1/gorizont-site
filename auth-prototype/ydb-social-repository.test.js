@@ -211,7 +211,7 @@ test("friend profile returns character, combined balance and visible achievement
       avatar_url: "https://storage.example/avatar.webp",
       avatar_config: JSON.stringify({ character: "misha", personality: { primary: "curious", secondary: "calm" } }),
     }]);
-    if (queryText.includes("SUM(amount) AS balance")) return result([{ balance: 135 }]);
+    if (queryText.includes("FROM point_transactions")) return result([{ balance: 135 }]);
     if (queryText.includes("FROM achievements")) return result([
       {
         id: ACH_ID, name: "Первый шаг", description: "Начало пути",
