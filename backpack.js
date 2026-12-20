@@ -121,6 +121,14 @@ var packedItems = [];
     if (message) message.textContent = "Проверяем результат и начисляем горизонтики...";
 
     try {
+      if (window.GorizontYandexGameRewards) {
+        const result = await window.GorizontYandexGameRewards.complete(
+          "backpack", packedItems.length, packedItems.slice(),
+        );
+        if (message) message.textContent = window.GorizontYandexGameRewards.resultMessage(result);
+        return;
+      }
+
       var sessionResult = await supabase.auth.getSession();
       var session = sessionResult.data && sessionResult.data.session;
 
