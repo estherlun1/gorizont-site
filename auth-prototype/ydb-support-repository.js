@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Uuid, TextType } from "@ydbjs/value/primitive";
+import { Uuid, Text, TextType } from "@ydbjs/value/primitive";
 import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
@@ -209,7 +209,7 @@ export function createYdbSupportRepository(sql) {
         if (!request) throw httpDomainError("Обращение не найдено.", "SUPPORT_REQUEST_NOT_FOUND");
         const now = new Date();
         await tx`
-          UPDATE developer_requests SET status = ${status}, admin_note = ${new Optional(note || null, new TextType())}, updated_at = ${now}
+          UPDATE developer_requests SET status = ${status}, admin_note = ${new Optional(note ? new Text(note) : null, new TextType())}, updated_at = ${now}
           WHERE id = ${new Uuid(id)}
         `;
         return { success: true, request: { id, status, admin_note: note || null, updated_at: now } };
