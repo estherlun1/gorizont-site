@@ -19,8 +19,8 @@ export function createYdbAuthRepository(sql) {
   return {
     async updateOwnNickname(input, userId) {
       const nickname = typeof input?.nickname === "string"
-        ? input.nickname.trim().replace(/\\s+/g, " ") : "";
-      if (nickname.length < 2 || nickname.length > 30 || /[<>\\x00-\\x1f]/.test(nickname)) {
+        ? input.nickname.trim().replace(/\s+/g, " ") : "";
+      if (nickname.length < 2 || nickname.length > 30 || /[<>\x00-\x1f]/.test(nickname)) {
         throw Object.assign(new Error("Ник должен содержать 2–30 символов без разметки."), { statusCode: 400 });
       }
       const normalized = nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
@@ -294,7 +294,7 @@ export function createYdbAuthRepository(sql) {
             FROM participants WHERE username = ${username} LIMIT 1
           `);
           const normalizeName = value => String(value ?? "").trim()
-            .replace(/\\s+/g, " ").toLocaleLowerCase("ru-RU");
+            .replace(/\s+/g, " ").toLocaleLowerCase("ru-RU");
           const normalizeNick = value => String(value ?? "").toLocaleLowerCase("ru-RU")
             .replace(/[^a-zа-яё0-9]/g, "");
           const matches = participant &&
