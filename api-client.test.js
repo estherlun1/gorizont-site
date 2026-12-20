@@ -170,3 +170,52 @@ test("support API methods use the YDB request routes and preserve the request co
   assert.ok(requests.filter(call => ["POST", "PATCH"].includes(call.options.method))
     .every(call => call.options.headers.get("X-CSRF-Token") === "csrf-support-token-123456789"));
 });
+
+
+test("notification API methods use user-scoped YDB routes and attach CSRF to writes", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-notifications-token-123456" });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  const endpoint = "https://fcm.googleapis.com/fcm/send/subscription-token";
+  await api.notifications();
+  await api.markNotificationRead("00000000-0000-4000-8000-000000000001");
+  await api.markAllNotificationsRead();
+  await api.notificationPreferences();
+  await api.updateNotificationPreference("friend_requests", false);
+  await api.savePushSubscription({
+    endpoint,
+    keys: { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" },
+    user_agent: "Test browser",
+  });
+  await api.removePushSubscription(endpoint);
+
+  const requests = calls.filter(call => call.url.includes("/notifications"));
+  assert.deepEqual(requests.map(call => call.options.method), [
+    "GET", "POST", "POST", "GET", "PATCH", "POST", "POST",
+  ]);
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    notification_id: "00000000-0000-4000-8000-000000000001",
+  });
+  assert.deepEqual(JSON.parse(requests[2].options.body), {});
+  assert.deepEqual(JSON.parse(requests[4].options.body), {
+    key: "friend_requests", value: false,
+  });
+  assert.deepEqual(JSON.parse(requests[5].options.body), {
+    endpoint,
+    keys: { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" },
+    user_agent: "Test browser",
+  });
+  assert.deepEqual(JSON.parse(requests[6].options.body), { endpoint });
+  const writes = requests.filter(call => ["POST", "PATCH"].includes(call.options.method));
+  assert.ok(writes.every(call =>
+    call.options.headers.get("X-CSRF-Token") === "csrf-notifications-token-123456"
+  ));
+});
