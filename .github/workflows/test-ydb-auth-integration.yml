@@ -5,8 +5,15 @@ on:
     branches:
       - feat/yandex-serverless-migration
     paths:
-      - "auth-prototype/**"
-      - ".github/workflows/test-ydb-auth-integration.yml"
+      - "auth-prototype/auth-core.js"
+      - "auth-prototype/session-core.js"
+      - "auth-prototype/cookie-session.js"
+      - "auth-prototype/ydb-repository.js"
+      - "auth-prototype/ydb-auth-integration.js"
+      - "auth-prototype/profile-core.js"
+      - "auth-prototype/rate-limit-core.js"
+      - "database/ydb/schema/006_auth_identity_keys.yql"
+      - "database/ydb/schema/007_auth_rate_limits.yql"
   workflow_dispatch:
 
 permissions:
