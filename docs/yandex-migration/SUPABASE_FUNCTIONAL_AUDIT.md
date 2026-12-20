@@ -467,13 +467,9 @@ Bucket создан и независимо проверен. Runtime service ac
 
 ### IAM binding бакета
 
-Yandex Assistant назначил storage.editor на ресурс bucket ID e3ehe5n8qa11a0ka795j (gorizont-avatars) через IAM access bindings, не через ACL.
+Изначально Yandex Assistant назначил storage.editor на ресурс bucket ID e3ehe5n8qa11a0ka795j (gorizont-avatars) через IAM access bindings, не через ACL. После изменения кода эта роль была заменена на storage.uploader; текущая привязка приведена в разделе 20.
 
-Независимая проверка через Object Storage REST API Bucket.ListAccessBindings в GitHub Actions подтвердила:
-- ровно одну прямую binding для service account aje56djkuam467nvcdjs;
-- роль storage.editor;
-- субъект типа serviceAccount;
-- пустой nextPageToken, то есть полный список получен.
+Историческая независимая проверка первоначального storage.editor зафиксирована в run #5. Актуальная read-only проверка финальной storage.uploader выполнена в GitHub Actions run #7 (50640693936), job 156260010406: Object Storage REST API Bucket.ListAccessBindings на точном bucket resource ID вернул ровно одну прямую привязку storage.uploader для service account aje56djkuam467nvcdjs; nextPageToken пустой; storage.editor отсутствует.
 
 В folder bindings runtime service account отсутствует. Существующие четыре folder roles ci-cd-github остались прежними. YDB gorizont-test находится в статусе RUNNING; Cloud Functions пока отсутствуют.
 
@@ -485,13 +481,13 @@ Yandex Assistant назначил storage.editor на ресурс bucket ID e3e
 - Cache-Control: no-cache, max-age=0, must-revalidate предотвращает показ устаревшего содержимого из браузерного кэша;
 - Object Storage DELETE вызовы удалены из аватарного пути.
 
-Поэтому теперь storage.uploader достаточно для этого конкретного кода. Эта роль не позволяет удалить объект или бакет и не позволяет менять конфигурацию бакета, но включает storage.viewer: список объектов и чтение их содержимого. Следующий шаг — заменить storage.editor на storage.uploader на уровне только этого бакета, сохранив все остальные привязки и не добавляя роли на каталог/облако.
+Поэтому теперь storage.uploader достаточно для этого конкретного кода. Эта роль не позволяет удалить объект или бакет и не позволяет менять конфигурацию бакета, но включает storage.viewer: список объектов и чтение их содержимого. Роль storage.editor заменена на storage.uploader на уровне только этого бакета; финальная привязка независимо проверена в GitHub Actions audit run #7.
 
 ### Текущий статус
 
 - bucket created and verified;
 - runtime service account created;
-- bucket-level storage.editor binding independently verified again by read-only audit run #6 (50639810039), job 156257228112; workflow emitted a warning that editor can delete the bucket; replacement with storage.uploader is pending;
+- bucket-level storage.uploader binding independently verified by read-only audit run #7 (50640693936), job 156260010406; storage.editor is absent;
 - avatar upload code now uses a stable per-user object key and has no DELETE call;
 - auth workflow run #200 (50639683034), job 156256848343: 98/98 tests passed;
 - no runtime service account attached to Cloud Function;
@@ -535,13 +531,63 @@ GitHub Actions workflow: Test YDB auth prototype, run #200, ID 50639683034; job 
 
 ### Оставшиеся шаги
 
-1. Попросить Yandex Assistant заменить storage.editor на storage.uploader для gorizont-avatar-runtime только на бакете gorizont-avatars.
-2. Повторно проверить IAM binding через GitHub Actions read-only audit; ожидается ровно одна bucket binding storage.uploader.
-3. После проверки назначить этой учётной записи роль для доступа к YDB отдельно и проверить минимальные полномочия; не добавлять её к каталогу заранее.
-4. Затем развернуть тестовую Cloud Function на YDB gorizont-test и проверить реальный PUT/overwrite на синтетическом тестовом объекте. Никаких настоящих аватаров не загружать до прохождения тестов.
-5. После этого отдельно подключать frontend; production Supabase остаётся действующим до завершения всей миграции.
+1. Выполнено: storage.editor заменена на storage.uploader на уровне только бакета.
+2. Выполнено: GitHub Actions audit run #7 подтвердил ровно одну прямую привязку storage.uploader и отсутствие storage.editor.
+3. Следующее: отдельно назначить runtime service account минимально необходимые права на тестовую YDB database gorizont-test; не выдавать роли на каталог или облако.
+4. Затем развернуть тестовую Cloud Function на gorizont-test и проверить реальный PUT/overwrite на синтетическом WebP объекте.
+5. Проверить публичное чтение аватара и обновление avatar_url в тестовом профиле. Production Supabase остаётся действующим до полного cutover; реальные аватары пока не переносить.
 
 
 ### Контроль IAM после изменения audit workflow
 
 GitHub Actions audit run #6, ID 50639810039, job 156257228112, завершился success. Полный `Bucket.ListAccessBindings` снова вернул ровно одну прямую binding `storage.editor` для `gorizont-avatar-runtime` на бакете `gorizont-avatars`; в workflow специально выведено warning, что роль всё ещё позволяет удалить бакет. Никаких изменений ресурсов workflow не делал. Проверка уже умеет принимать `storage.editor` или `storage.uploader`, но ожидаемый конечный результат следующего шага — `storage.uploader`.
+
+
+## 20. Замена storage.editor на storage.uploader и независимая проверка
+
+Дата: 2026-12-20.
+
+### Результат операции Yandex Assistant
+
+- service account: gorizont-avatar-runtime (aje56djkuam467nvcdjs);
+- bucket: gorizont-avatars (e3ehe5n8qa11a0ka795j);
+- IAM operation: e3eepj0kf6nic9lild93;
+- changes: ADD storage.uploader and REMOVE storage.editor;
+- final full binding list reported by Yandex Assistant: exactly one binding for this service account, storage.uploader; nextPageToken empty;
+- no other bucket access bindings existed, and no catalog/cloud roles were added for the runtime account.
+
+### Independent GitHub read-only audit
+
+- workflow run #7: 50640693936;
+- job: 156260010406;
+- trigger commit: bb0b08787983c8d59c77287f21d8f3035ca80d05;
+- conclusion: success;
+- bucket metadata check passed;
+- Bucket.ListAccessBindings returned exactly one direct binding:
+  - roleId: storage.uploader;
+  - subject id: aje56djkuam467nvcdjs;
+  - subject type: serviceAccount;
+  - nextPageToken: null.
+- the audit explicitly requires storage.uploader and will fail for storage.editor, an extra binding, or an unexpected role;
+- folder access bindings remained the four existing ci-cd-github roles (storage.configViewer, ydb.editor, resource-manager.auditor, functions.admin);
+- YDB gorizont-test remained RUNNING;
+- Cloud Functions list remained empty.
+
+### Bucket configuration / no collateral changes
+
+Repeated read-only bucket metadata check confirmed:
+- anonymous read=true, list=false, config_read=false;
+- ACL grants empty;
+- bucket policy null;
+- versioning VERSIONING_DISABLED;
+- class STANDARD;
+- max_size 1,073,741,824 bytes;
+- encryption null.
+
+No static keys, API keys, or secrets were created. No files were uploaded. No Cloud Functions or API Gateway were created. YDB and Supabase were not modified by the IAM role replacement. Production continues to use Supabase.
+
+### Current state and next safe stage
+
+The runtime identity now has the selected upload/overwrite role on one bucket only. Avatar code uses a stable key and does not issue DELETE. This pair of choices is consistent.
+
+Next, grant this service account the minimum required YDB permission scoped to database gorizont-test only. Inspect supported database-level access bindings first; do not grant ydb.editor on the whole folder unless a database-scoped mechanism is unavailable and that broader scope is separately reviewed. After that, deploy an isolated test Cloud Function and test PUT/overwrite using a synthetic file only.
