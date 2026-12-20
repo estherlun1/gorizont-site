@@ -156,7 +156,7 @@ export function createYdbSupportRepository(sql) {
           INSERT INTO developer_requests
             (id, participant_id, category, topic, description, attachment_url, status, admin_note, created_at, updated_at)
           VALUES (${id}, ${participantId}, ${category}, ${topic}, ${description},
-            ${attachmentUrl}, ${"new"}, NULL, ${now}, ${now})
+            ${new Optional(attachmentUrl ? new Text(attachmentUrl) : null, new TextType())}, ${"new"}, NULL, ${now}, ${now})
         `;
         if (category === "bug") {
           const admins = rows(await tx`
