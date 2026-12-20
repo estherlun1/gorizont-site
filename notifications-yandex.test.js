@@ -11,7 +11,7 @@ test("Yandex notification center uses the YDB API adapter, not Supabase", async 
     "api.markNotificationRead(item.id)",
     "api.markAllNotificationsRead()",
     "api.notificationPreferences()",
-    "api.updateNotificationPreference(key, input.checked)",
+    "api.updateNotificationPreference(key, value)",
     "api.savePushSubscription(",
     "api.removePushSubscription(subscription.endpoint)",
   ]) assert.ok(source.includes(routeMethod), "missing " + routeMethod);
