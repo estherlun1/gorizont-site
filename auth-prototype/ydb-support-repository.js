@@ -5,6 +5,7 @@ import { Optional } from "@ydbjs/value/optional";
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
 function asId(value) { return value == null ? null : String(value); }
+function asText(value) { return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value); }
 function asUuid(value) {
   const id = asId(value);
   return id == null ? null : new Uuid(id);
@@ -41,16 +42,16 @@ function validateAttachment(value) {
 function requestRow(row) {
   return {
     id: asId(row.id), participant_id: asId(row.participant_id),
-    category: row.category, topic: row.topic, description: row.description,
-    attachment_url: row.attachment_url ?? null, status: row.status,
-    admin_note: row.admin_note ?? null, created_at: row.created_at,
+    category: asText(row.category), topic: asText(row.topic), description: asText(row.description),
+    attachment_url: asText(row.attachment_url), status: asText(row.status),
+    admin_note: asText(row.admin_note), created_at: row.created_at,
     updated_at: row.updated_at,
   };
 }
 function replyRow(row) {
   return {
     id: asId(row.id), request_id: asId(row.request_id), author_id: asId(row.author_id),
-    author_role: row.author_role, message: row.message, created_at: row.created_at,
+    author_role: asText(row.author_role), message: asText(row.message), created_at: row.created_at,
   };
 }
 async function createNotification(tx, { userId, actorId, type, title, body, link, defaultEnabled = false }) {
@@ -185,8 +186,8 @@ export function createYdbSupportRepository(sql) {
           WHERE id = ${new Uuid(id)} LIMIT 1
         `);
         if (person) participants.push({
-          id: asId(person.id), full_name: person.full_name,
-          nickname: person.nickname, username: person.username,
+          id: asId(person.id), full_name: asText(person.full_name),
+          nickname: asText(person.nickname), username: asText(person.username),
         });
       }
       const replies = await fetchReplies(sql, requests.map(item => item.id));
@@ -241,7 +242,7 @@ export function createYdbSupportRepository(sql) {
         `;
         await createNotification(tx, {
           userId: request.participant_id, actorId: adminId, type: "developer_reply",
-          title: "Ответ на обращение", body: request.topic || "Твоё обращение",
+          title: "Ответ на обращение", body: asText(request.topic) || "Твоё обращение",
           link: "./index.html?auth=login", defaultEnabled: true,
         });
         return { success: true, reply: {
