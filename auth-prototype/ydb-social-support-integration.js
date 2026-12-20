@@ -22,8 +22,9 @@ const participants = [
   { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social A " + randomBytes(4).toString("hex"), name: "CI Social Participant A" },
   { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social B " + randomBytes(4).toString("hex"), name: "CI Social Participant B" },
   { id: randomUUID(), username: "ci_social_admin_" + randomBytes(6).toString("hex"), nickname: "CI Social Admin " + randomBytes(4).toString("hex"), name: "CI Social Admin" },
-].map(item => ({ ...item, uuid: new Uuid(item.id), normalized: item.nickname.toLocaleLowerCase("ru-RU") }));
+].map(item => ({ ...item, uuid: new Uuid(item.id), normalized: item.nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "") }));
 const requestIds = [];
+let driverReady = false;
 const pushEndpoint = "https://fcm.googleapis.com/fcm/send/ci-" + randomBytes(12).toString("hex");
 
 async function createParticipant(item, staff = false) {
@@ -93,6 +94,7 @@ async function cleanup() {
 
 try {
   await driver.ready();
+  driverReady = true;
   console.log("progress: connected to isolated YDB");
   await createParticipant(participants[0]);
   await createParticipant(participants[1]);
@@ -210,8 +212,10 @@ try {
   }));
 } finally {
   try {
-    await cleanup();
-    console.log("progress: synthetic fixtures cleaned");
+    if (driverReady) {
+      await cleanup();
+      console.log("progress: synthetic fixtures cleaned");
+    }
   } finally {
     await driver.close();
   }
