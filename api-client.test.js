@@ -265,3 +265,56 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
     call.options.headers.get("X-CSRF-Token") === "csrf-social-token-123456789"
   ));
 });
+
+
+test("password reset request is public and does not require an existing CSRF cookie", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      return jsonResponse(200, {
+        success: true,
+        message: "Если данные совпадают с активным аккаунтом, запрос будет передан администратору.",
+      });
+    },
+  });
+  const result = await api.requestPasswordReset({
+    username: "child_01", full_name: "Иван Иванов", nickname: "Ромашка",
+  });
+  assert.equal(result.success, true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/auth\/password-reset-requests$/);
+  assert.equal(calls[0].options.method, "POST");
+  assert.equal(calls[0].options.headers.has("X-CSRF-Token"), false);
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    username: "child_01", full_name: "Иван Иванов", nickname: "Ромашка",
+  });
+});
+
+test("admin password reset queue reads and actions use the protected Auth endpoints", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-password-reset-token-123456" });
+      }
+      return jsonResponse(200, { success: true, requests: [] });
+    },
+  });
+
+  await api.adminPasswordResetRequests();
+  await api.adminProcessPasswordResetRequest({
+    request_id: "00000000-0000-4000-8000-000000000001",
+    action: "mark_in_progress",
+    admin_note: "Проверяем",
+  });
+  const callsToRoute = calls.filter(call => call.url.includes("/auth/admin/password-reset-requests"));
+  assert.deepEqual(callsToRoute.map(call => call.options.method), ["GET", "POST"]);
+  assert.deepEqual(JSON.parse(callsToRoute[1].options.body), {
+    request_id: "00000000-0000-4000-8000-000000000001",
+    action: "mark_in_progress",
+    admin_note: "Проверяем",
+  });
+  assert.equal(callsToRoute[1].options.headers.get("X-CSRF-Token"), "csrf-password-reset-token-123456");
+});
