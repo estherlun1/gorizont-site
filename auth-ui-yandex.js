@@ -117,6 +117,47 @@ import { api } from "./api-client.js";
     if (button) setProfileTab(button.dataset.profileTab);
   });
 
+  async function loadOwnWallet() {
+    if (!currentUser?.participant) return;
+    const balanceNode = profile.querySelector(".auth-points-preview small");
+    const historyNode = $("authPointsHistory");
+    if (balanceNode) balanceNode.textContent = "Загружаем баланс…";
+    if (historyNode) historyNode.textContent = "Загружаем историю…";
+    try {
+      const data = await api.myTransactions();
+      const balance = Number(data.balance || 0);
+      if (balanceNode) balanceNode.textContent = balance + " горизонтиков";
+      if (!historyNode) return;
+      historyNode.replaceChildren();
+      const items = Array.isArray(data.transactions) ? data.transactions : [];
+      if (!items.length) {
+        const empty = document.createElement("p");
+        empty.className = "auth-history-empty";
+        empty.textContent = "Пока нет операций. Первые горизонтики можно заработать в играх!";
+        historyNode.append(empty);
+        return;
+      }
+      for (const item of items.slice(0, 30)) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e6e9df;font-size:13px";
+        const label = document.createElement("span");
+        label.textContent = (item.description || "Операция") +
+          (item.created_at ? " · " + new Date(item.created_at).toLocaleDateString("ru-RU") : "");
+        const amount = document.createElement("strong");
+        const value = Number(item.amount || 0);
+        amount.textContent = (value > 0 ? "+" : "") + value;
+        amount.style.color = value < 0 ? "#a64b36" : "#47734f";
+        row.append(label, amount);
+        historyNode.append(row);
+      }
+    } catch (error) {
+      if (balanceNode) balanceNode.textContent = "Не удалось загрузить баланс.";
+      if (historyNode) historyNode.textContent = error.message || "Не удалось загрузить историю операций.";
+    }
+  }
+
+  window.addEventListener("gorizont:points-updated", () => void loadOwnWallet());
+
   function showProfile(user) {
     currentUser = user || null;
     const participant = currentUser?.participant ?? null;
@@ -152,20 +193,7 @@ import { api } from "./api-client.js";
       }
     }
 
-    // These UI areas intentionally remain visibly marked as pending until
-    // their Yandex endpoints and data permissions are fully deployed.
-    const achievements = $("gorizont-achievement-list");
-    if (achievements) achievements.textContent = "Раздел достижений подключается к Yandex API.";
-    const friendSearch = $("gorizont-friend-search-results");
-    if (friendSearch) friendSearch.textContent = "Раздел друзей подключается к Yandex API.";
-    const incoming = $("gorizont-friend-incoming");
-    if (incoming) incoming.textContent = "Список заявок появится после подключения Yandex API.";
-    const friends = $("gorizont-friend-list");
-    if (friends) friends.textContent = "Список друзей появится после подключения Yandex API.";
-    const points = profile.querySelector(".auth-points-preview small");
-    if (points) points.textContent = "Баланс загрузится после подключения экономики Yandex.";
-    const history = $("authPointsHistory");
-    if (history) history.textContent = "История операций будет доступна после подключения экономики Yandex.";
+    void loadOwnWallet();
 
     const nicknameDetails = $("profileNicknameDetails");
     if (nicknameDetails) nicknameDetails.hidden = true;
