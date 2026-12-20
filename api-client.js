@@ -281,6 +281,15 @@ export function createApiClient({
     async friendProgress(participantId) {
       return rawRequest("/social/friends/profile", { method: "POST", body: { participant_id: participantId } });
     },
+    async updateNickname(nickname) {
+      return rawRequest("/social/nickname", { method: "POST", body: { nickname } });
+    },
+    async myAchievements() { return rawRequest("/social/achievements"); },
+    async recordAchievementEvent(event, eventKey) {
+      return rawRequest("/economy/achievement", { method: "POST", body: {
+        event, event_key: eventKey,
+      } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
