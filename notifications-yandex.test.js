@@ -8,6 +8,7 @@ test("Yandex notification center uses the YDB API adapter, not Supabase", async 
   assert.doesNotMatch(source, /supabase|createClient\s*\(/i);
   for (const routeMethod of [
     "api.notifications()",
+    "api.notificationCount()",
     "api.markNotificationRead(item.id)",
     "api.markAllNotificationsRead()",
     "api.notificationPreferences()",
@@ -17,7 +18,7 @@ test("Yandex notification center uses the YDB API adapter, not Supabase", async 
   ]) assert.ok(source.includes(routeMethod), "missing " + routeMethod);
 });
 
-test("Yandex notification center preserves legacy VAPID public key and polls without Realtime", async () => {
+test("Yandex notification center preserves VAPID key and uses low-cost count polling", async () => {
   const [legacy, next] = await Promise.all([
     readFile(new URL("./notifications.js", import.meta.url), "utf8"),
     readFile(new URL("./notifications-yandex.js", import.meta.url), "utf8"),
@@ -27,6 +28,10 @@ test("Yandex notification center preserves legacy VAPID public key and polls wit
   assert.ok(legacyKey, "legacy public VAPID key should exist");
   assert.equal(nextKey, legacyKey);
   assert.match(next, /setInterval\(async\s*\(\)\s*=>/);
+  assert.match(next, /\},\s*120000\)/);
+  assert.match(next, /api\.notificationCount\(\)/);
+  assert.match(next, /addEventListener\("visibilitychange"/);
+  assert.match(next, /addEventListener\("focus"/);
   assert.doesNotMatch(next, /postgres_changes|supabase\.channel/);
 });
 
