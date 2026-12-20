@@ -97,13 +97,17 @@ test("get preferences creates the legacy defaults when no row exists", async () 
 });
 
 test("turning on a visible notification preference also enables reply notifications", async () => {
+  const state = {
+    friend_requests: true, friend_accepted: true, messages: true,
+    developer_replies: false, admin_bug_reports: false, push_enabled: false,
+    updated_at: new Date(),
+  };
   const mock = createMockSql(queryText => {
-    if (queryText.includes("FROM notification_preferences")) return result([{
-      friend_requests: true, friend_accepted: true, messages: true,
-      developer_replies: false, admin_bug_reports: false, push_enabled: false,
-      updated_at: new Date(),
-    }]);
-    if (queryText.includes("UPDATE notification_preferences")) return result();
+    if (queryText.includes("FROM notification_preferences")) return result([{ ...state }]);
+    if (queryText.includes("UPDATE notification_preferences")) {
+      if (queryText.includes("SET developer_replies = true")) state.developer_replies = true;
+      return result();
+    }
     throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbNotificationsRepository(mock.sql);
@@ -111,7 +115,7 @@ test("turning on a visible notification preference also enables reply notificati
     { key: "friend_requests", value: true }, { userId: USER_ID },
   );
   assert.equal(response.preferences.friend_requests, true);
-  assert.equal(response.preferences.developer_replies, false);
+  assert.equal(response.preferences.developer_replies, true);
   assert.equal(mock.calls.filter(call => call.queryText.includes("UPDATE notification_preferences")).length, 2);
 });
 
