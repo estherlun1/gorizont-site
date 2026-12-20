@@ -5,15 +5,20 @@ import { createYdbSupportRepository } from "./ydb-support-repository.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 
-function createMockSql() {
+function createMockSql({ participantStatus = "active", requestCount = 0, staff = { role: "admin", is_active: true } } = {}) {
   const calls = [];
   const execute = async (strings, values) => {
     const queryText = strings.join(" $ ");
     calls.push({ queryText, values });
     if (queryText.includes("SELECT status FROM participants")) {
-      return [[{ status: "active" }]];
+      return [[{ status: participantStatus }]];
     }
-    if (queryText.includes("SELECT id FROM developer_requests")) return [[]];
+    if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
+      return [[staff]];
+    }
+    if (queryText.includes("SELECT id FROM developer_requests")) {
+      return [Array.from({ length: requestCount }, (_, index) => ({ id: String(index) }))];
+    }
     if (queryText.includes("INSERT INTO developer_requests")) return [[]];
     throw new Error("Unexpected query: " + queryText);
   };
@@ -54,4 +59,75 @@ test("a support request with an attachment also binds it as optional text", asyn
   assert.ok(insert);
   assert.ok(insert.values.some(value => value instanceof Optional),
     "nullable attachment_url must use an explicit YDB Optional value");
+});
+
+
+test("a participant cannot submit a sixth support request within 24 hours", async () => {
+  const mock = createMockSql({ requestCount: 5 });
+  const repository = createYdbSupportRepository(mock.sql);
+
+  await assert.rejects(
+    repository.submitRequest(input, { userId: USER_ID }),
+    { code: "SUPPORT_RATE_LIMIT" },
+  );
+  assert.equal(
+    mock.calls.some(call => call.queryText.includes("INSERT INTO developer_requests")),
+    false,
+    "rate-limited requests must not be inserted",
+  );
+});
+
+test("support attachments reject non-HTTPS and non-approved hosts before database access", async () => {
+  for (const attachment_url of [
+    "http://disk.yandex.ru/d/example",
+    "https://example.com/file",
+    "https://disk.yandex.ru.example.com/d/example",
+  ]) {
+    const mock = createMockSql();
+    const repository = createYdbSupportRepository(mock.sql);
+    await assert.rejects(
+      repository.submitRequest({ ...input, attachment_url }, { userId: USER_ID }),
+      { code: "INVALID_ATTACHMENT" },
+    );
+    assert.equal(mock.calls.length, 0, "invalid attachment URLs must be rejected before DB access");
+  }
+});
+
+test("creator without the active admin role cannot list, update or reply to support requests", async () => {
+  const mock = createMockSql({ staff: { role: "creator", is_active: true } });
+  const repository = createYdbSupportRepository(mock.sql);
+  const principal = { userId: USER_ID };
+  const requestId = "00000000-0000-4000-8000-000000000002";
+
+  await assert.rejects(repository.listAdminRequests({}, principal), { code: "FORBIDDEN" });
+  await assert.rejects(
+    repository.updateRequest({
+      request_id: requestId,
+      status: "in_progress",
+      admin_note: "must not be applied",
+    }, principal),
+    { code: "FORBIDDEN" },
+  );
+  await assert.rejects(
+    repository.replyToRequest({
+      request_id: requestId,
+      message: "must not be sent",
+    }, principal),
+    { code: "FORBIDDEN" },
+  );
+  assert.equal(
+    mock.calls.some(call => /INSERT INTO developer_request_replies|UPDATE developer_requests/.test(call.queryText)),
+    false,
+    "a creator must not change request state or write replies",
+  );
+});
+
+test("an inactive admin cannot administer support requests", async () => {
+  const mock = createMockSql({ staff: { role: "admin", is_active: false } });
+  const repository = createYdbSupportRepository(mock.sql);
+
+  await assert.rejects(
+    repository.listAdminRequests({}, { userId: USER_ID }),
+    { code: "FORBIDDEN" },
+  );
 });
