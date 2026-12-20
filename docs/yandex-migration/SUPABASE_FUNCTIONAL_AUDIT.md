@@ -307,34 +307,55 @@ Bucket публичный, поэтому публичная выдача изв
 
 Бакет создан через уже авторизованную учётную запись в Yandex Assistant. Для этого не выдавались роли `storage.editor` или `storage.admin` сервисному аккаунту CI. Не расширять права CI ради операций с бакетом.
 
-### Runtime least-privilege design (not applied; permission model needs one decision)
+### Runtime identity and Object Storage permissions (created; not connected to a function)
 
-The CI identity must not become the Cloud Function runtime identity. No runtime service account, access key, bucket policy, or object permission has been created yet.
+Dedicated service account:
+- name: gorizont-avatar-runtime;
+- ID: aje56djkuam467nvcdjs;
+- folder: b1g8avehg39rlmpjh9gb;
+- status: ACTIVE;
+- created: 2026-12-20 14:34 UTC;
+- no direct roles on folder or cloud according to Yandex Assistant;
+- no static access keys or API keys created.
 
-Current `auth-prototype/avatar-storage.js` needs object upload and deletes the previous avatar only after the profile update succeeds. The exact runtime permission model must therefore be chosen together with the object-key / old-avatar cleanup strategy.
+Direct bucket IAM binding:
+- bucket: gorizont-avatars;
+- resource ID: e3ehe5n8qa11a0ka795j;
+- role: storage.editor;
+- subject: serviceAccount aje56djkuam467nvcdjs;
+- IAM access binding was used, not ACL.
 
-Code inspection on the current migration branch:
-- `auth-prototype/http-handler.js` handles `POST /profile/me/avatar`: verifies the session/CSRF, reads the current profile, uploads a new object, updates `participants.avatar_url`, then attempts to delete the previous object.
-- `auth-prototype/avatar-storage.js` creates a random UUID filename under `participant-avatars/{userId}/`. The delete helper only attempts removal when the old URL is under the configured public base URL and belongs to the same user prefix.
-- A failed DELETE is non-fatal: the helper returns `false` on a non-2xx response, and the HTTP handler ignores that return value; thrown cleanup errors are also caught. Therefore the profile can return success while the old object remains.
-- If PUT succeeds but the profile update fails, the new object can remain orphaned because there is no rollback delete for the newly uploaded key.
-- With `storage.uploader`, the current request would continue to upload and update the profile, but its old-object DELETE would not be permitted; orphaned objects would accumulate. It must not be treated as equivalent to the current behavior.
+Independent read-only verification:
+- GitHub Actions run 50638467347 (#5), job 156252957227, result success;
+- branch commit: 4d8aef4182956828d35563a6a6b76c8cb5762b8b;
+- workflow called Object Storage REST Bucket.ListAccessBindings API on the exact bucket resource ID;
+- result contained exactly one binding for this service account: storage.editor; no additional bucket binding for this subject;
+- folder access bindings remained unchanged and contained only the existing four ci-cd-github roles;
+- YDB remained gorizont-test RUNNING; Cloud Functions list remained empty;
+- audit was read-only and did not modify any Yandex Cloud resource.
 
-Verified Yandex IAM considerations:
-- `storage.uploader` can upload/overwrite objects but does not permit deleting objects; the role also includes `storage.viewer` capabilities, so it is not write-only.
-- `storage.editor` permits upload and delete, but is broader over objects in the bucket. Yandex supports assigning IAM roles to one specific bucket; if this option is chosen, scope it to `gorizont-avatars`, never to the whole folder.
-- Do not give the runtime identity `storage.admin`, and do not add `storage.editor` or `storage.uploader` to the CI service account.
+Security implications of the currently assigned storage.editor role:
+- It permits object upload, overwrite, read/list and deletion.
+- It also permits changing several bucket settings and deleting buckets. Even though the binding is scoped to this one bucket rather than the whole folder, a compromised runtime identity could delete the avatar bucket itself.
+- It does not permit ACL management or creation of public buckets.
+- The account is not yet attached to any Cloud Function; no IAM token from this account is currently used by the app.
 
-Bucket-policy documentation has an unresolved inconsistency: the S3 actions reference lists `s3:DeleteObject`, while the bucket-policy configuration guide describes the supported Action examples/values as `s3:GetObject`, `s3:PutObject`, or `*`. Do not assume a `PutObject + DeleteObject` policy is accepted or least-privilege without a controlled validation on the empty test bucket and explicit approval. No policy has been applied.
+Alternative:
+- storage.uploader allows upload and overwrite but not object deletion or bucket configuration. It includes storage.viewer capabilities (including object listing and reading contents), so it is not write-only.
+- The current handler attempts to delete the previous random-key avatar after a successful profile update. A failed DELETE is non-fatal and ignored; changing to storage.uploader without modifying the code would leave old files behind.
+- The runtime identity's current storage.editor binding is exactly what was approved for the first setup step, but it should not be attached to a production function until this risk/cleanup decision is explicitly settled.
 
-Possible implementation choices to evaluate before granting permissions:
-1. Keep current random object keys and old-object deletion; this likely needs a bucket-scoped role that permits deletion, with the additional read/object permissions documented for that role.
-2. Change upload/cleanup design so the runtime needs upload/overwrite only, then evaluate `storage.uploader` on this one bucket; account for its included viewer permissions and any orphaned old objects.
-3. Validate a bucket policy / narrowly scoped alternative only after resolving the official documentation mismatch.
+Bucket-policy note:
+- The S3 actions reference explicitly lists s3:DeleteObject, while the bucket-policy setup guide describes s3:GetObject, s3:PutObject and * as supported/example Action values. Do not assume a narrowly scoped PutObject + DeleteObject policy works until validated against a controlled test; no policy has been applied.
 
-### Следующий этап
+### Next step
 
-First inspect the current avatar handler and profile update transaction in the repository. Compare the three options above and choose the smallest working permission set. Only then create a dedicated runtime service account and apply an explicitly approved permission on the single bucket. Keep the bucket empty for now; do not test live uploads, create policy, or grant new roles until that decision is made.
+Do not deploy or attach the runtime service account to Cloud Functions yet. First decide whether to:
+1. retain storage.editor on this single bucket and keep current old-object cleanup behavior; or
+2. modify avatar storage code to avoid automatic deletion, then replace the role with storage.uploader on the same bucket, accepting the read/list capability and managing orphaned objects separately; or
+3. validate a more precise bucket-policy / custom-permission approach on the empty bucket.
+
+No real avatars or test files have been uploaded. Supabase remains production source of truth.
 
 
 ## 16. Исторический снимок IAM / Object Storage до создания бакета
@@ -437,9 +458,50 @@ Read-only workflow: `.github/workflows/audit-yandex-iam-readonly.yml`.
 
 Сам workflow выполнял только read-only команды и не менял IAM, YDB, Object Storage, Cloud Functions или Supabase.
 
-### Следующий шаг
+### Следующий шаг (состояние обновлено в разделе 18)
 
-1. Отдельно спроектировать runtime service account для будущей Cloud Function; не использовать CI account как runtime identity.
-2. Проверить точные поддерживаемые Object Storage операции и минимальную политику для prefix аватаров. Не добавлять права чтения/listing, если они не нужны обработчику.
-3. Только после проверки прав и кода провести изолированный тест upload/update/delete на синтетическом участнике. До этого настоящие аватары не загружать.
-4. Supabase остаётся production-источником истины; bucket creation не означает переключение сайта или завершение миграции.
+Bucket создан и независимо проверен. Runtime service account создан и его bucket IAM binding независимо проверен в разделе 18. До выбора безопасной модели прав и обновления кода не подключать учётную запись к Cloud Functions и не проводить live upload. Supabase остаётся production-источником истины.
+
+
+## 18. Runtime service account и bucket IAM binding
+
+Дата: 2026-12-20. Источник создания: результат Yandex Assistant; независимая проверка: GitHub Actions run 50638467347 (#5), job 156252957227.
+
+### Созданная учётная запись
+
+- name: gorizont-avatar-runtime;
+- service account ID: aje56djkuam467nvcdjs;
+- folder: b1g8avehg39rlmpjh9gb;
+- description: Runtime service account for Horizont avatar uploads to Object Storage;
+- status: ACTIVE;
+- created: 2026-12-20 14:34 UTC.
+
+По отчёту Yandex Assistant у аккаунта нет прямых ролей на folder или cloud. Статические ключи, API-ключи и секреты не создавались.
+
+### IAM binding бакета
+
+Yandex Assistant назначил storage.editor на ресурс bucket ID e3ehe5n8qa11a0ka795j (gorizont-avatars) через IAM access bindings, не через ACL.
+
+Независимая проверка через Object Storage REST API Bucket.ListAccessBindings в GitHub Actions подтвердила:
+- ровно одну прямую binding для service account aje56djkuam467nvcdjs;
+- роль storage.editor;
+- субъект типа serviceAccount;
+- пустой nextPageToken, то есть полный список получен.
+
+В folder bindings runtime service account отсутствует. Существующие четыре folder roles ci-cd-github остались прежними. YDB gorizont-test находится в статусе RUNNING; Cloud Functions пока отсутствуют.
+
+### Ограничение безопасности
+
+Роль storage.editor позволяет не только загружать/удалять объекты, но и удалять бакеты и изменять ряд настроек бакета. Привязка ограничена бакетом gorizont-avatars, но не исключает удаление именно этого бакета. Поэтому не подключать identity к функции, пока не решено, сохраняем ли эту роль или меняем код/разрешения на более узкую схему.
+
+storage.uploader не разрешает удалять объекты или конфигурировать бакет, но включает storage.viewer (чтение содержимого и списков объектов). При текущем коде старые random-key аватары будут оставаться в бакете, если DELETE не разрешён. Выбор требует осознанного решения.
+
+### Текущий статус
+
+- bucket created and verified;
+- runtime service account created and verified;
+- bucket-level storage.editor binding verified;
+- no runtime service account attached to Cloud Function;
+- no live or test avatar objects uploaded;
+- no Cloud Function / API Gateway created;
+- YDB and Supabase unchanged by this IAM audit.
