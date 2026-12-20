@@ -1,13 +1,6 @@
 name: Test YDB auth rate limits
 
 on:
-  push:
-    branches:
-      - feat/yandex-serverless-migration
-    paths:
-      - "auth-prototype/**"
-      - "database/ydb/schema/007_auth_rate_limits.yql"
-      - ".github/workflows/test-ydb-auth-rate-limits.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-ydb-auth-rate-limits-bounded
+  group: gorizont-test-ydb-exclusive
   cancel-in-progress: false
 
 jobs:
