@@ -48,6 +48,9 @@ const ROUTE_METHODS = new Map([
   ["/site/access/admin", ["GET", "POST"]],
   ["/admin/participants", ["GET"]],
   ["/admin/participants/role", ["POST"]],
+  ["/support/requests", ["GET", "POST"]],
+  ["/support/admin/requests", ["GET", "PATCH"]],
+  ["/support/admin/replies", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -206,6 +209,7 @@ export function createAuthHttpHandler(repository, options = {}) {
     ? createRateLimiter(repository, options.rateLimitSecret)
     : null;
   const economyRepository = options.economyRepository ?? null;
+  const supportRepository = options.supportRepository ?? null;
 
   return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
@@ -354,6 +358,34 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
+      }
+
+      if (path.startsWith("/support/")) {
+        if (!supportRepository) throw httpError("Сервис обращений временно недоступен.", 503);
+        const identity = method === "POST" || method === "PATCH"
+          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          : await cookieIdentity(event, repository);
+        const principal = { userId: identity.user_id };
+        if (path === "/support/requests" && method === "GET") {
+          await enforceRateLimit("supportRead", { userId: identity.user_id });
+          return response(200, await supportRepository.listOwnRequests({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/support/requests" && method === "POST") {
+          await enforceRateLimit("supportSubmit", { userId: identity.user_id });
+          return response(201, await supportRepository.submitRequest(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/support/admin/requests" && method === "GET") {
+          await enforceRateLimit("adminWrite", { userId: identity.user_id });
+          return response(200, await supportRepository.listAdminRequests({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/support/admin/requests" && method === "PATCH") {
+          await enforceRateLimit("adminWrite", { userId: identity.user_id });
+          return response(200, await supportRepository.updateRequest(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/support/admin/replies" && method === "POST") {
+          await enforceRateLimit("adminWrite", { userId: identity.user_id });
+          return response(201, await supportRepository.replyToRequest(body, principal), origin, allowedOrigins);
+        }
       }
 
       if (path === "/site/access") {
