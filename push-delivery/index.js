@@ -47,7 +47,7 @@ export function isExpiredPushError(error) {
 function isPermanentPushError(error) {
   const status = Number(error?.statusCode ?? error?.status);
   return status >= 400 && status < 500 && status !== 404 &&
-    status !== 410 && status !== 429;
+    status !== 408 && status !== 410 && status !== 425 && status !== 429;
 }
 
 async function runTransaction(sql, callback) {
