@@ -278,6 +278,9 @@ export function createApiClient({
     async respondFriendRequest(requestId, accept) {
       return rawRequest("/social/friends/requests/respond", { method: "POST", body: { request_id: requestId, accept } });
     },
+    async friendProgress(participantId) {
+      return rawRequest("/social/friends/profile", { method: "POST", body: { participant_id: participantId } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
