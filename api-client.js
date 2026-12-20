@@ -266,6 +266,18 @@ export function createApiClient({
     async removePushSubscription(endpoint) {
       return rawRequest("/notifications/push-subscriptions/remove", { method: "POST", body: { endpoint } });
     },
+    async searchFriends(query) {
+      return rawRequest("/social/friends/search", { method: "POST", body: { query } });
+    },
+    async friends() { return rawRequest("/social/friends"); },
+    async incomingFriendRequests() { return rawRequest("/social/friends/requests/incoming"); },
+    async outgoingFriendRequests() { return rawRequest("/social/friends/requests/outgoing"); },
+    async sendFriendRequest(participantId) {
+      return rawRequest("/social/friends/requests", { method: "POST", body: { participant_id: participantId } });
+    },
+    async respondFriendRequest(requestId, accept) {
+      return rawRequest("/social/friends/requests/respond", { method: "POST", body: { request_id: requestId, accept } });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
   };
