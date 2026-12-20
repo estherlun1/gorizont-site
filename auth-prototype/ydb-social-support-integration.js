@@ -162,6 +162,12 @@ try {
     attachment_url: "https://disk.yandex.ru/d/ci-fixture",
   }, { userId: participants[0].id });
   requestIds.push(new Uuid(submitted.request.id));
+  const noAttachment = await support.submitRequest({
+    category: "question", topic: "CI request without attachment",
+    description: "An isolated test confirms that an attachment is optional.",
+  }, { userId: participants[0].id });
+  requestIds.push(new Uuid(noAttachment.request.id));
+  assert.equal(noAttachment.request.attachment_url, null);
   const own = await support.listOwnRequests({}, { userId: participants[0].id });
   assert.ok(own.requests.some(item => item.id === submitted.request.id));
   const adminList = await support.listAdminRequests({}, { userId: participants[2].id });
