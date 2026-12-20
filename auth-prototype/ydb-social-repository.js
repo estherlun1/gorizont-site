@@ -10,6 +10,16 @@ function uuid(value) { return value == null ? null : new Uuid(asId(value)); }
 function fail(message, statusCode) {
   throw Object.assign(new Error(message), { statusCode });
 }
+
+async function runTransaction(sql, callback) {
+  try {
+    return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
+  } catch (error) {
+    const cause = error?.cause;
+    if (cause && (cause.statusCode || typeof cause.code === "string")) throw cause;
+    throw error;
+  }
+}
 function validUuid(value) {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -110,7 +120,7 @@ export function createYdbSocialRepository(sql) {
       const recipientId = new Uuid(input.participant_id);
       if (asId(senderId) === asId(recipientId)) fail("Нельзя отправить заявку самому себе.", 400);
 
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         // A YDB transaction uses one session, and a session executes one RPC at a time.
         // Keep reads sequential instead of issuing concurrent requests on the same tx.
         const sender = await participantById(tx, senderId);
@@ -212,9 +222,7 @@ export function createYdbSocialRepository(sql) {
       const normalized = nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
       const now = new Date();
 
-      const performUpdate = () => sql.begin(
-        { isolation: "serializableReadWrite", idempotent: true },
-        async tx => {
+      const performUpdate = () => runTransaction(sql, async tx => {
           const participant = firstRow(await tx`
             SELECT id, nickname, status FROM participants
             WHERE id = ${userId} LIMIT 1
@@ -281,8 +289,7 @@ export function createYdbSocialRepository(sql) {
             )
           `;
           return { success: true, nickname };
-        },
-      );
+        });
 
       try {
         return await performUpdate();
@@ -439,7 +446,7 @@ export function createYdbSocialRepository(sql) {
         fail("Не удалось обработать заявку.", 400);
       }
       const requestId = new Uuid(input.request_id);
-      return sql.begin({ isolation: "serializableReadWrite", idempotent: true }, async tx => {
+      return runTransaction(sql, async tx => {
         const request = firstRow(await tx`
           SELECT id, sender_id, recipient_id, status
           FROM friend_requests
