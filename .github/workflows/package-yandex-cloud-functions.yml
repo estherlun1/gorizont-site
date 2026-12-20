@@ -38,13 +38,13 @@ jobs:
         run: |
           set -euo pipefail
           npm install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm --prefix ../economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
           npm test
 
       - name: Install pinned economy dependencies and run unit tests
         working-directory: economy-prototype
         run: |
           set -euo pipefail
-          npm install --omit=dev --ignore-scripts --no-audit --no-fund
           npm test
 
       - name: Assemble minimal function bundles
