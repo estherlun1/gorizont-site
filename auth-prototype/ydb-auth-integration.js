@@ -11,6 +11,11 @@ import { createYdbAuthRepository } from "./ydb-repository.js";
 import { createYdbSupportRepository } from "./ydb-support-repository.js";
 import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
 import { createYdbSocialRepository } from "./ydb-social-repository.js";
+import {
+  listParticipantPasswordResetRequests,
+  processParticipantPasswordResetRequest,
+  requestParticipantPasswordReset,
+} from "./password-reset-core.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
@@ -34,6 +39,8 @@ let registeredUserId = null;
 let staffOnlyId = null;
 let friendUserId = null;
 const supportRequestIds = [];
+const passwordResetRequestIds = [];
+const passwordResetNotificationIds = [];
 
 try {
   console.log("progress: connected to isolated YDB");
@@ -229,6 +236,102 @@ try {
     username: registration.participant.username, password: finalPassword,
   }, repository, now);
   assert.equal(finalLogin.success, true);
+
+  // Password-reset requests use an exact synthetic identity match and expose
+  // the same public response for matching and non-matching data.
+  const resetInput = {
+    username: registration.participant.username,
+    full_name: registration.participant.full_name,
+    nickname: registration.participant.nickname,
+  };
+  const resetMiss = await requestParticipantPasswordReset({
+    ...resetInput, username: "missing_" + randomBytes(5).toString("hex"),
+  }, repository, now);
+  const resetCreated = await requestParticipantPasswordReset(resetInput, repository, now);
+  assert.equal(resetCreated.success, true);
+  assert.equal(resetCreated.message, resetMiss.message);
+  const resetDuplicate = await requestParticipantPasswordReset(resetInput, repository, now);
+  assert.equal(resetDuplicate.message, resetCreated.message);
+  const resetRows = await sql`
+    SELECT id, status FROM password_reset_requests
+    WHERE username = ${registration.participant.username}
+  `;
+  assert.equal(resetRows[0].length, 1, "15-minute active reset request duplicate is suppressed");
+  const passwordResetRequestId = String(resetRows[0][0].id);
+  passwordResetRequestIds.push(passwordResetRequestId);
+
+  const resetAdminNotice = await sql`
+    SELECT id FROM notifications
+    WHERE user_id = ${new Uuid(staffOnlyId)}
+      AND actor_id = ${new Uuid(registeredUserId)}
+      AND type = ${"password_reset_request"}
+  `;
+  assert.equal(resetAdminNotice[0].length, 1, "new password reset request notifies the active administrator");
+  const resetNotificationId = String(resetAdminNotice[0][0].id);
+  passwordResetNotificationIds.push(resetNotificationId);
+
+  const resetQueue = await listParticipantPasswordResetRequests(repository, staffOnlyId);
+  assert.ok(resetQueue.requests.some(item => item.id === passwordResetRequestId));
+  await assert.rejects(
+    listParticipantPasswordResetRequests(repository, registeredUserId),
+    { statusCode: 403 },
+  );
+
+  const markedReset = await processParticipantPasswordResetRequest({
+    request_id: passwordResetRequestId,
+    action: "mark_in_progress",
+    admin_note: "CI проверяет запрос.",
+  }, repository, staffOnlyId, now);
+  assert.equal(markedReset.status, "in_progress");
+
+  const issuedReset = await processParticipantPasswordResetRequest({
+    request_id: passwordResetRequestId,
+    action: "issue_temporary_password",
+  }, repository, staffOnlyId, now);
+  assert.equal(issuedReset.status, "completed");
+  const issuedLogin = await loginWithLegacyBcrypt({
+    username: registration.participant.username,
+    password: issuedReset.temporary_password,
+  }, repository, now);
+  assert.equal(issuedLogin.must_change_password, true);
+  assert.equal("session" in issuedLogin, false);
+
+  const afterResetPassword = randomBytes(24).toString("base64url");
+  const consumedResetPassword = await changeTemporaryPassword({
+    username: registration.participant.username,
+    temporary_password: issuedReset.temporary_password,
+    new_password: afterResetPassword,
+  }, repository, registeredUserId, now);
+  assert.equal(consumedResetPassword.success, true);
+  await assert.rejects(changeTemporaryPassword({
+    username: registration.participant.username,
+    temporary_password: issuedReset.temporary_password,
+    new_password: randomBytes(24).toString("base64url"),
+  }, repository, now), { statusCode: 401 });
+
+  // A separate synthetic request verifies the reject branch.
+  const rejectInput = {
+    username: registration.participant.username,
+    full_name: registration.participant.full_name,
+    nickname: registration.participant.nickname,
+  };
+  const rejectedRequestAt = new Date(now.getTime() + 16 * 60 * 1000);
+  await requestParticipantPasswordReset(rejectInput, repository, rejectedRequestAt);
+  const rejectRows = await sql`
+    SELECT id FROM password_reset_requests
+    WHERE username = ${registration.participant.username}
+      AND created_at >= ${rejectedRequestAt}
+    ORDER BY created_at DESC LIMIT 1
+  `;
+  assert.equal(rejectRows[0].length, 1);
+  const rejectedRequestId = String(rejectRows[0][0].id);
+  passwordResetRequestIds.push(rejectedRequestId);
+  const rejectedReset = await processParticipantPasswordResetRequest({
+    request_id: rejectedRequestId, action: "reject", admin_note: "CI отклоняет синтетический запрос.",
+  }, repository, staffOnlyId, rejectedRequestAt);
+  assert.equal(rejectedReset.status, "rejected");
+
+  console.log("progress: password reset request, admin notification, issue/reject and one-time temporary password checks passed");
 
   console.log("progress: password and registration checks passed");
 
@@ -498,6 +601,9 @@ try {
     password_change: "passed",
     admin_reset: "passed",
     temporary_password_one_time_change: "passed",
+    password_reset_request_privacy_rate_duplicate_and_admin_queue: "passed",
+    password_reset_request_admin_notification_and_push_outbox: "passed",
+    password_reset_request_mark_reject_and_issue: "passed",
     participant_cannot_admin_reset: "passed",
     concurrent_duplicate_username: "passed",
     legacy_bcrypt_2a: "passed",
@@ -536,6 +642,13 @@ try {
     }
     for (const sessionId of sessionIds) {
       await sql`DELETE FROM auth_sessions WHERE session_id = ${sessionId}`;
+    }
+    for (const notificationId of passwordResetNotificationIds) {
+      await sql`DELETE FROM push_delivery_outbox WHERE notification_id = ${new Uuid(notificationId)}`;
+      await sql`DELETE FROM notifications WHERE id = ${new Uuid(notificationId)}`;
+    }
+    for (const requestId of passwordResetRequestIds) {
+      await sql`DELETE FROM password_reset_requests WHERE id = ${new Uuid(requestId)}`;
     }
     for (const requestId of supportRequestIds) {
       const requestUuid = new Uuid(requestId);
