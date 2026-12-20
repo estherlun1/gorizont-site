@@ -90,7 +90,7 @@ test("get preferences creates the legacy defaults when no row exists", async () 
       selects += 1;
       return selects === 1 ? result() : result([{
         friend_requests: true, friend_accepted: true, messages: true,
-        developer_replies: true, admin_bug_reports: false, push_enabled: false,
+        developer_replies: true, admin_bug_reports: false, password_reset_requests: false, push_enabled: false,
         updated_at: new Date("2026-12-20T08:00:00Z"),
       }]);
     }
@@ -101,7 +101,7 @@ test("get preferences creates the legacy defaults when no row exists", async () 
   const response = await repository.getPreferences({}, { userId: USER_ID });
   assert.deepEqual(response.preferences, {
     friend_requests: true, friend_accepted: true, messages: true,
-    developer_replies: true, admin_bug_reports: false, push_enabled: false,
+    developer_replies: true, admin_bug_reports: false, password_reset_requests: false, push_enabled: false,
     updated_at: new Date("2026-12-20T08:00:00Z"),
   });
   const insert = mock.calls.find(call => call.queryText.includes("INSERT INTO notification_preferences"));
@@ -112,7 +112,7 @@ test("get preferences creates the legacy defaults when no row exists", async () 
 test("enabling friend notifications also enables reply notifications as in the legacy UI", async () => {
   const state = {
     friend_requests: false, friend_accepted: true, messages: true,
-    developer_replies: false, admin_bug_reports: false, push_enabled: false,
+    developer_replies: false, admin_bug_reports: false, password_reset_requests: false, push_enabled: false,
     updated_at: new Date(),
   };
   const mock = createMockSql(queryText => {
@@ -187,7 +187,7 @@ test("push subscriptions reject insecure or unsupported provider endpoints befor
 test("push can be disabled from settings even when this browser has no local subscription", async () => {
   const state = {
     friend_requests: true, friend_accepted: true, messages: true,
-    developer_replies: true, admin_bug_reports: false, push_enabled: true,
+    developer_replies: true, admin_bug_reports: false, password_reset_requests: false, push_enabled: true,
     updated_at: new Date(),
   };
   const mock = createMockSql(queryText => {
@@ -203,4 +203,20 @@ test("push can be disabled from settings even when this browser has no local sub
     { key: "push_enabled", value: false }, { userId: USER_ID },
   );
   assert.equal(response.preferences.push_enabled, false);
+});
+
+
+test("only an active admin can enable password reset request push notifications", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
+      return result([{ role: "creator", is_active: true }]);
+    }
+    throw new Error("No preference write should happen");
+  });
+  const repository = createYdbNotificationsRepository(mock.sql);
+  await assert.rejects(
+    repository.updatePreference({ key: "password_reset_requests", value: true }, { userId: USER_ID }),
+    { statusCode: 403 },
+  );
+  assert.equal(mock.calls.length, 1);
 });
