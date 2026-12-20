@@ -115,7 +115,7 @@ import { api } from "./api-client.js";
             return;
           }
           await refreshCount();
-        }, 120000);
+        }, 300000);
       }
     } catch { unmount(); }
   }
