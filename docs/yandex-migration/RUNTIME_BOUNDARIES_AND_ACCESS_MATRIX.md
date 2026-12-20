@@ -1,0 +1,176 @@
+# Границы runtime-сервисов и матрица доступа YDB
+
+Дата: 2026-12-20  
+Статус: проектирование; разделение функций и новые ACL ещё не применены.  
+Ветка: `feat/yandex-serverless-migration`  
+Исходный commit кода для аудита: `72dbad1ff508b844086d353aa823fba6fbd2bc99`.
+
+## 1. Зачем разделять runtime
+
+Таблица `accounts` содержит `password_hash`, `password_hash_scheme` и состояние авторизации. Выдача права чтения на эту таблицу любой общей API-функции даёт ей возможность читать все строки таблицы, а не только запись текущего пользователя. Условие SQL `WHERE user_id = ...` не является границей IAM-доступа.
+
+Поэтому будущая архитектура должна отделить операции проверки/изменения паролей от обычных бизнес-операций сайта. Это не меняет production: Supabase остаётся действующим источником истины до отдельного cutover.
+
+## 2. Подтверждённое состояние ресурсов
+
+| Назначение | Service account | ID | Текущие права |
+|---|---|---|---|
+| CI/CD | `ci-cd-github` | `aje4mdjrgljil3vqn3p0` | Folder roles: `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin` |
+| Object Storage avatar | `gorizont-avatar-runtime` | `aje56djkuam467nvcdjs` | Bucket-level `storage.uploader` only; no direct YDB DB binding after operation `etn1cdi9g783vlkgjvv6` |
+| General application API | `gorizont-api-runtime` | `ajepu2gibl0v08v4kvjs` | Database-level `ydb.auditor` on `gorizont-test`; no row permissions granted |
+
+Folder-wide `ydb.editor` on `ci-cd-github` remains a separate high-privilege issue. Do not remove it until workflows and deployment operations are inventoried and a replacement database-scoped role is tested.
+
+## 3. Что делает текущий код (важно для рефакторинга)
+
+В текущем commit `72dbad1`:
+- `auth-prototype/index.js` создаёт один YDB driver и инициализирует auth, economy, support, notifications и social repositories в одной Cloud Function.
+- `auth-prototype/http-handler.js` обслуживает маршруты `/auth/*`, `/profile/*`, `/economy/*`, `/site/*`, `/admin/*`, `/support/*`, `/notifications/*`, `/social/*`.
+- `auth-prototype/ydb-repository.js` содержит доступ к `accounts` и `auth_identity_keys`, а также операции с `participants`, `staff_profiles`, `auth_sessions`, `auth_rate_limits` и `nickname_blocklist`.
+- `auth-prototype/auth-core.js` выполняет регистрацию, bcrypt login, смену пароля, смену временного пароля и административный сброс пароля.
+- `auth-prototype/session-core.js` проверяет access/refresh tokens через `auth_sessions` и проверяет активность участника/сотрудника.
+- `auth-prototype/rate-limit-core.js` используется всеми HTTP-маршрутами и хранит счётчики в `auth_rate_limits`.
+- Маршрут `/profile/me/avatar` сейчас проверяет session/CSRF, загружает файл в Object Storage и затем обновляет `participants.avatar_url` в той же функции. Нельзя просто переключить эту функцию на storage-only account: ей также нужен проверенный пользователь и обновление YDB.
+
+## 4. Целевые границы сервисов (предварительный проект)
+
+### A. Auth Function — отдельный runtime
+
+Отдельная Cloud Function и отдельный service account `gorizont-auth-runtime` (ещё не создан).
+
+Ответственность:
+- регистрация и создание account;
+- login и проверка bcrypt password hash;
+- смена обычного и временного пароля;
+- refresh / logout / session rotation;
+- административный reset password;
+- проверка уникальности username и nickname при регистрации;
+- создание и отзыв auth sessions.
+
+Auth Function — единственная публичная функция, которой разрешено читать `accounts.password_hash`. Внешний API не должен отдавать хеши или выполнять запросы к `accounts`.
+
+### B. Application API Function — `gorizont-api-runtime`
+
+Ответственность:
+- профиль и настройки профиля;
+- экономика, игры, подсказки, награды и достижения;
+- друзья и социальные функции;
+- обращения и ответы;
+- notifications и push subscriptions;
+- режим доступа и административные операции над участниками.
+
+API должен самостоятельно проверять identity на каждом маршруте. На первом этапе рассматривается чтение `auth_sessions` (только SELECT) плюс проверка актуального статуса в `participants` / `staff_profiles`. Это позволит API валидировать и отзывать сессии, не предоставляя ему доступ к `accounts`. Необходимо проверить, что token/session material, читаемый из `auth_sessions`, не раскрывается клиенту и не попадает в логи.
+
+Важная особенность: `auth_identity_keys` используется не только регистрацией — `ydb-social-repository.js` использует его для операций с nickname. Чтобы не давать Application API доступ к identity map, маршрут изменения nickname нужно либо перенести в Auth Function, либо отдельно спроектировать узкий внутренний сервисный вызов. Решение принять до выдачи ACL.
+
+### C. Avatar Storage Function — `gorizont-avatar-runtime`
+
+Ответственность:
+- только PUT/overwrite WebP-объекта в `gorizont-avatars`;
+- никакого прямого доступа к YDB;
+- никакой доверенной идентификации из переданного браузером `user_id`.
+
+Application API сначала проверяет cookie-session и CSRF, затем вызывает Avatar Storage Function как внутренний сервис. Вызов должен быть ограничен IAM identity Application API (scoped invoker permission на конкретную функцию), а ID участника должен передаваться только из проверенной server-side identity. Avatar Function выдаёт storage object URL; Application API затем обновляет `participants.avatar_url`.
+
+До реализации нужно проверить поддерживаемый Yandex Cloud Functions service-to-service invocation и минимальную роль invoker на точный function resource. Не выдавать folder-wide invoker.
+
+## 5. Предварительное разделение auth / application таблиц
+
+### Auth Function (предварительно)
+
+| Таблица | Операции в текущем коде | Комментарий |
+|---|---|---|
+| `accounts` | SELECT, INSERT, UPDATE | Содержит password hashes; только Auth Function |
+| `auth_identity_keys` | SELECT, INSERT, DELETE | Регистрация и nickname identity; nickname route нужно перенести сюда |
+| `auth_sessions` | SELECT, INSERT, UPDATE | Выпуск, проверка, ротация и отзыв сессий |
+| `auth_rate_limits` | SELECT, UPSERT | Общий rate limiter; можно оставить общей таблицей или позднее разделить |
+| `participants` | SELECT, INSERT, UPDATE | Регистрация и временные пароли; App API тоже использует отдельные поля профиля/ролей |
+| `staff_profiles` | SELECT | Проверка административного субъекта |
+| `nickname_blocklist` | SELECT | Проверка никнейма при регистрации |
+
+### Application API Function (предварительно)
+
+| Таблица | Операции в текущем коде |
+|---|---|
+| `participants` | SELECT, UPDATE |
+| `staff_profiles` | SELECT |
+| `auth_sessions` | SELECT (для cookie identity/session validation) |
+| `auth_rate_limits` | SELECT, UPSERT (общий rate limiter) |
+| `nickname_blocklist` | SELECT (если nickname route остаётся в API; иначе перенести в Auth) |
+| `developer_requests` | SELECT, INSERT, UPDATE |
+| `developer_request_replies` | SELECT, INSERT |
+| `notification_preferences` | SELECT, INSERT, UPDATE |
+| `notifications` | SELECT, INSERT, UPDATE |
+| `push_delivery_outbox` | INSERT |
+| `push_subscriptions` | SELECT, INSERT, UPDATE, DELETE |
+| `friend_requests` | SELECT, INSERT, UPDATE |
+| `participant_friends` | SELECT, INSERT |
+| `nickname_moderation_log` | INSERT |
+| `achievements` | SELECT |
+| `achievement_progress` | SELECT, UPSERT |
+| `participant_achievements` | SELECT, UPSERT |
+| `point_transactions` | SELECT, INSERT |
+| `site_access_settings` | SELECT, UPSERT |
+| `operation_idempotency` | SELECT, INSERT |
+| `games` | SELECT |
+| `game_results` | INSERT |
+| `daily_reward_claims` | SELECT, INSERT |
+| `game_daily_rewards` | INSERT |
+| `hint_attempt_state` | SELECT, INSERT, UPSERT |
+| `game_hint_sessions` | INSERT, UPSERT |
+| `game_hint_uses` | INSERT |
+| `achievement_event_keys` | SELECT, INSERT |
+| `achievement_events` | INSERT |
+
+Это матрица SQL-операций, извлечённая из пяти текущих YDB repositories, не окончательный список ACL. Перед выдачей прав проверить все helper calls, transaction paths, schema indexes, and route-level usage.
+
+## 6. Маппинг SQL → минимальные элементарные права YDB
+
+По документации YDB:
+- SELECT → `ydb.granular.select_row`;
+- INSERT / UPDATE / UPSERT / REPLACE → `ydb.granular.update_row`;
+- DELETE → `ydb.granular.erase_row`.
+
+Эти права являются слоями: кроме права на строковую операцию, субъекту нужны вышестоящие права на подключение и просмотр schema metadata в соответствующем scope. Не использовать `ydb.generic.write`, так как оно включает DDL-права, в том числе create/alter/remove schema objects. Не применять `scheme permissions set`: эта команда заменяет текущий набор прав субъекта на объекте и удаляет остальные ранее назначенные права. Использовать только добавление прав (`GRANT` / `scheme permissions grant`) после точного read-only аудита.
+
+Документация:
+- YDB access management: https://yandex.cloud/ru/docs/ydb/security/
+- YDB GRANT rights: https://ydb.tech/docs/ru/yql/reference/syntax/grant
+- YDB CLI scheme permissions: https://ydb.tech/docs/en/reference/ydb-cli/commands/scheme-permissions
+
+## 7. Таблицы вне пяти текущих YDB repositories
+
+В YDB существуют, но не попали в SQL-матрицу пяти перечисленных repositories:
+- `activity_log`;
+- `camp_sessions`;
+- `enrollments`;
+- `game_weekly_rewards`;
+- `orders`;
+- `password_reset_requests`;
+- `products`;
+- `push_delivery_attempts`;
+- `stereogram_answers`;
+- `weekly_reward_claims`.
+
+Не считать их ненужными: ранее выполненный аудит Supabase/frontend указывает на `password_reset_requests` и `stereogram_answers`, а магазин/лагерные периоды/еженедельные награды требуют отдельной трассировки. До проверки frontend, legacy Edge/SQL behavior и migration schema не назначать им runtime permissions.
+
+## 8. Следующие обязательные этапы (пока без прав и без deploy)
+
+1. Повторить negative data test `SELECT COUNT(*) FROM accounts` именно под `gorizont-api-runtime` после переноса auditor binding.
+2. Создать `gorizont-auth-runtime` без ролей/ключей; до готовности отдельной Auth Function не выдавать ему data ACL.
+3. Разделить текущий monolithic handler на Auth Function и Application API Function, сохранив одинаковые cookie/CSRF/session semantics и API response contracts.
+4. Перенести nickname identity-map operation в Auth Function или обосновать отдельный доступ API к `auth_identity_keys`.
+5. Определить общий способ проверки сессии: App API может иметь только SELECT на `auth_sessions` + проверку `participants`/`staff_profiles`; Auth Function сохраняет права изменения сессий. Не давать API доступ к `accounts`.
+6. Выделить Avatar Storage Function: только внутренний вызов от App API, authenticated by Yandex IAM invocation; avatar SA не получает YDB roles.
+7. Подготовить тесты на каждую группу маршрутов, session refresh/revocation, CSRF, cross-user access denial, password hash isolation, upload overwrite и error behavior.
+8. Лишь после успешных тестов применить точечные table ACL на `gorizont-test`; затем read-only audit и negative/positive integration tests.
+9. Отдельно разобрать и сузить folder-wide `ydb.editor` у `ci-cd-github`, не ломая CI/deploy workflows.
+
+## 9. Запреты до прохождения проверки
+
+- Не выдавать `ydb.viewer`, `ydb.editor` или `ydb.admin` приложению.
+- Не выдавать `ydb.generic.write` на root/schema/table.
+- Не выполнять `GRANT`, `REVOKE`, `ALTER GROUP` и schema changes до утверждения полной матрицы.
+- Не запускать функции с реальными пользовательскими данными.
+- Не менять Supabase production, frontend DNS или домен.
+- Не создавать постоянные VM, NAT Gateway или платные always-on ресурсы.
