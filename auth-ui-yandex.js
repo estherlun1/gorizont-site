@@ -1,0 +1,372 @@
+import { api } from "./api-client.js";
+
+(() => {
+  const modal = document.getElementById("campAuthModal");
+  if (!modal) return;
+
+  const $ = id => document.getElementById(id);
+  const registerForm = $("authRegisterForm");
+  const loginForm = $("authLoginForm");
+  const profile = $("authProfile");
+  const tabs = modal.querySelector(".auth-tabs");
+  const title = $("authTitle");
+  const intro = modal.querySelector(".auth-intro");
+  const status = $("authStatus");
+  const openers = [
+    $("campAuthOpen"),
+    ...document.querySelectorAll("[data-open-auth]"),
+  ].filter(Boolean);
+
+  let busy = false;
+  let currentUser = null;
+  let resetForm = null;
+  let passwordChangeForm = null;
+  let previousFocus = null;
+  let savedOverflow = "";
+
+  function setStatus(message, isError = false) {
+    if (!status) return;
+    status.textContent = message || "";
+    status.style.color = isError ? "#a33d2b" : "#47734f";
+  }
+
+  function setBusy(value) {
+    busy = value;
+    for (const form of [registerForm, loginForm, resetForm, passwordChangeForm]) {
+      const button = form?.querySelector('button[type="submit"]');
+      if (button) button.disabled = value;
+    }
+  }
+
+  function open() {
+    previousFocus = document.activeElement;
+    savedOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+    if (currentUser) {
+      profile.hidden = false;
+      $("authProfileName")?.focus?.();
+    } else {
+      registerForm?.querySelector("input[name='full_name']")?.focus();
+    }
+  }
+
+  function close() {
+    if (busy) return;
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = savedOverflow;
+    if (previousFocus?.isConnected) {
+      try { previousFocus.focus({ preventScroll: true }); }
+      catch { previousFocus.focus(); }
+    }
+  }
+
+  function clearTransientForms() {
+    resetForm?.remove();
+    passwordChangeForm?.remove();
+    resetForm = null;
+    passwordChangeForm = null;
+  }
+
+  function showLogin() {
+    clearTransientForms();
+    if (tabs) tabs.hidden = false;
+    registerForm.hidden = true;
+    loginForm.hidden = false;
+    $("authRegisterTab")?.classList.remove("active");
+    $("authLoginTab")?.classList.add("active");
+    $("authRegisterTab")?.setAttribute("aria-selected", "false");
+    $("authLoginTab")?.setAttribute("aria-selected", "true");
+    if (title) title.textContent = "Вход в Горизонт";
+    if (intro) intro.textContent = "Рады снова видеть тебя!";
+    setStatus("");
+    loginForm.querySelector('input[name="username"]')?.focus();
+  }
+
+  function showRegister() {
+    clearTransientForms();
+    if (tabs) tabs.hidden = false;
+    registerForm.hidden = false;
+    loginForm.hidden = true;
+    $("authRegisterTab")?.classList.add("active");
+    $("authLoginTab")?.classList.remove("active");
+    $("authRegisterTab")?.setAttribute("aria-selected", "true");
+    $("authLoginTab")?.setAttribute("aria-selected", "false");
+    if (title) title.textContent = "Создать аккаунт";
+    if (intro) intro.textContent = "Собирай горизонтики за игры и участвуй в жизни лагеря.";
+    setStatus("");
+  }
+
+  function showProfile(user) {
+    currentUser = user || null;
+    const participant = currentUser?.participant ?? null;
+    const staff = currentUser?.staff ?? null;
+    const display = participant?.full_name || staff?.display_name || "Привет!";
+    profile.hidden = false;
+    registerForm.hidden = true;
+    loginForm.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (title) title.textContent = "Твой профиль";
+    if (intro) intro.textContent = "Аккаунт работает через Yandex Cloud.";
+    $("authProfileName").textContent = display;
+    $("authProfileNick").textContent = participant?.nickname
+      ? "@" + participant.nickname
+      : staff?.role || participant?.username || "";
+    const hero = $("authHeroCard");
+    if (hero) hero.hidden = true;
+
+    const avatar = $("authProfileAvatar");
+    if (avatar) {
+      avatar.replaceChildren();
+      if (participant?.avatar_url) {
+        const image = document.createElement("img");
+        image.src = participant.avatar_url;
+        image.alt = "Аватар профиля";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%";
+        avatar.append(image);
+      } else {
+        avatar.textContent = "🌲";
+      }
+    }
+
+    // These UI areas intentionally remain visibly marked as pending until
+    // their Yandex endpoints and data permissions are fully deployed.
+    const achievements = $("gorizont-achievement-list");
+    if (achievements) achievements.textContent = "Раздел достижений подключается к Yandex API.";
+    const friendSearch = $("gorizont-friend-search-results");
+    if (friendSearch) friendSearch.textContent = "Раздел друзей подключается к Yandex API.";
+    const incoming = $("gorizont-friend-incoming");
+    if (incoming) incoming.textContent = "Список заявок появится после подключения Yandex API.";
+    const friends = $("gorizont-friend-list");
+    if (friends) friends.textContent = "Список друзей появится после подключения Yandex API.";
+    const points = profile.querySelector(".auth-points-preview small");
+    if (points) points.textContent = "Баланс загрузится после подключения экономики Yandex.";
+    const history = $("authPointsHistory");
+    if (history) history.textContent = "История операций будет доступна после подключения экономики Yandex.";
+
+    const nicknameDetails = $("profileNicknameDetails");
+    if (nicknameDetails) nicknameDetails.hidden = true;
+    localStorage.setItem("gorizont-participant", JSON.stringify(participant || staff));
+    window.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
+      detail: { participant: participant || null, staff: staff || null, backend: "yandex" },
+    }));
+  }
+
+  function showTemporaryPasswordChange(username, temporaryPassword) {
+    clearTransientForms();
+    passwordChangeForm = document.createElement("form");
+    passwordChangeForm.className = "auth-form";
+    passwordChangeForm.innerHTML = `
+      <p class="auth-legal" style="margin:0 0 12px">Это временный пароль. Придумай новый пароль, чтобы продолжить.</p>
+      <label>Новый пароль<input name="new_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
+      <label>Повтори новый пароль<input name="confirm_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
+      <button class="auth-submit" type="submit">Сохранить новый пароль <span>→</span></button>
+    `;
+    loginForm.parentElement.insertBefore(passwordChangeForm, loginForm);
+    registerForm.hidden = true;
+    loginForm.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (title) title.textContent = "Придумай новый пароль";
+    if (intro) intro.textContent = "После смены пароля войди в аккаунт ещё раз.";
+    passwordChangeForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !passwordChangeForm.reportValidity()) return;
+      const data = new FormData(passwordChangeForm);
+      const next = String(data.get("new_password") || "");
+      const confirm = String(data.get("confirm_password") || "");
+      if (next.length < 10 || next.length > 72) {
+        setStatus("Новый пароль должен содержать от 10 до 72 символов.", true);
+        return;
+      }
+      if (next !== confirm) {
+        setStatus("Пароли не совпадают.", true);
+        return;
+      }
+      setBusy(true);
+      setStatus("Меняем пароль…");
+      try {
+        await api.changeTemporaryPassword({
+          username, temporary_password: temporaryPassword, new_password: next,
+        });
+        showLogin();
+        setStatus("Пароль изменён. Теперь войди с новым паролем.");
+        loginForm.querySelector('input[name="username"]').value = username;
+      } catch (error) {
+        setStatus(error.message || "Не удалось изменить пароль.", true);
+      } finally {
+        setBusy(false);
+      }
+    });
+    passwordChangeForm.querySelector('input[name="new_password"]').focus();
+    setStatus("Нужно задать новый пароль перед входом.");
+  }
+
+  function showPasswordResetForm() {
+    clearTransientForms();
+    resetForm = document.createElement("form");
+    resetForm.className = "auth-form";
+    resetForm.innerHTML = `
+      <p class="auth-legal" style="margin:0 0 12px">Укажи те же данные, которые вводил при регистрации. Мы отправим запрос администраторам лагеря.</p>
+      <label>Логин<input name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+" required></label>
+      <label>Имя и фамилия<input name="full_name" autocomplete="name" minlength="2" maxlength="100" required></label>
+      <label>Игровой ник<input name="nickname" autocomplete="nickname" minlength="2" maxlength="30" required></label>
+      <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
+      <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;cursor:pointer">← Вернуться ко входу</button>
+    `;
+    loginForm.parentElement.insertBefore(resetForm, loginForm);
+    registerForm.hidden = true;
+    loginForm.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (title) title.textContent = "Восстановление пароля";
+    if (intro) intro.textContent = "Отправим администраторам запрос на сброс пароля.";
+    resetForm.querySelector("[data-reset-back]").addEventListener("click", showLogin);
+    resetForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !resetForm.reportValidity()) return;
+      const data = new FormData(resetForm);
+      const payload = {
+        username: String(data.get("username") || "").trim().toLowerCase(),
+        full_name: String(data.get("full_name") || "").trim(),
+        nickname: String(data.get("nickname") || "").trim(),
+      };
+      setBusy(true);
+      setStatus("Отправляем запрос…");
+      try {
+        const result = await api.requestPasswordReset(payload);
+        resetForm.replaceChildren();
+        const message = document.createElement("p");
+        message.className = "auth-legal";
+        message.textContent = result.message || "Если данные совпадают с аккаунтом, запрос отправлен администраторам.";
+        const back = document.createElement("button");
+        back.type = "button";
+        back.className = "auth-submit";
+        back.textContent = "Вернуться ко входу";
+        back.addEventListener("click", showLogin);
+        resetForm.append(message, back);
+        setStatus("Запрос отправлен.");
+      } catch (error) {
+        setStatus(error.message || "Не удалось отправить запрос.", true);
+      } finally {
+        setBusy(false);
+      }
+    });
+    resetForm.querySelector('input[name="username"]').focus();
+  }
+
+  for (const opener of openers) opener.addEventListener("click", open);
+  $("campAuthClose")?.addEventListener("click", close);
+  modal.addEventListener("click", event => {
+    if (event.target === modal) close();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && modal.classList.contains("open")) close();
+  });
+
+  $("authRegisterTab")?.addEventListener("click", showRegister);
+  $("authLoginTab")?.addEventListener("click", showLogin);
+  $("authForgotPassword")?.addEventListener("click", showPasswordResetForm);
+  $("authLogout")?.addEventListener("click", async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.logout();
+    } catch (error) {
+      setStatus(error.message || "Не удалось выйти.", true);
+    } finally {
+      api.clearLocalAuthState();
+      currentUser = null;
+      localStorage.removeItem("gorizont-participant");
+      profile.hidden = true;
+      showLogin();
+      setStatus("Ты вышел из аккаунта.");
+      setBusy(false);
+      window.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
+        detail: { participant: null, staff: null, backend: "yandex" },
+      }));
+    }
+  });
+
+  registerForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !registerForm.reportValidity()) return;
+    const data = new FormData(registerForm);
+    const payload = {
+      full_name: String(data.get("full_name") || "").trim(),
+      nickname: String(data.get("nickname") || "").trim(),
+      username: String(data.get("username") || "").trim().toLowerCase(),
+      password: String(data.get("password") || ""),
+    };
+    if (payload.password.length < 10 || payload.password.length > 72) {
+      setStatus("Пароль должен содержать от 10 до 72 символов.", true);
+      return;
+    }
+    setBusy(true);
+    setStatus("Создаём аккаунт в Yandex Cloud…");
+    try {
+      await api.register(payload);
+      const loginResult = await api.login({
+        username: payload.username, password: payload.password,
+      });
+      if (loginResult.must_change_password) {
+        showTemporaryPasswordChange(payload.username, payload.password);
+      } else {
+        let sessionUser = null;
+        try { sessionUser = await api.me(); } catch { /* use safe login payload */ }
+        showProfile(sessionUser || {
+          participant: loginResult.participant || null,
+          staff: loginResult.staff || null,
+        });
+        setStatus("Аккаунт создан. Добро пожаловать в Горизонт!");
+        registerForm.reset();
+      }
+    } catch (error) {
+      setStatus(error.message || "Не удалось создать аккаунт.", true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !loginForm.reportValidity()) return;
+    const data = new FormData(loginForm);
+    const username = String(data.get("username") || "").trim().toLowerCase();
+    const password = String(data.get("password") || "");
+    setBusy(true);
+    setStatus("Проверяем логин и пароль…");
+    try {
+      const result = await api.login({ username, password });
+      if (result.must_change_password) {
+        showTemporaryPasswordChange(username, password);
+      } else {
+        let sessionUser = null;
+        try { sessionUser = await api.me(); } catch { /* use safe login payload */ }
+        showProfile(sessionUser || {
+          participant: result.participant || null,
+          staff: result.staff || null,
+        });
+        setStatus("Ты успешно вошёл в Горизонт!");
+        loginForm.reset();
+      }
+    } catch (error) {
+      setStatus(error.message || "Не удалось войти.", true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  async function restoreSession() {
+    try {
+      const user = await api.me();
+      if (user?.participant || user?.staff) showProfile(user);
+    } catch {
+      api.clearLocalAuthState();
+    }
+  }
+
+  restoreSession();
+})();
