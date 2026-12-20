@@ -148,3 +148,56 @@ Workflow `Audit live YDB schema (read-only)` успешно завершился
 ## 8. Безопасная точка отката
 
 Пока production Supabase и действующий фронтенд не менялись, точка отката — текущий сайт на Supabase. Любая тестовая версия Yandex API должна использовать только `gorizont-test` и тестовые/синтетические сценарии до отдельного cutover.
+
+## 9. Дополнение: фактическая работа 21 декабря 2026 года
+
+### Фронтенд preview (не production)
+- `index.html` теперь загружает `auth-entry.js`, `developer-requests-entry.js` и `notifications-entry.js`.
+- Без query-параметра поведение остаётся прежним: загружаются legacy Supabase-модули.
+- При `?auth_backend=yandex` выбираются новые Yandex-модули:
+  - `auth-ui-yandex.js`: регистрация, вход, восстановление пароля, смена временного пароля, проверка текущей сессии, выход;
+  - `developer-requests-yandex.js`: отправка обращения и просмотр своих обращений/ответов;
+  - `notifications-yandex.js`: центр уведомлений, настройки и push subscriptions.
+- `admin-yandex.html`: очередь password-reset запросов, выдача/отклонение и очередь обращений с изменением статуса/заметкой/ответом.
+- UI contract workflows завершились успешно: auth preview #3 `50682806325`, admin #23 `50682882271`, support/notifications UI #1 `50682944541`.
+- В Yandex auth preview разделы достижений, друзей, баланса и истории пока имеют явные заглушки. Никнейм и загрузка аватара пока не включены, поскольку соответствующие backend boundaries и права ещё не приняты.
+- **Это preview-код в миграционной ветке, не подключённый production.** API-клиент обращается на `/api/v1`, но Cloud Functions и API Gateway ещё не развёрнуты; пока реального живого Yandex endpoint для браузера нет.
+
+### Password reset workflow
+- Реализован backend и админский интерфейс; уведомление активным администраторам создаётся транзакционно, push outbox добавляется при включённом push.
+- Unit, HTTP, API-client и UI contract tests прошли.
+- Реальный YDB synthetic integration #72 `50682134214` завершился failure на assert проверки 403 для не-админа: YDB SDK оборачивает ожидаемое `Недостаточно прав` в `Transaction failed`. Проверку исправили, новый run #73 `50683888873` автоматически запущен; пока не завершён. До успешного run не считать этот сценарий принятым на живой YDB.
+
+### Пакеты Cloud Functions подготовлены
+Workflow `.github/workflows/package-yandex-cloud-functions.yml` завершился успешно (#3, run `50683493095`):
+- Auth: 113/113 unit tests passed; функция импортируется через `index.handler`.
+- Economy: 11/11 unit tests passed.
+- App API handler импортируется через `index.handler`.
+- Пакеты собраны и сохранены в GitHub Actions artifact `gorizont-yandex-cloud-functions` (artifact ID `17389018278`, истекает 3 января 2027 г.).
+- SHA-256:
+  - Auth ZIP: `343edac4dd77576b8267846bcc9bb2ea676095114ea76cd70b8d85cfa75f5b01` (8,462,733 bytes).
+  - App API ZIP: `051e1588417369c73b2ca2a868c01d1b71b20dd33d30a2809136bcbf89f0f82a` (16,898,899 bytes).
+- Эти архивы содержат код и production dependencies; они не содержат runtime secrets и пока не загружены в Yandex Cloud.
+- По действующим лимитам Cloud Functions ZIP больше 3.5 MB должен загружаться через Object Storage. В текущей конфигурации `ci-cd-github` имеет `storage.configViewer`, не подтверждено право загрузки в отдельный package bucket. Бакет `gorizont-avatars` не переиспользовать для кода функций.
+
+### Runtime ACL / impersonation — пока блокирующая проверка
+- Read-only inventory #4 `50683589147` завершился success: CLI получил список прямых/effective schema permissions по корню и основным таблицам.
+- Попытка impersonation Auth SA `ajemq3g7s6634k97a231` и App API SA `ajepu2gibl0v08v4kvjs` не удалась: CI не смог получить для них временные IAM-токены. Сообщение workflow объединяет два возможных случая — нет права impersonation либо identity ID не виден; поэтому это **не доказывает**, что аккаунты отсутствуют.
+- Под CI identity все целевые таблицы показывали `Permissions: none` для прямых привязок; effective permissions отображали другие субъектные привязки. Это не заменяет проверку под runtime identities.
+- Никаких IAM bindings не меняли. Не выдавать runtime общий `ydb.editor`, не удалять `ci-cd-github` `ydb.editor`.
+- Перед deploy нужно подтвердить существование runtime SA и возможность привязать их к функциям, затем настроить точечные YDB permissions и проверить App API deny на `accounts`.
+
+### Текущие обязательные блокеры перед первым deploy
+1. Runtime identities: через владельца/аудитора Yandex Cloud подтвердить Auth/App SA IDs и выдать CI только необходимые права на использование точных runtime SA и получение временного токена для read-only проверки; не давать общий IAM admin.
+2. YDB: назначить точечные права на таблицы по `RUNTIME_BOUNDARIES_AND_ACCESS_MATRIX.md`, выполнить positive checks для Auth/App и negative `SELECT accounts` для App.
+3. Storage: выделить отдельный bucket для package ZIPs (не `gorizont-avatars`) и дать CI только upload на этот bucket; либо подготовить отдельный approved upload mechanism.
+4. Secrets: задать `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY` в безопасной конфигурации Cloud Functions/Lockbox. Ни один секрет не должен находиться в Git.
+5. Cloud Functions: создать/обновить Auth и App API функции с runtime identities; затем API Gateway с явным маршрутом Auth → Auth Function и остальных API → App API. Функции должны оставаться приватными, Gateway invoke identity получает `functions.functionInvoker` на точные функции.
+6. Принять synthetic end-to-end tests, затем подключить тестовый Yandex preview на развернутый Gateway.
+
+## 10. Уточнение статуса и безопасности
+
+- `ci-cd-github` является штатным CI/CD сервисным аккаунтом; его folder-level `ydb.editor` сохранён и не отбирается.
+- Supabase production, текущий домен/фронтенд и реальные пользовательские данные не переключались.
+- YDB live counts остаются контрольным снимком из раздела 3. Их нельзя считать доказательством полного импорта; происхождение дополнительных строк против старого seed snapshot пока не установлено.
+- Любые оставшиеся действия с IAM, создание нового package bucket и deploy не выполнять до прохождения указанных проверок и соответствующих разрешений.
