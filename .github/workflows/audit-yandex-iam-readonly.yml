@@ -1,4 +1,4 @@
-name: Audit Yandex Cloud IAM (read-only)
+name: Audit Yandex Cloud IAM and resource access (read-only)
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   audit-iam:
-    name: Read existing service accounts and folder roles
+    name: Audit folder roles, YDB and Cloud Functions (read-only)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -35,7 +35,7 @@ jobs:
             | bash -s -- -i "$RUNNER_TEMP/yc" -n
           echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
 
-      - name: List service accounts and folder access bindings (read-only)
+      - name: Audit existing access and resources (read-only)
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
@@ -48,16 +48,28 @@ jobs:
           echo "::add-mask::$YC_IAM_TOKEN"
           YC=(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID")
 
-          echo "=== Service accounts in folder (IDs, names, descriptions only) ==="
-          "${YC[@]}" iam service-account list --folder-id "$YC_FOLDER_ID" --format json \
-            | jq '[.[] | {id, name, description, folder_id}]'
-
-          echo "=== Access bindings on folder ==="
+          echo "=== Folder access bindings (required check) ==="
           "${YC[@]}" resource-manager folder list-access-bindings "$YC_FOLDER_ID" --format json \
             | jq '[.[] | {role_id, subject}]'
 
-          echo "=== GitHub CI service account details ==="
-          "${YC[@]}" iam service-account get "$GITHUB_SERVICE_ACCOUNT_ID" --format json \
-            | jq '{id, name, description, folder_id}'
+          echo "=== Service-account list (diagnostic; empty result is not fatal) ==="
+          if ! "${YC[@]}" iam service-account list --folder-id "$YC_FOLDER_ID" --format json \
+            | jq '[.[] | {id, name, description, folder_id}]'; then
+            echo "::warning::Could not list service accounts with the current IAM permissions."
+          fi
 
-          echo "=== Audit completed. No IAM bindings or resources were changed. ==="
+          echo "=== CI service-account details (diagnostic; not required for folder-role audit) ==="
+          if ! "${YC[@]}" iam service-account get "$GITHUB_SERVICE_ACCOUNT_ID" --format json \
+            | jq '{id, name, description, folder_id}'; then
+            echo "::warning::Service-account metadata is not readable with the current IAM permissions; folder bindings were checked separately."
+          fi
+
+          echo "=== YDB databases in the target folder (read-only) ==="
+          "${YC[@]}" ydb database list --format json \
+            | jq '[.[] | {id, name, status, folder_id, endpoint, database_path}]'
+
+          echo "=== Cloud Functions in the target folder (read-only) ==="
+          "${YC[@]}" serverless function list --format json \
+            | jq '[.[] | {id, name, status, folder_id}]'
+
+          echo "=== Read-only audit completed. No IAM bindings or resources were changed. ==="
