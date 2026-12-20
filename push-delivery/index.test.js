@@ -57,7 +57,8 @@ function createSqlFixture({
     if (queryText.includes("SELECT notification_id")) {
       return [[{ notification_id: NOTICE_ID }]];
     }
-    if (queryText.includes("SELECT status, attempts, next_attempt_at, lease_until")) {
+    if (queryText.includes("SELECT status, attempts, next_attempt_at, lease_until") &&
+        queryText.includes("FROM push_delivery_outbox")) {
       return [[{ ...state.outbox }]];
     }
     if (queryText.includes("SELECT id, user_id, type, title, body, link")) {
