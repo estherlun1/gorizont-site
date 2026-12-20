@@ -5,6 +5,7 @@ import { Optional } from "@ydbjs/value/optional";
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
 function asId(value) { return value == null ? null : String(value); }
+function asText(value) { return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value); }
 function uuid(value) { return value == null ? null : new Uuid(asId(value)); }
 function fail(message, statusCode) {
   throw Object.assign(new Error(message), { statusCode });
@@ -65,8 +66,8 @@ async function mapRequests(sql, requestRows, personColumn) {
       recipient_id: asId(request.recipient_id),
       created_at: request.created_at,
       person: person ? {
-        id: asId(person.id), nickname: person.nickname,
-        full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+        id: asId(person.id), nickname: asText(person.nickname),
+        full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
       } : null,
     });
   }
@@ -97,8 +98,8 @@ export function createYdbSocialRepository(sql) {
       return {
         success: true,
         results: rows(result).map(person => ({
-          id: asId(person.id), nickname: person.nickname,
-          full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+          id: asId(person.id), nickname: asText(person.nickname),
+          full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
         })),
       };
     },
@@ -114,7 +115,7 @@ export function createYdbSocialRepository(sql) {
           participantById(tx, senderId),
           participantById(tx, recipientId),
         ]);
-        if (!sender || sender.status !== "active" || !recipient || recipient.status !== "active") {
+        if (!sender || asText(sender.status) !== "active" || !recipient || asText(recipient.status) !== "active") {
           fail("Профиль не найден или недоступен.", 404);
         }
 
@@ -147,7 +148,7 @@ export function createYdbSocialRepository(sql) {
         await createFriendNotification(tx, {
           userId: recipientId, actorId: senderId, type: "friend_request",
           title: "Новая заявка в друзья",
-          body: (sender.nickname || "Участник") + " хочет добавить тебя в друзья",
+          body: (asText(sender.nickname) || "Участник") + " хочет добавить тебя в друзья",
         });
         return { success: true, request_id: asId(requestId) };
       });
@@ -169,8 +170,8 @@ export function createYdbSocialRepository(sql) {
           FROM participants WHERE id = ${uuid(otherId)} LIMIT 1
         `);
         if (person) results.push({
-          id: asId(person.id), nickname: person.nickname,
-          full_name: person.full_name, avatar_url: person.avatar_url ?? null,
+          id: asId(person.id), nickname: asText(person.nickname),
+          full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
         });
       }
       return { success: true, results };
@@ -218,13 +219,13 @@ export function createYdbSocialRepository(sql) {
             SELECT id, nickname, status FROM participants
             WHERE id = ${userId} LIMIT 1
           `);
-          if (!participant || participant.status !== "active") {
+          if (!participant || asText(participant.status) !== "active") {
             fail("Профиль не найден или недоступен.", 404);
           }
 
           const blockedRows = rows(await tx`SELECT term FROM nickname_blocklist`);
           const isBlocked = blockedRows.some(row => {
-            const term = String(row.term ?? "").toLocaleLowerCase("ru-RU")
+            const term = (asText(row.term) ?? "").toLocaleLowerCase("ru-RU")
               .replace(/[^a-zа-яё0-9]/g, "");
             return term.length > 0 && normalized.includes(term);
           });
@@ -240,7 +241,7 @@ export function createYdbSocialRepository(sql) {
           `);
           if (duplicate) fail("Такой игровой ник уже занят.", 409);
 
-          const oldNickname = String(participant.nickname ?? "");
+          const oldNickname = asText(participant.nickname) ?? "";
           const oldNormalized = oldNickname.toLocaleLowerCase("ru-RU")
             .replace(/[^a-zа-яё0-9]/g, "");
           const key = firstRow(await tx`
@@ -333,9 +334,9 @@ export function createYdbSocialRepository(sql) {
         const unlocked = Boolean(earned);
         const secret = definition.is_secret === true && !unlocked;
         return {
-          id, name: secret ? "Секретное достижение" : definition.name,
-          description: secret ? (definition.hint ?? "Здесь скрыта маленькая тайна.") : (definition.description ?? ""),
-          icon_path: definition.icon_path ?? null,
+          id, name: secret ? "Секретное достижение" : asText(definition.name),
+          description: secret ? (asText(definition.hint) ?? "Здесь скрыта маленькая тайна.") : (asText(definition.description) ?? ""),
+          icon_path: asText(definition.icon_path),
           reward_points: Number(definition.reward_points ?? 0),
           secret, unlocked,
           level: Number(earned?.level ?? progress?.level ?? 0),
@@ -409,13 +410,13 @@ export function createYdbSocialRepository(sql) {
         const secret = definition.is_secret === true && !unlocked;
         const level = Number(earned?.level ?? progress?.level ?? 0);
         return {
-          id, name: secret ? "Секретное достижение" : definition.name,
-          description: secret ? (definition.hint ?? "Здесь скрыта маленькая тайна.") : (definition.description ?? ""),
+          id, name: secret ? "Секретное достижение" : asText(definition.name),
+          description: secret ? (asText(definition.hint) ?? "Здесь скрыта маленькая тайна.") : (asText(definition.description) ?? ""),
           reward_points: Number(definition.reward_points ?? 0),
-          category: definition.category,
-          icon_path: definition.icon_path ?? null,
+          category: asText(definition.category),
+          icon_path: asText(definition.icon_path),
           secret,
-          hint: secret ? "" : (definition.hint ?? ""),
+          hint: secret ? "" : (asText(definition.hint) ?? ""),
           unlocked, level, progress: Number(progress?.progress ?? 0), thresholds,
         };
       });
@@ -423,8 +424,8 @@ export function createYdbSocialRepository(sql) {
       return {
         success: true,
         person: {
-          id: asId(personRow.id), nickname: personRow.nickname,
-          full_name: personRow.full_name, avatar_url: personRow.avatar_url ?? null,
+          id: asId(personRow.id), nickname: asText(personRow.nickname),
+          full_name: asText(personRow.full_name), avatar_url: asText(personRow.avatar_url),
           avatar_config: avatarConfig ?? {},
         },
         balance: Number(firstRow(balanceResult)?.balance ?? 0),
@@ -476,7 +477,7 @@ export function createYdbSocialRepository(sql) {
           await createFriendNotification(tx, {
             userId: uuid(request.sender_id), actorId: recipientId,
             type: "friend_accepted", title: "Заявка в друзья принята",
-            body: (recipient?.nickname || "Участник") + " принял(а) твою заявку",
+            body: (asText(recipient?.nickname) || "Участник") + " принял(а) твою заявку",
           });
         }
         return { success: true, status };
