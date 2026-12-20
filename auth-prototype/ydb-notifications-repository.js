@@ -111,11 +111,11 @@ export function createYdbNotificationsRepository(sql) {
           SELECT id, type, title, body, link, read_at, created_at
           FROM notifications WHERE user_id = ${userId}
           ORDER BY created_at DESC LIMIT 30
-        `),
+        `,
         sql`
           SELECT COUNT(*) AS unread_count FROM notifications
           WHERE user_id = ${userId} AND read_at IS NULL
-        `),
+        `,
       ]);
       return {
         success: true,
