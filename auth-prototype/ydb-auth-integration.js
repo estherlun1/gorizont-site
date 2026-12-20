@@ -10,6 +10,7 @@ import { logoutWithAccessToken, refreshSession, validateAccessToken } from "./se
 import { createYdbAuthRepository } from "./ydb-repository.js";
 import { createYdbSupportRepository } from "./ydb-support-repository.js";
 import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
+import { createYdbSocialRepository } from "./ydb-social-repository.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
@@ -31,6 +32,7 @@ const now = new Date();
 const sessionIds = new Set();
 let registeredUserId = null;
 let staffOnlyId = null;
+let friendUserId = null;
 const supportRequestIds = [];
 
 try {
@@ -233,6 +235,7 @@ try {
   // Support requests: exercise the new YDB repository using only the synthetic participant/admin.
   const supportRepository = createYdbSupportRepository(sql);
   const notificationsRepository = createYdbNotificationsRepository(sql);
+  const socialRepository = createYdbSocialRepository(sql);
   await sql`
     INSERT INTO notification_preferences
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
@@ -390,6 +393,103 @@ try {
   `;
   assert.equal(remainingSubscription[0].length, 0);
 
+
+  // Social graph: two synthetic participants exercise the real YDB friend flows.
+  const friendRegistration = await registerParticipant({
+    full_name: "CI Friend Participant",
+    nickname: "CI Friend " + randomBytes(5).toString("hex"),
+    username: "ci_friend_" + randomBytes(5).toString("hex"),
+    password: randomBytes(24).toString("base64url"),
+  }, repository, now);
+  friendUserId = friendRegistration.participant.id;
+
+  const renamedNickname = "CI-Renamed-" + randomBytes(6).toString("hex");
+  const nicknameResult = await socialRepository.updateNickname(
+    { nickname: renamedNickname }, { userId: registeredUserId },
+  );
+  assert.equal(nicknameResult.nickname, renamedNickname);
+
+  await assert.rejects(
+    socialRepository.updateNickname({ nickname: "x" }, { userId: registeredUserId }),
+    { statusCode: 400 },
+  );
+
+  const nicknameSearch = await socialRepository.searchFriends(
+    { query: renamedNickname.slice(0, 9) }, { userId: friendUserId },
+  );
+  assert.ok(nicknameSearch.results.some(item => item.id === registeredUserId));
+
+  const concurrentRequests = await Promise.allSettled([1, 2].map(() =>
+    socialRepository.sendFriendRequest(
+      { participant_id: friendUserId }, { userId: registeredUserId },
+    )
+  ));
+  const winningRequests = concurrentRequests.filter(item => item.status === "fulfilled");
+  assert.equal(winningRequests.length, 1, "only one pending request may exist for a participant pair");
+  const socialRequestId = winningRequests[0].value.request_id;
+
+  const incomingRequests = await socialRepository.listFriendRequests(
+    { direction: "incoming" }, { userId: friendUserId },
+  );
+  assert.equal(incomingRequests.results.length, 1);
+  assert.equal(incomingRequests.results[0].id, socialRequestId);
+  assert.equal(incomingRequests.results[0].person.id, registeredUserId);
+
+  const outgoingRequests = await socialRepository.listFriendRequests(
+    { direction: "outgoing" }, { userId: registeredUserId },
+  );
+  assert.ok(outgoingRequests.results.some(item => item.id === socialRequestId));
+
+  await assert.rejects(
+    socialRepository.sendFriendRequest(
+      { participant_id: registeredUserId }, { userId: friendUserId },
+    ),
+    { statusCode: 409 },
+  );
+  await assert.rejects(
+    socialRepository.respondFriendRequest(
+      { request_id: socialRequestId, accept: true }, { userId: registeredUserId },
+    ),
+    { statusCode: 404 },
+  );
+
+  const accepted = await socialRepository.respondFriendRequest(
+    { request_id: socialRequestId, accept: true }, { userId: friendUserId },
+  );
+  assert.equal(accepted.status, "accepted");
+
+  const firstFriendList = await socialRepository.listFriends({}, { userId: registeredUserId });
+  const secondFriendList = await socialRepository.listFriends({}, { userId: friendUserId });
+  assert.ok(firstFriendList.results.some(item => item.id === friendUserId));
+  assert.ok(secondFriendList.results.some(item => item.id === registeredUserId));
+
+  const friendProfile = await socialRepository.getFriendProgress(
+    { participant_id: friendUserId }, { userId: registeredUserId },
+  );
+  assert.equal(friendProfile.person.id, friendUserId);
+  assert.equal(friendProfile.person.nickname, friendRegistration.participant.nickname);
+  assert.ok(Array.isArray(friendProfile.achievements));
+  await assert.rejects(
+    socialRepository.getFriendProgress(
+      { participant_id: friendUserId }, { userId: staffOnlyId },
+    ),
+    { statusCode: 403 },
+  );
+
+  const friendNotifications = await notificationsRepository.listOwnNotifications(
+    {}, { userId: friendUserId },
+  );
+  assert.ok(friendNotifications.notifications.some(item => item.type === "friend_request"));
+  const senderNotifications = await notificationsRepository.listOwnNotifications(
+    {}, { userId: registeredUserId },
+  );
+  assert.ok(senderNotifications.notifications.some(item => item.type === "friend_accepted"));
+
+  const ownAchievements = await socialRepository.getOwnAchievements({}, { userId: registeredUserId });
+  assert.ok(Array.isArray(ownAchievements.achievements));
+
+  console.log("progress: friend requests, friendship, protected profile and social notifications passed");
+
   console.log("progress: notification center and push subscription checks passed");
   console.log(JSON.stringify({
     integration: "passed",
@@ -412,6 +512,10 @@ try {
     notification_list_read_and_ownership: "passed",
     notification_preferences_and_admin_guard: "passed",
     push_subscription_save_remove: "passed",
+    friend_search_and_nickname_change: "passed",
+    concurrent_friend_request_uniqueness: "passed",
+    friend_acceptance_and_protected_profile: "passed",
+    social_notification_events: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -437,6 +541,27 @@ try {
       const requestUuid = new Uuid(requestId);
       await sql`DELETE FROM developer_request_replies WHERE request_id = ${requestUuid}`;
       await sql`DELETE FROM developer_requests WHERE id = ${requestUuid}`;
+    }
+    if (registeredUserId && friendUserId) {
+      const registeredUuid = new Uuid(registeredUserId);
+      const friendUuid = new Uuid(friendUserId);
+      await sql`DELETE FROM friend_requests
+        WHERE sender_id = ${registeredUuid} OR recipient_id = ${registeredUuid}
+           OR sender_id = ${friendUuid} OR recipient_id = ${friendUuid}`;
+      await sql`DELETE FROM participant_friends
+        WHERE user_low = ${registeredUuid} OR user_high = ${registeredUuid}
+           OR user_low = ${friendUuid} OR user_high = ${friendUuid}`;
+      await sql`DELETE FROM nickname_moderation_log
+        WHERE participant_id = ${registeredUuid} OR participant_id = ${friendUuid}`;
+      await sql`DELETE FROM notifications
+        WHERE user_id = ${registeredUuid} OR actor_id = ${registeredUuid}
+           OR user_id = ${friendUuid} OR actor_id = ${friendUuid}`;
+      await sql`DELETE FROM notification_preferences WHERE user_id = ${friendUuid}`;
+      await sql`DELETE FROM push_subscriptions WHERE user_id = ${friendUuid}`;
+      await sql`DELETE FROM auth_sessions WHERE user_id = ${friendUuid}`;
+      await sql`DELETE FROM auth_identity_keys WHERE user_id = ${friendUuid}`;
+      await sql`DELETE FROM participants WHERE id = ${friendUuid}`;
+      await sql`DELETE FROM accounts WHERE user_id = ${friendUuid}`;
     }
     if (registeredUserId) {
       const registeredUuid = new Uuid(registeredUserId);
