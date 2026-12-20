@@ -204,6 +204,14 @@ export function createYdbNotificationsRepository(sql) {
             WHERE user_id = ${userId}
           `;
         }
+        // The legacy settings screen also enabled administrator reply notices
+        // when a participant enabled either friend-notification checkbox.
+        if (value && ["friend_requests", "friend_accepted"].includes(key)) {
+          await tx`
+            UPDATE notification_preferences SET developer_replies = ${true}, updated_at = ${now}
+            WHERE user_id = ${userId}
+          `;
+        }
         return { success: true, preferences: mapPreferences(await ensurePreferences(tx, userId)) };
       });
     },
