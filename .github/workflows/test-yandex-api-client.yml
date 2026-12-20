@@ -7,6 +7,8 @@ on:
     paths:
       - "api-client.js"
       - "api-client.test.js"
+      - "notifications-yandex.js"
+      - "notifications-yandex.test.js"
       - ".github/workflows/test-yandex-api-client.yml"
   workflow_dispatch:
 
@@ -27,4 +29,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run adapter tests
-        run: node --test api-client.test.js
+        run: node --test api-client.test.js notifications-yandex.test.js && node --check notifications-yandex.js
