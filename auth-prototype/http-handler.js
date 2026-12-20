@@ -51,6 +51,12 @@ const ROUTE_METHODS = new Map([
   ["/support/requests", ["GET", "POST"]],
   ["/support/admin/requests", ["GET", "PATCH"]],
   ["/support/admin/replies", ["POST"]],
+  ["/notifications", ["GET"]],
+  ["/notifications/read", ["POST"]],
+  ["/notifications/read-all", ["POST"]],
+  ["/notifications/preferences", ["GET", "PATCH"]],
+  ["/notifications/push-subscriptions", ["POST"]],
+  ["/notifications/push-subscriptions/remove", ["POST"]],
 ]);
 
 function httpError(message, statusCode) {
@@ -210,6 +216,7 @@ export function createAuthHttpHandler(repository, options = {}) {
     : null;
   const economyRepository = options.economyRepository ?? null;
   const supportRepository = options.supportRepository ?? null;
+  const notificationsRepository = options.notificationsRepository ?? null;
 
   return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
@@ -358,6 +365,43 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
+      }
+
+      if (path === "/notifications" || path.startsWith("/notifications/")) {
+        if (!notificationsRepository) throw httpError("Сервис уведомлений временно недоступен.", 503);
+        const isWrite = method === "POST" || method === "PATCH";
+        const identity = isWrite
+          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          : await cookieIdentity(event, repository);
+        const principal = { userId: identity.user_id };
+        if (path === "/notifications" && method === "GET") {
+          await enforceRateLimit("notificationsRead", { userId: identity.user_id });
+          return response(200, await notificationsRepository.listOwnNotifications({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/read" && method === "POST") {
+          await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
+          return response(200, await notificationsRepository.markNotificationRead(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/read-all" && method === "POST") {
+          await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
+          return response(200, await notificationsRepository.markAllNotificationsRead({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/preferences" && method === "GET") {
+          await enforceRateLimit("notificationsRead", { userId: identity.user_id });
+          return response(200, await notificationsRepository.getPreferences({}, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/preferences" && method === "PATCH") {
+          await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
+          return response(200, await notificationsRepository.updatePreference(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/push-subscriptions" && method === "POST") {
+          await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
+          return response(201, await notificationsRepository.savePushSubscription(body, principal), origin, allowedOrigins);
+        }
+        if (path === "/notifications/push-subscriptions/remove" && method === "POST") {
+          await enforceRateLimit("notificationsWrite", { userId: identity.user_id });
+          return response(200, await notificationsRepository.removePushSubscription(body, principal), origin, allowedOrigins);
+        }
       }
 
       if (path.startsWith("/support/")) {
