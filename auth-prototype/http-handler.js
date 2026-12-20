@@ -414,7 +414,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         }
       }
 
-      if (path.startsWith("/social/friends")) {
+      if (path.startsWith("/social/")) {
         if (!socialRepository) throw httpError("Сервис друзей временно недоступен.", 503);
         const isWrite = method === "POST";
         const identity = isWrite
