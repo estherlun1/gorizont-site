@@ -28,6 +28,9 @@ jobs:
       YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
       AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
       APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
+      AVATAR_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AVATAR_RUNTIME_SERVICE_ACCOUNT_ID }}
+      AVATAR_STORAGE_BUCKET: gorizont-avatars
+      AVATAR_PUBLIC_BASE_URL: https://storage.yandexcloud.net/gorizont-avatars
       API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
       AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
       AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
@@ -45,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$YDB_RUNTIME_ACL_APPROVED" == "true" ]] || { echo "::error::YDB_RUNTIME_ACL_APPROVED must be true only after per-table Auth/App grants and App SELECT accounts denial have been verified."; exit 1; }
-          for item in AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
+          for item in AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID AVATAR_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
             [[ -n "${!item:-}" ]] || { echo "::error::Missing repository variable: $item"; exit 1; }
           done
           [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
@@ -73,14 +76,19 @@ jobs:
           mkdir -p dist
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/auth-index.js
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/api-index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/app-index.js
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" avatar-function/index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/avatar-index.js
           printf '{"type":"module","private":true}\n' > dist/package.json
           mkdir -p "$RUNNER_TEMP/auth-fn" "$RUNNER_TEMP/app-fn"
+          mkdir -p "$RUNNER_TEMP/avatar-fn"
           cp dist/auth-index.js "$RUNNER_TEMP/auth-fn/index.js"
           cp dist/app-index.js "$RUNNER_TEMP/app-fn/index.js"
+          cp dist/avatar-index.js "$RUNNER_TEMP/avatar-fn/index.js"
           cp dist/package.json "$RUNNER_TEMP/auth-fn/package.json"
           cp dist/package.json "$RUNNER_TEMP/app-fn/package.json"
+          cp dist/package.json "$RUNNER_TEMP/avatar-fn/package.json"
           (cd "$RUNNER_TEMP/auth-fn" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-auth.zip" .)
           (cd "$RUNNER_TEMP/app-fn" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-app.zip" .)
+          (cd "$RUNNER_TEMP/avatar-fn" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-avatar.zip" .)
           for file in dist/gorizont-*.zip; do
             size=$(stat -c %s "$file")
             echo "$(basename "$file"): $size bytes"
@@ -190,6 +198,7 @@ jobs:
           for function_id in "$AUTH_FUNCTION_ID" "$APP_FUNCTION_ID"; do
             yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$function_id" --role functions.functionInvoker --subject "serviceAccount:$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
           done
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$AVATAR_FUNCTION_ID" --role functions.functionInvoker --subject "serviceAccount:$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"
 
       - name: Deploy Auth and App API function versions
         shell: bash
