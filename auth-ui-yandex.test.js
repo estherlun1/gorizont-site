@@ -24,6 +24,16 @@ test("Yandex auth UI module parses and does not import Supabase", () => {
   assert.doesNotThrow(() => new vm.Script(source, { filename: "auth-ui-yandex.js" }));
 });
 
+test("Yandex auth UI synchronizes the account controls and staff/participant profile", () => {
+  assert.match(ui, /function renderAccountChrome/);
+  assert.match(ui, /menuAccountGreeting/);
+  assert.match(ui, /Мой профиль/);
+  assert.match(ui, /Привет, /);
+  assert.match(ui, /renderAccountChrome\(currentUser\)/);
+  assert.match(ui, /renderAccountChrome\(null\)/);
+  assert.match(apiClient, /participant: payload\.participant \?\? null/);
+  assert.match(apiClient, /staff: payload\.staff \?\? null/);
+});
 test("Yandex auth UI uses Yandex endpoints for registration, login and password recovery", () => {
   for (const method of [
     "register", "login", "me", "logout", "changeTemporaryPassword",
