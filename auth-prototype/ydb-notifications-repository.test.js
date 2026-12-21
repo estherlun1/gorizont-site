@@ -73,8 +73,8 @@ test("marking one notification read only updates a matching owned notification",
 
 test("mark all read is scoped to the current account and skips empty updates", async () => {
   const mock = createMockSql(queryText => {
-    if (queryText.includes("COUNT(*) AS unread_count")) return result([{ unread_count: 0 }]);
-    throw new Error("No update should be issued");
+    if (queryText.includes("SELECT id FROM notifications VIEW idx_notifications_user_created")) return result([]);
+    throw new Error("No update should be issued for an empty unread set");
   });
   const repository = createYdbNotificationsRepository(mock.sql);
   const response = await repository.markAllNotificationsRead({}, { userId: USER_ID });
