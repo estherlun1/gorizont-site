@@ -188,12 +188,13 @@ export function createApiClient({
       }
       const send = async () => {
         const token = await ensureCsrfToken();
+        const headers = new Headers({
+          "Content-Type": "image/webp",
+          "X-CSRF-Token": token,
+        });
         return fetchImpl(`${base}/profile/me/avatar`, {
           method: "POST",
-          headers: {
-            "Content-Type": "image/webp",
-            "X-CSRF-Token": token,
-          },
+          headers,
           credentials: "include",
           cache: "no-store",
           body: blob,
