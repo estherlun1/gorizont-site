@@ -249,7 +249,7 @@ export function createYdbEconomyRepository(sql) {
         const cost = getHintCost(hintNumber);
         const balanceRow = firstRow(await tx`
           SELECT COALESCE(SUM(amount), 0) AS balance
-          FROM point_transactions
+          FROM point_transactions VIEW idx_point_transactions_participant_created
           WHERE participant_id = ${participantId} AND wallet_type = ${"regular"}
         `);
         const balance = Number(balanceRow?.balance ?? 0);
@@ -426,7 +426,7 @@ export function createYdbEconomyRepository(sql) {
       `;
       const balanceResult = await sql`
         SELECT participant_id, wallet_type, SUM(amount) AS balance
-        FROM point_transactions
+        FROM point_transactions VIEW idx_point_transactions_participant_created
         GROUP BY participant_id, wallet_type
       `;
       const staffRows = staffResult?.[0] ?? [];
@@ -635,7 +635,7 @@ export function createYdbEconomyRepository(sql) {
       const result = await sql`
         SELECT id, amount, wallet_type, transaction_type, description,
                created_at, created_by
-        FROM point_transactions
+        FROM point_transactions VIEW idx_point_transactions_participant_created
         WHERE participant_id = ${participantId}
         ORDER BY created_at DESC
         LIMIT 5000
@@ -803,7 +803,7 @@ export function createYdbEconomyRepository(sql) {
       // 200-row history page. The profile must never show a truncated balance.
       const balanceResult = await sql`
         SELECT wallet_type, SUM(amount) AS balance
-        FROM point_transactions
+        FROM point_transactions VIEW idx_point_transactions_participant_created
         WHERE participant_id = ${participantId}
         GROUP BY wallet_type
       `;
@@ -816,7 +816,7 @@ export function createYdbEconomyRepository(sql) {
       }
       const result = await sql`
         SELECT id, amount, wallet_type, transaction_type, description, created_at
-        FROM point_transactions
+        FROM point_transactions VIEW idx_point_transactions_participant_created
         WHERE participant_id = ${participantId}
         ORDER BY created_at DESC
         LIMIT 200
@@ -873,7 +873,7 @@ export function createYdbEconomyRepository(sql) {
 
         const balanceRow = firstRow(await tx`
           SELECT COALESCE(SUM(amount), 0) AS balance
-          FROM point_transactions
+          FROM point_transactions VIEW idx_point_transactions_participant_created
           WHERE participant_id = ${participantId} AND wallet_type = ${"regular"}
         `);
         const balance = Number(balanceRow?.balance ?? 0);
