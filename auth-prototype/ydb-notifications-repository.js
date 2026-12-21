@@ -163,7 +163,7 @@ export function createYdbNotificationsRepository(sql) {
         `);
         if (!existing || existing.read_at != null) return { success: true, updated: false };
         await tx`
-          UPDATE notifications VIEW idx_notifications_user_created SET read_at = ${new Date()}
+          UPDATE notifications SET read_at = ${new Date()}
           WHERE id = ${notificationId} AND user_id = ${userId}
         `;
         return { success: true, updated: true };
