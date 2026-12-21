@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **12**  
+Версия паспорта: **13**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -428,3 +428,41 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 - После уточнения фильтра диагностических сообщений следующая попытка должна сохранить безопасную часть ошибки impersonation. Для CI identity aje4mdjrgljil3vqn3p0 в manifest теперь точно указана требуемая привязка iam.serviceAccounts.tokenCreator к каждому из двух runtime service accounts, без выдачи роли на всю папку.
 
 **Итог раздела 15:** функциональная реализация support, in-app notifications и административного восстановления пароля в миграционной ветке полнее, чем отражалось в старом аудите. Главный блокер сейчас инфраструктурный: CI не может impersonate Auth/App, поэтому точечные YDB table ACL ещё не применены, Cloud Functions/API Gateway не развёрнуты, а сайт не переключён.
+
+
+---
+
+## 16. Подтверждена причина отказа impersonation — 21 декабря 2026 года
+
+Снимок ветки на момент проверки: `8ed35861a63be939340721e50e338abf6b2d8a0d`.
+
+### 16.1. YDB runtime ACL audit #8
+
+- Run #8 / `50786396720` завершился **Failure**.
+- Read-only инвентаризация effective schema permissions завершилась успешно. Она не меняла права и не читала строки пользовательских таблиц.
+- На шаге impersonation оба запроса к IAM завершились `PermissionDenied`.
+- Безопасная часть ответа YC CLI указывает точную причину: CI service account `aje4mdjrgljil3vqn3p0` **hasn't permission to issue token** для:
+  - Auth runtime `ajemq3g7s6634k97a231`;
+  - App runtime `ajepu2gibl0v08v4kvjs`.
+- Это подтверждает, что предложенная ранее роль `iam.serviceAccounts.tokenCreator` требуется на каждом из двух целевых service accounts. Это уже не предположение о проблеме CLI или YDB endpoint: отказ происходит в IAM при попытке получить impersonated token.
+- Положительные и отрицательные SELECT-проверки под Auth/App runtime не состоялись, потому что токены runtime identities не были выданы. Поэтому table-level ACL по-прежнему не приняты.
+
+### 16.2. Что требуется сделать в Yandex Cloud
+
+Добавить две additive access bindings:
+- На ресурс Auth runtime `ajemq3g7s6634k97a231`: субъект service account `aje4mdjrgljil3vqn3p0`, роль `iam.serviceAccounts.tokenCreator`.
+- На ресурс App runtime `ajepu2gibl0v08v4kvjs`: тот же субъект `aje4mdjrgljil3vqn3p0`, та же роль `iam.serviceAccounts.tokenCreator`.
+
+Для CLI допустима команда `yc iam service-account add-access-binding <TARGET_SERVICE_ACCOUNT_ID> --role iam.serviceAccounts.tokenCreator --service-account-id aje4mdjrgljil3vqn3p0` отдельно для каждого ресурса. Использовать именно `add-access-binding`, не `set-access-bindings`: последняя команда перезаписывает существующие привязки. Пользователю, выполняющему изменение IAM, требуется право администрировать доступ к соответствующим service accounts.
+
+Не назначать эту роль на папку или весь облачный каталог и не добавлять общий IAM admin.
+
+### 16.3. Следующая проверка и состояние
+
+- После назначения двух привязок повторить только read-only workflow YDB runtime ACL audit.
+- Если impersonation пройдёт, проверить positive SELECT для Auth/App и обязательный запрет App runtime на `accounts`, `auth_identity_keys`, `password_reset_requests`, `nickname_blocklist`.
+- Только после успешного аудита отдельно запускать gated workflow применения ACL на `gorizont-test`, затем gated test deployment.
+- IAM/Object Storage read-only audit #12 / `50786427693` завершился **Success**; новых изменений IAM или bucket permissions в этом аудите не было.
+- Run #8 и IAM audit #12 не изменяли YDB permissions, пользовательские данные или production. Cloud Functions/API Gateway по-прежнему не развёрнуты; production продолжает работать через Supabase.
+
+**Итог раздела 16:** причина блокировки установлена точно — CI service account не имеет права выпускать токены от имени Auth/App runtime. Следующий необходимый шаг — две точечные IAM-привязки; после этого можно повторно проверить фактический runtime-доступ и продолжить test deployment.
