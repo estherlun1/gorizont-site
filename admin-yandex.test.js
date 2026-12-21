@@ -13,19 +13,19 @@ const [html, legacyAdminHtml, apiClient, handler, authRepository, economyReposit
 ]);
 
 test("legacy admin URL redirects only inside the explicit Yandex preview", () => {
-  const script = legacyAdminHtml.match(/<script>([\s\S]*?)<\/script>/i);
+  const script = legacyAdminHtml.match(/<script>([\\s\\S]*?)<\\/script>/i);
   assert.ok(script, "early preview routing script exists");
-  assert.match(script[1], /auth_backend/);
-  assert.match(script[1], /gorizont-auth-backend-preview/);
-  assert.match(script[1], /admin-yandex\.html/);
-  assert.match(script[1], /location\.replace/);
-  assert.match(script[1], /if \(yandexPreview\)/);
-  assert.match(legacyAdminHtml, /createClient/);
-  assert.match(script[1], /location\\.replace/);
-  assert.match(script[1], /if \\(yandexPreview\\)/);
-  assert.match(legacyAdminHtml, /createClient/);
+  for (const fragment of [
+    "auth_backend",
+    "gorizont-auth-backend-preview",
+    "admin-yandex.html",
+    "location.replace",
+    "if (yandexPreview)",
+  ]) {
+    assert.ok(script[1].includes(fragment), "redirect script includes " + fragment);
+  }
+  assert.ok(legacyAdminHtml.includes("createClient"), "legacy Supabase admin remains for production");
 });
-
 test("Yandex admin page module parses", () => {
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/i);
   assert.ok(match, "module script exists");
