@@ -21,6 +21,9 @@ test("test-stack deployment requires explicit approval and is locked to the test
 test("deployment uses distinct Auth/App runtime variables and a dedicated Gateway invoker", () => {
   assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
   assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /AVATAR_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_AVATAR_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /Verify service-account use and runtime impersonation[\s\S]*?AVATAR_RUNTIME_SERVICE_ACCOUNT_ID:/);
+  assert.match(deploy, /--service-account-id "\$AVATAR_RUNTIME_SERVICE_ACCOUNT_ID"/);
   assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: \$\{\{ vars\.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID \}\}/);
   assert.match(deploy, /functions\.functionInvoker/);
   assert.match(deploy, /--service-account-id "\$AUTH_RUNTIME_SERVICE_ACCOUNT_ID"/);
@@ -31,12 +34,14 @@ test("deployment uses distinct Auth/App runtime variables and a dedicated Gatewa
 
 test("test gateway is created once after functions and no missing resource output is referenced", () => {
   assert.equal((deploy.match(/name: Create or update the private test API Gateway/g) || []).length, 1);
-  assert.ok(deploy.indexOf("name: Deploy Auth and App API function versions") <
+  assert.ok(deploy.indexOf("name: Deploy Auth, App API and Avatar function versions") <
             deploy.indexOf("name: Create or update the private test API Gateway"));
   assert.ok(deploy.indexOf("name: Create or update the private test API Gateway") <
-            deploy.indexOf("name: Smoke-test Auth and App API routing"));
+            deploy.indexOf("name: Smoke-test Auth, App API and private Avatar routing"));
   assert.doesNotMatch(deploy, /steps\.resources\.outputs\.gateway_id/);
   assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: \$\{\{ vars\.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /avatar_private_status/);
+  assert.match(deploy, /AVATAR_FUNCTION_ID: \$\{\{ steps\.resources\.outputs\.avatar_function_id \}\}/);
 });
 
 test("deployment avoids paid Lockbox and uses masked GitHub secrets for HMAC keys", () => {
