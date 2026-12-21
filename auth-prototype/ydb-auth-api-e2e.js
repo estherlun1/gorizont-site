@@ -42,10 +42,16 @@ function textValue(value) {
     ? new TextDecoder().decode(value) : String(value);
 }
 
-async function request(path, { method = "GET", body, cookie, csrfToken } = {}) {
-  const headers = { Origin: allowedOrigin };
+async function request(path, {
+  method = "GET", body, cookie, csrfToken, testSession, extraHeaders = {},
+} = {}) {
+  const headers = { Origin: allowedOrigin, ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (cookie) headers.Cookie = cookie;
+  if (testSession) {
+    headers.Authorization = "Bearer " + testSession.access_token;
+    headers["X-Gorizont-Refresh-Token"] = testSession.refresh_token;
+  }
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
   const response = await fetch(gatewayBaseUrl + path, {
@@ -159,7 +165,56 @@ try {
   assert.equal(typeof login.data?.csrf_token, "string");
   let cookie = cookiesFrom(login.response);
   let csrfToken = login.data.csrf_token;
-  console.log("progress: login issued secure access and refresh cookies");
+  assert.ok(login.data?.test_session?.access_token, "Yandex test login must return an isolated bearer session.");
+  assert.ok(login.data?.test_session?.refresh_token, "Yandex test login must return an isolated refresh token.");
+  let testSession = login.data.test_session;
+  console.log("progress: login issued secure cookies and isolated browser bearer session");
+
+  async function assertBrowserPreflight(path, method) {
+    const preflight = await fetch(gatewayBaseUrl + path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: allowedOrigin,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "authorization,x-gorizont-refresh-token,x-csrf-token,content-type",
+      },
+      redirect: "error",
+    });
+    assert.equal(preflight.status, 204, "Browser CORS preflight failed for " + path + ": " + await preflight.text());
+    assert.equal(preflight.headers.get("access-control-allow-origin"), allowedOrigin);
+    assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
+    const permitted = String(preflight.headers.get("access-control-allow-headers") || "").toLowerCase();
+    for (const header of ["authorization", "x-gorizont-refresh-token", "x-csrf-token", "content-type"]) {
+      assert.ok(permitted.includes(header), "CORS does not allow " + header + " for " + path);
+    }
+  }
+
+  // These preflights mirror a browser fetch to the cross-origin Yandex API.
+  // GETs carry Authorization and refresh headers; writes additionally carry CSRF.
+  for (const [path, method] of [
+    ["/api/v1/economy/me/transactions", "GET"],
+    ["/api/v1/social/friends", "GET"],
+    ["/api/v1/social/friends/requests/incoming", "GET"],
+    ["/api/v1/social/achievements", "GET"],
+    ["/api/v1/notifications", "GET"],
+    ["/api/v1/economy/achievement", "POST"],
+    ["/api/v1/economy/admin/award", "POST"],
+    ["/api/v1/profile/me/avatar", "POST"],
+  ]) {
+    await assertBrowserPreflight(path, method);
+  }
+  console.log("progress: App API and Auth browser CORS preflights passed");
+
+  // Use bearer-only requests with no Cookie header to reproduce the test-site
+  // browser session when third-party cookies are blocked or omitted.
+  const browserMe = await request("/api/v1/auth/me", { testSession });
+  assert.equal(browserMe.response.status, 200, "Bearer-only /auth/me must restore: " + browserMe.raw);
+  assert.equal(browserMe.data?.user?.participant?.id, syntheticUserId);
+
+  const browserCsrf = await request("/api/v1/auth/csrf", { testSession });
+  assert.equal(browserCsrf.response.status, 200, "Bearer-only CSRF restoration failed: " + browserCsrf.raw);
+  csrfToken = browserCsrf.data.csrf_token;
+  console.log("progress: bearer-only session survives page navigation without cookies");
 
   const me = await request("/api/v1/auth/me", { cookie });
   assert.equal(me.response.status, 200, "Authenticated /auth/me must return HTTP 200: " + me.raw);
@@ -178,75 +233,75 @@ try {
   csrfToken = csrf.data.csrf_token;
   console.log("progress: CSRF token restore after page reload passed");
 
-  const appProfile = await request("/api/v1/profile/me", { cookie });
+  const appProfile = await request("/api/v1/profile/me", { testSession });
   assert.equal(appProfile.response.status, 200, "App API profile must return HTTP 200: " + appProfile.raw);
   assert.equal(appProfile.data?.success, true);
   assert.equal(appProfile.data?.profile?.id, syntheticUserId);
 
-  const transactions = await request("/api/v1/economy/me/transactions", { cookie });
+  const transactions = await request("/api/v1/economy/me/transactions", { testSession });
   assert.equal(transactions.response.status, 200, "Own economy history must return HTTP 200: " + transactions.raw);
   assert.equal(transactions.data?.success, true);
   assert.ok(Array.isArray(transactions.data?.transactions));
   assert.equal(typeof transactions.data?.balance, "number");
 
-  const stereograms = await request("/api/v1/economy/stereograms/progress", { cookie });
+  const stereograms = await request("/api/v1/economy/stereograms/progress", { testSession });
   assert.equal(stereograms.response.status, 200, "Stereogram progress must return HTTP 200: " + stereograms.raw);
   assert.equal(stereograms.data?.success, true);
   assert.ok(Array.isArray(stereograms.data?.completed_images));
 
-  const notifications = await request("/api/v1/notifications", { cookie });
+  const notifications = await request("/api/v1/notifications", { testSession });
   assert.equal(notifications.response.status, 200, "Notification list must return HTTP 200: " + notifications.raw);
   assert.equal(notifications.data?.success, true);
   assert.ok(Array.isArray(notifications.data?.notifications));
 
-  const unread = await request("/api/v1/notifications/unread-count", { cookie });
+  const unread = await request("/api/v1/notifications/unread-count", { testSession });
   assert.equal(unread.response.status, 200, "Unread count must return HTTP 200: " + unread.raw);
   assert.equal(unread.data?.success, true);
   assert.equal(typeof unread.data?.unread_count, "number");
 
-  const preferences = await request("/api/v1/notifications/preferences", { cookie });
+  const preferences = await request("/api/v1/notifications/preferences", { testSession });
   assert.equal(preferences.response.status, 200, "Notification preferences must return HTTP 200: " + preferences.raw);
   assert.equal(preferences.data?.success, true);
   assert.equal(typeof preferences.data?.preferences?.friend_requests, "boolean");
 
   const preferenceUpdate = await request("/api/v1/notifications/preferences", {
     method: "PATCH",
-    cookie,
+    testSession,
     csrfToken,
     body: { key: "friend_requests", value: false },
   });
   assert.equal(preferenceUpdate.response.status, 200, "CSRF-protected preference update must return HTTP 200: " + preferenceUpdate.raw);
 
-  const updatedPreferences = await request("/api/v1/notifications/preferences", { cookie });
+  const updatedPreferences = await request("/api/v1/notifications/preferences", { testSession });
   assert.equal(updatedPreferences.response.status, 200);
   assert.equal(updatedPreferences.data?.preferences?.friend_requests, false);
 
-  const friends = await request("/api/v1/social/friends", { cookie });
+  const friends = await request("/api/v1/social/friends", { testSession });
   assert.equal(friends.response.status, 200, "Friend list must return HTTP 200: " + friends.raw);
   assert.equal(friends.data?.success, true);
   assert.ok(Array.isArray(friends.data?.results));
 
-  const incoming = await request("/api/v1/social/friends/requests/incoming", { cookie });
+  const incoming = await request("/api/v1/social/friends/requests/incoming", { testSession });
   assert.equal(incoming.response.status, 200, "Incoming friend requests must return HTTP 200: " + incoming.raw);
   assert.equal(incoming.data?.success, true);
 
-  const outgoing = await request("/api/v1/social/friends/requests/outgoing", { cookie });
+  const outgoing = await request("/api/v1/social/friends/requests/outgoing", { testSession });
   assert.equal(outgoing.response.status, 200, "Outgoing friend requests must return HTTP 200: " + outgoing.raw);
   assert.equal(outgoing.data?.success, true);
 
-  const achievements = await request("/api/v1/social/achievements", { cookie });
+  const achievements = await request("/api/v1/social/achievements", { testSession });
   assert.equal(achievements.response.status, 200, "Achievement list must return HTTP 200: " + achievements.raw);
   assert.equal(achievements.data?.success, true);
   assert.ok(Array.isArray(achievements.data?.achievements));
 
-  const supportBefore = await request("/api/v1/support/requests", { cookie });
+  const supportBefore = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);
   assert.equal(supportBefore.data?.success, true);
   assert.ok(Array.isArray(supportBefore.data?.requests));
 
   const supportCreate = await request("/api/v1/support/requests", {
     method: "POST",
-    cookie,
+    testSession,
     csrfToken,
     body: {
       category: "question",
@@ -259,45 +314,47 @@ try {
   const supportRequestId = supportCreate.data?.request?.id;
   assert.match(String(supportRequestId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 
-  const supportAfter = await request("/api/v1/support/requests", { cookie });
+  const supportAfter = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportAfter.response.status, 200);
   assert.ok(supportAfter.data?.requests?.some(item => item.id === supportRequestId));
 
-  const participantAdminList = await request("/api/v1/admin/participants", { cookie });
+  const participantAdminList = await request("/api/v1/admin/participants", { testSession });
   assert.equal(participantAdminList.response.status, 403, "Participant must not access the admin participant list: " + participantAdminList.raw);
 
-  const supportAdminList = await request("/api/v1/support/admin/requests", { cookie });
+  const supportAdminList = await request("/api/v1/support/admin/requests", { testSession });
   assert.equal(supportAdminList.response.status, 403, "Participant must not access the admin support queue: " + supportAdminList.raw);
 
   console.log("progress: App API profile, economy, notification, social and support routes passed");
 
   const refresh = await request("/api/v1/auth/refresh", {
     method: "POST",
-    cookie,
+    testSession,
     csrfToken,
     body: {},
   });
   assert.equal(refresh.response.status, 200, "Refresh must return HTTP 200: " + refresh.raw);
   assert.equal(refresh.data?.success, true);
   assert.equal(typeof refresh.data?.csrf_token, "string");
-  cookie = cookiesFrom(refresh.response);
+  assert.ok(refresh.data?.test_session?.access_token, "Bearer refresh must return a rotated access token.");
+  assert.ok(refresh.data?.test_session?.refresh_token, "Bearer refresh must return a rotated refresh token.");
+  testSession = refresh.data.test_session;
   csrfToken = refresh.data.csrf_token;
 
-  const afterRefresh = await request("/api/v1/auth/me", { cookie });
+  const afterRefresh = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterRefresh.response.status, 200, "Rotated session must remain valid: " + afterRefresh.raw);
   assert.equal(afterRefresh.data?.user?.participant?.id, syntheticUserId);
   console.log("progress: refresh rotation and new cookie pair passed");
 
   const logout = await request("/api/v1/auth/logout", {
     method: "POST",
-    cookie,
+    testSession,
     csrfToken,
     body: {},
   });
   assert.equal(logout.response.status, 200, "Logout must return HTTP 200: " + logout.raw);
   assert.equal(logout.data?.success, true);
 
-  const afterLogout = await request("/api/v1/auth/me", { cookie });
+  const afterLogout = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterLogout.response.status, 401, "Revoked session must return HTTP 401: " + afterLogout.raw);
   console.log("progress: logout revoked the session family");
 

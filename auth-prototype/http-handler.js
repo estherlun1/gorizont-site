@@ -232,21 +232,22 @@ function addTestBearerSessionCookies(event) {
   if (!accessToken && !refreshToken) return event;
 
   const cookieHeader = getHeader(headers, "cookie");
-  const cookies = Array.isArray(event?.cookies)
+  const existingCookies = Array.isArray(event?.cookies)
     ? [...event.cookies]
     : typeof cookieHeader === "string" && cookieHeader
       ? cookieHeader.split(";").map(value => value.trim()).filter(Boolean)
       : [];
-  const names = new Set(cookies.map(value => {
+  // In the isolated test stack, the explicitly supplied bearer session must
+  // override stale cookies left by an earlier login or failed token rotation.
+  const cookies = existingCookies.filter(value => {
     const separator = typeof value === "string" ? value.indexOf("=") : -1;
-    return separator > 0 ? value.slice(0, separator).trim() : "";
-  }));
-  if (accessToken && !names.has(ACCESS_COOKIE_NAME)) {
-    cookies.push(ACCESS_COOKIE_NAME + "=" + accessToken);
-  }
-  if (refreshToken && !names.has(REFRESH_COOKIE_NAME)) {
-    cookies.push(REFRESH_COOKIE_NAME + "=" + refreshToken);
-  }
+    const name = separator > 0 ? value.slice(0, separator).trim() : "";
+    if (accessToken && name === ACCESS_COOKIE_NAME) return false;
+    if (refreshToken && name === REFRESH_COOKIE_NAME) return false;
+    return true;
+  });
+  if (accessToken) cookies.push(ACCESS_COOKIE_NAME + "=" + accessToken);
+  if (refreshToken) cookies.push(REFRESH_COOKIE_NAME + "=" + refreshToken);
   return { ...event, cookies };
 }
 

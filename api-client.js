@@ -140,7 +140,7 @@ export function createApiClient({
     const response = await fetchImpl(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
       method: upperMethod,
       headers: requestHeaders,
-      credentials: "include",
+      credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -159,7 +159,7 @@ export function createApiClient({
     const response = await fetchImpl(`${base}/auth/csrf`, {
       method: "GET",
       headers: withTestSessionHeaders(new Headers()),
-      credentials: "include",
+      credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
     });
     const payload = await decode(response);
@@ -181,7 +181,7 @@ export function createApiClient({
         const response = await fetchImpl(`${base}/auth/refresh`, {
           method: "POST",
           headers: refreshHeaders,
-          credentials: "include",
+          credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
           body: "{}",
         });
@@ -255,7 +255,7 @@ export function createApiClient({
         return fetchImpl(`${base}/profile/me/avatar`, {
           method: "POST",
           headers: withTestSessionHeaders(headers),
-          credentials: "include",
+          credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
           body: blob,
         });

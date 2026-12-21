@@ -980,3 +980,60 @@ test("isolated test stack can authenticate bearer session headers when third-par
   assert.equal(restored.statusCode, 200);
   assert.equal(JSON.parse(restored.body).user.participant.nickname, "Tester");
 });
+
+
+test("test bearer session overrides stale cookies after a browser token rotation", async () => {
+  const password = "correct-horse-42";
+  const account = {
+    user_id: USER_ID, username: "test_kid",
+    password_hash: await bcrypt.hash(password, 4),
+    password_hash_scheme: "bcrypt", auth_state: "active", must_reset_password: false,
+  };
+  const sessions = new Map();
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findAccountByUsername(username) { return username === account.username ? account : null; },
+    async findParticipantById(id) {
+      return id === USER_ID ? {
+        id: USER_ID, full_name: "Test", nickname: "Tester",
+        username: "test_kid", status: "active",
+      } : null;
+    },
+    async findStaffProfileById() { return null; },
+    async createSessionPair(pair) {
+      sessions.set(pair.access.token_hash, {
+        token_type: "access", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.access.expires_at, revoked_at: null,
+      });
+      sessions.set(pair.refresh.token_hash, {
+        token_type: "refresh", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.refresh.expires_at, revoked_at: null,
+      });
+    },
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
+    async getAuthenticatedProfile(id) {
+      assert.equal(id, USER_ID);
+      return { participant: { id: USER_ID, nickname: "Tester" }, staff: null };
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, allowBearerTestSessions: true,
+  }));
+  const login = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password,
+  }));
+  const testSession = JSON.parse(login.body).test_session;
+  assert.ok(testSession?.access_token && testSession?.refresh_token);
+
+  const staleAccess = "s".repeat(43);
+  const staleRefresh = "t".repeat(64);
+  const restored = await handler(event("GET", "/auth/me", undefined, {
+    Authorization: "Bearer " + testSession.access_token,
+    "X-Gorizont-Refresh-Token": testSession.refresh_token,
+  }, [
+    "__Host-gorizont_access=" + staleAccess,
+    "__Host-gorizont_refresh=" + staleRefresh,
+  ]));
+  assert.equal(restored.statusCode, 200);
+  assert.equal(JSON.parse(restored.body).user.participant.nickname, "Tester");
+});

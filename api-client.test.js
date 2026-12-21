@@ -574,3 +574,51 @@ test("test bearer sessions rotate tokens on refresh and clear them on logout", a
   await api.logout();
   assert.equal(storage.getItem("gorizont-yandex-test-session-v1"), null);
 });
+
+
+test("Yandex test mode omits third-party cookies while authenticating with tab-scoped bearer session", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const session = {
+    access_token: "access-token-for-yandex-test-branch-123456",
+    refresh_token: "refresh-token-for-yandex-test-branch-123456789",
+  };
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-browser-token-123456789" });
+      }
+      if (String(url).endsWith("/auth/login")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-login-token-123456789", test_session: session });
+      }
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(200, { success: true, user: { participant: { id: "kid-1" }, staff: null } });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.login({ username: "kid", password: "secret" });
+  await api.me();
+  await api.myTransactions();
+  await api.updateNickname("НовыйНик");
+
+  assert.ok(calls.length >= 4);
+  for (const call of calls) {
+    assert.equal(call.options.credentials, "omit", "Test mode must not depend on cross-site cookies.");
+  }
+  const meCall = calls.find(call => call.url.endsWith("/auth/me"));
+  assert.equal(meCall.options.headers.get("Authorization"), "Bearer " + session.access_token);
+  assert.equal(meCall.options.headers.get("X-Gorizont-Refresh-Token"), session.refresh_token);
+  const writeCall = calls.find(call => call.url.endsWith("/auth/update-nickname"));
+  assert.equal(writeCall.options.headers.get("X-CSRF-Token"), "csrf-browser-token-123456789");
+});
