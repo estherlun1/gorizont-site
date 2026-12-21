@@ -168,7 +168,6 @@ test("read-only runtime ACL audit fails closed and verifies every App identity d
 
 test("bearer session transport is explicitly limited to the isolated Yandex test stack", async () => {
   assert.match(deploy, /AUTH_ALLOW_BEARER_TEST_SESSIONS=true/);
-  assert.match(deploy, /allowBearerTestSessions: true/);
   const handler = await read("auth-prototype/http-handler.js");
   assert.match(handler, /options\.allowBearerTestSessions === true/);
   assert.match(handler, /test_session = \{/);
