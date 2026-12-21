@@ -12,7 +12,10 @@ const [deploy, acl, manifest] = await Promise.all([
 test("test-stack deployment requires explicit approval and is locked to the test database", () => {
   assert.match(deploy, /confirm_test_deployment:/);
   assert.match(deploy, /default: false/);
-  assert.match(deploy, /if: inputs\.confirm_test_deployment == true/);
+  assert.ok(deploy.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_test_deployment == true"));
+  assert.ok(deploy.includes("github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-yandex-test-stack]')"));
+  assert.ok(deploy.includes("feat/yandex-serverless-migration"));
+  assert.ok(deploy.includes(".github/workflows/deploy-yandex-test-stack.yml"));
   assert.match(deploy, /gorizont-test/);
   assert.match(deploy, /etnofu6o1378vhl61amp/);
   assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
