@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 30
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
       YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
       AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
       APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
