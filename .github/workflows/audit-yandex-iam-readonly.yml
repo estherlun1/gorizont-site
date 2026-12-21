@@ -7,6 +7,10 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - ".github/workflows/audit-yandex-iam-readonly.yml"
+      - ".github/workflows/deploy-yandex-test-stack.yml"
+      - "avatar-function/**"
+      - "auth-prototype/avatar-storage.js"
+      - "docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"
 
 permissions:
   id-token: write
