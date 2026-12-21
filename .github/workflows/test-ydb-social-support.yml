@@ -17,6 +17,10 @@ on:
       - ".github/workflows/test-ydb-social-support.yml"
   workflow_dispatch:
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   integration:
     name: Focused YDB social and support integration
