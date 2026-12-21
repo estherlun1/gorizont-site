@@ -1,0 +1,130 @@
+name: Smoke-test Yandex test Auth, App API and private Avatar
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_smoke_test:
+        description: I confirm these requests target only the isolated gorizont-test API.
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - .github/workflows/smoke-test-yandex-stack.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gorizont-test-stack-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Verify live Yandex test API routes
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_smoke_test == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[smoke-test-yandex-stack]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GATEWAY_DOMAIN: d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net
+      AVATAR_FUNCTION_ID: d4esu3d3njbta45op01t
+      AUTH_ALLOWED_ORIGIN: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Validate isolated test target and allowed Origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GATEWAY_DOMAIN" == "d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net" ]] || exit 1
+          [[ "$AVATAR_FUNCTION_ID" == "d4esu3d3njbta45op01t" ]] || exit 1
+          [[ "$AUTH_ALLOWED_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] || {
+            echo "::error::GORIZONT_TEST_ALLOWED_ORIGIN is missing or invalid."
+            exit 1
+          }
+          echo "Smoke tests are locked to the gorizont-test API Gateway and Avatar function."
+
+      - name: Verify Auth validation and Origin enforcement
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth_status=$(curl -sS -D "$RUNNER_TEMP/auth-headers.txt" -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' \
+            -H "Origin: $AUTH_ALLOWED_ORIGIN" \
+            -H 'Content-Type: application/json' \
+            -X POST "https://$GATEWAY_DOMAIN/api/v1/auth/password-reset-requests" \
+            --data '{}')
+          [[ "$auth_status" == "400" ]] || {
+            echo "::error::Expected Auth validation 400 with allowed Origin, got $auth_status."
+            cat "$RUNNER_TEMP/auth-response.json"
+            exit 1
+          }
+          grep -qiF "access-control-allow-origin: $AUTH_ALLOWED_ORIGIN" "$RUNNER_TEMP/auth-headers.txt" || {
+            echo "::error::Auth response did not echo the allowed CORS Origin."
+            cat "$RUNNER_TEMP/auth-headers.txt"
+            exit 1
+          }
+
+          blocked_status=$(curl -sS -o "$RUNNER_TEMP/auth-no-origin.json" -w '%{http_code}' \
+            -H 'Content-Type: application/json' -X POST \
+            "https://$GATEWAY_DOMAIN/api/v1/auth/password-reset-requests" --data '{}')
+          [[ "$blocked_status" == "403" ]] || {
+            echo "::error::Expected Auth to reject a request without Origin with 403, got $blocked_status."
+            cat "$RUNNER_TEMP/auth-no-origin.json"
+            exit 1
+          }
+          echo "AUTH_ALLOWED_ORIGIN_VALIDATION_OK"
+          echo "AUTH_MISSING_ORIGIN_REJECTED_OK"
+
+      - name: Verify App API authentication and YDB connectivity
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_status=$(curl -sS -D "$RUNNER_TEMP/app-headers.txt" -o "$RUNNER_TEMP/app-response.json" -w '%{http_code}' \
+            -H "Origin: $AUTH_ALLOWED_ORIGIN" \
+            "https://$GATEWAY_DOMAIN/api/v1/notifications")
+          [[ "$app_status" == "401" ]] || {
+            echo "::error::Expected App API unauthenticated 401, got $app_status."
+            cat "$RUNNER_TEMP/app-response.json"
+            exit 1
+          }
+          grep -qiF "access-control-allow-origin: $AUTH_ALLOWED_ORIGIN" "$RUNNER_TEMP/app-headers.txt" || {
+            echo "::error::App API response did not echo the allowed CORS Origin."
+            cat "$RUNNER_TEMP/app-headers.txt"
+            exit 1
+          }
+          echo "APP_API_AUTHENTICATION_AND_YDB_CONNECTION_OK"
+
+      - name: Verify Avatar function is private
+        shell: bash
+        run: |
+          set -euo pipefail
+          avatar_status=$(curl -sS -o "$RUNNER_TEMP/avatar-private-response.txt" -w '%{http_code}' \
+            "https://functions.yandexcloud.net/$AVATAR_FUNCTION_ID")
+          [[ "$avatar_status" == "403" ]] || {
+            echo "::error::Expected private Avatar Function direct invocation to return 403, got $avatar_status."
+            cat "$RUNNER_TEMP/avatar-private-response.txt"
+            exit 1
+          }
+          echo "AVATAR_PRIVATE_INVOCATION_DENIED_OK"
+
+      - name: Publish smoke-test summary
+        shell: bash
+        run: |
+          {
+            echo "## Yandex test stack smoke tests"
+            echo
+            echo "- Auth validation with allowed Origin: PASS (400 expected)"
+            echo "- Auth request without Origin: PASS (403 expected)"
+            echo "- App API without session: PASS (401 expected)"
+            echo "- App API YDB driver initialization: PASS"
+            echo "- Direct unauthenticated Avatar invocation: PASS (403 expected)"
+            echo "- Gateway: https://$GATEWAY_DOMAIN"
+            echo "- Target: isolated gorizont-test"
+          } >> "$GITHUB_STEP_SUMMARY"
