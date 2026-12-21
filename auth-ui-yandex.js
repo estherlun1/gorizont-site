@@ -70,7 +70,37 @@ import { api } from "./api-client.js";
     passwordChangeForm = null;
   }
 
+  function renderAccountChrome(user) {
+    const participant = user?.participant ?? null;
+    const staff = user?.staff ?? null;
+    const signedIn = Boolean(participant || staff);
+    const label = participant?.nickname || participant?.username ||
+      staff?.display_name || staff?.role || "друг";
+    const mainOpener = $("campAuthOpen");
+    if (mainOpener) {
+      const arrow = mainOpener.querySelector(".arrow");
+      mainOpener.classList.toggle("is-authenticated", signedIn);
+      if (mainOpener.firstChild) {
+        mainOpener.firstChild.textContent = signedIn
+          ? "Мой профиль · " + label
+          : "создать аккаунт / войти ";
+      }
+      if (arrow) arrow.textContent = signedIn ? " ↗" : "→";
+    }
+    const menuAccount = $("menuAccount");
+    if (menuAccount) {
+      menuAccount.hidden = !signedIn;
+      const greeting = $("menuAccountGreeting");
+      if (greeting) {
+        const name = participant?.full_name || participant?.nickname ||
+          staff?.display_name || "друг";
+        greeting.textContent = "Привет, " + name.trim().split(/\\s+/)[0] + "!";
+      }
+    }
+  }
+
   function showLogin() {
+    renderAccountChrome(null);
     clearTransientForms();
     if (tabs) tabs.hidden = false;
     registerForm.hidden = true;
@@ -86,6 +116,7 @@ import { api } from "./api-client.js";
   }
 
   function showRegister() {
+    renderAccountChrome(null);
     clearTransientForms();
     if (tabs) tabs.hidden = false;
     registerForm.hidden = false;
@@ -160,6 +191,7 @@ import { api } from "./api-client.js";
 
   function showProfile(user) {
     currentUser = user || null;
+    renderAccountChrome(currentUser);
     const participant = currentUser?.participant ?? null;
     const staff = currentUser?.staff ?? null;
     const display = participant?.full_name || staff?.display_name || "Привет!";
