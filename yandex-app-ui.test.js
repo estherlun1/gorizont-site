@@ -40,6 +40,25 @@ test("Yandex notification UI uses Yandex API and listens for auth changes", () =
   assert.doesNotMatch(notificationsUi, /supabase|createClient|functions\/v1/i);
 });
 
+test("site access guard selects Yandex policy only in explicit preview mode", async () => {
+  const [router, legacy, yandex] = await Promise.all([
+    read("site-access-guard.js"),
+    read("site-access-guard-supabase.js"),
+    read("site-access-guard-yandex.js"),
+  ]);
+  assert.match(router, /auth_backend/);
+  assert.match(router, /site-access-guard-yandex\.js/);
+  assert.match(router, /site-access-guard-supabase\.js/);
+  assert.match(yandex, /api\.siteAccess\(/);
+  assert.match(yandex, /api\.me\(/);
+  assert.match(yandex, /closed_profile/);
+  assert.match(yandex, /winter_test/);
+  assert.match(yandex, /access_role !== "winter_test"/);
+  assert.match(yandex, /\["admin", "creator"\]/);
+  assert.doesNotMatch(yandex, /supabase|functions\/v1|createClient/i);
+  assert.match(legacy, /site-access-status/);
+});
+
 test("Yandex admin supports request status changes and replies", () => {
   assert.match(adminUi, /id="supportPanel"/);
   assert.match(adminUi, /api\.adminSupportRequests\(/);
