@@ -59,6 +59,8 @@ test("answers credentialed CORS preflight only for configured origins", async ()
   assert.equal(allowed.headers["access-control-allow-origin"], ALLOWED_ORIGIN);
   assert.equal(allowed.headers["access-control-allow-credentials"], "true");
   assert.match(allowed.headers["access-control-allow-headers"], /X-CSRF-Token/);
+  assert.match(allowed.headers["access-control-allow-headers"], /Authorization/);
+  assert.match(allowed.headers["access-control-allow-headers"], /X-Gorizont-Refresh-Token/);
   assert.match(allowed.headers["access-control-allow-methods"], /PATCH/);
   const denied = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: "https://attacker.example" }));
   assert.equal(denied.statusCode, 403);
@@ -922,4 +924,59 @@ test("admin password reset queue requires an administrator session and CSRF on c
   assert.equal(actions.length, 2);
   assert.equal(actions[1][0], "progress");
   assert.equal(actions[1][1].admin_id, USER_ID);
+});
+
+
+test("isolated test stack can authenticate bearer session headers when third-party cookies are unavailable", async () => {
+  const password = "correct-horse-42";
+  const account = {
+    user_id: USER_ID, username: "test_kid",
+    password_hash: await bcrypt.hash(password, 4),
+    password_hash_scheme: "bcrypt", auth_state: "active", must_reset_password: false,
+  };
+  const sessions = new Map();
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findAccountByUsername(username) { return username === account.username ? account : null; },
+    async findParticipantById(id) {
+      return id === USER_ID ? {
+        id: USER_ID, full_name: "Test", nickname: "Tester",
+        username: "test_kid", status: "active",
+      } : null;
+    },
+    async findStaffProfileById() { return null; },
+    async createSessionPair(pair) {
+      sessions.set(pair.access.token_hash, {
+        token_type: "access", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.access.expires_at, revoked_at: null,
+      });
+      sessions.set(pair.refresh.token_hash, {
+        token_type: "refresh", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.refresh.expires_at, revoked_at: null,
+      });
+    },
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
+    async getAuthenticatedProfile(id) {
+      assert.equal(id, USER_ID);
+      return { participant: { id: USER_ID, nickname: "Tester" }, staff: null };
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET,
+    allowBearerTestSessions: true,
+  }));
+  const login = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password,
+  }));
+  const payload = JSON.parse(login.body);
+  assert.equal(login.statusCode, 200);
+  assert.ok(payload.test_session.access_token);
+  assert.ok(payload.test_session.refresh_token);
+
+  const restored = await handler(event("GET", "/auth/me", undefined, {
+    Authorization: "Bearer " + payload.test_session.access_token,
+    "X-Gorizont-Refresh-Token": payload.test_session.refresh_token,
+  }));
+  assert.equal(restored.statusCode, 200);
+  assert.equal(JSON.parse(restored.body).user.participant.nickname, "Tester");
 });

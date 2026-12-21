@@ -97,3 +97,24 @@ test("Auth function hides YDB connection errors and still closes the driver", as
   assert.equal(closed, true);
   assert.equal(result.body.includes("sensitive"), false);
 });
+
+
+test("Auth function enables bearer sessions only when the isolated test flag is explicit", async () => {
+  let receivedOptions = null;
+  class FakeDriver { async ready() {} close() {} }
+  class FakeCredentialsProvider {}
+  const run = createAuthCloudFunctionHandler({
+    DriverClass: FakeDriver,
+    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
+    queryFactory() { return "sql"; },
+    repositoryFactory() { return {}; },
+    httpHandlerFactory(_repository, options) {
+      receivedOptions = options;
+      return async () => ({ statusCode: 200, body: "{}" });
+    },
+    env: { ...env, AUTH_ALLOW_BEARER_TEST_SESSIONS: "true" },
+  });
+  const result = await run(event, { token: { access_token: "iam-token" } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(receivedOptions.allowBearerTestSessions, true);
+});

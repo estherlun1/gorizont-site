@@ -519,12 +519,11 @@ import { api } from "./api-client.js";
       if (loginResult.must_change_password) {
         showTemporaryPasswordChange(payload.username, payload.password);
       } else {
-        let sessionUser = null;
-        try { sessionUser = await api.me(); } catch { /* use safe login payload */ }
-        showProfile(sessionUser || {
-          participant: loginResult.participant || null,
-          staff: loginResult.staff || null,
-        });
+        const sessionUser = await api.me();
+        if (!sessionUser?.participant && !sessionUser?.staff) {
+          throw new Error("Вход выполнен, но сессию не удалось восстановить. Попробуй войти ещё раз.");
+        }
+        showProfile(sessionUser);
         setStatus("Аккаунт создан. Добро пожаловать в Горизонт!");
         registerForm.reset();
       }
@@ -548,12 +547,11 @@ import { api } from "./api-client.js";
       if (result.must_change_password) {
         showTemporaryPasswordChange(username, password);
       } else {
-        let sessionUser = null;
-        try { sessionUser = await api.me(); } catch { /* use safe login payload */ }
-        showProfile(sessionUser || {
-          participant: result.participant || null,
-          staff: result.staff || null,
-        });
+        const sessionUser = await api.me();
+        if (!sessionUser?.participant && !sessionUser?.staff) {
+          throw new Error("Вход выполнен, но сессию не удалось восстановить. Попробуй войти ещё раз.");
+        }
+        showProfile(sessionUser);
         setStatus("Ты успешно вошёл в Горизонт!");
         loginForm.reset();
       }

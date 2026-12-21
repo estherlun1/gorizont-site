@@ -65,6 +65,8 @@ export function createAuthCloudFunctionHandler({
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
+        ...(env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true"
+          ? { allowBearerTestSessions: true } : {}),
       });
       return await httpHandler(event, context);
     } catch {

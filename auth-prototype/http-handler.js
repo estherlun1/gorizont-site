@@ -162,7 +162,7 @@ function response(statusCode, payload, origin = "", allowedOrigins = [], cookies
     headers["access-control-allow-origin"] = origin;
     headers["access-control-allow-credentials"] = "true";
     headers["access-control-allow-methods"] = "GET, POST, PATCH, OPTIONS";
-    headers["access-control-allow-headers"] = "Content-Type, X-CSRF-Token";
+    headers["access-control-allow-headers"] = "Content-Type, X-CSRF-Token, Authorization, X-Gorizont-Refresh-Token";
     headers["access-control-max-age"] = "600";
   }
   const result = { statusCode, headers, body: JSON.stringify(payload) };
@@ -219,6 +219,37 @@ async function activeIdentityForRefreshToken(token, repository, now = new Date()
   return { user_id: session.user_id, session_id: session.session_id };
 }
 
+function addTestBearerSessionCookies(event) {
+  const headers = event?.headers ?? {};
+  const authorization = getHeader(headers, "authorization");
+  const refreshHeader = getHeader(headers, "x-gorizont-refresh-token");
+  const accessMatch = typeof authorization === "string"
+    ? authorization.match(/^Bearer\s+([A-Za-z0-9_-]{20,200})$/i)
+    : null;
+  const refreshToken = typeof refreshHeader === "string" &&
+    /^[A-Za-z0-9_-]{20,200}$/.test(refreshHeader) ? refreshHeader : null;
+  const accessToken = accessMatch?.[1] ?? null;
+  if (!accessToken && !refreshToken) return event;
+
+  const cookieHeader = getHeader(headers, "cookie");
+  const cookies = Array.isArray(event?.cookies)
+    ? [...event.cookies]
+    : typeof cookieHeader === "string" && cookieHeader
+      ? cookieHeader.split(";").map(value => value.trim()).filter(Boolean)
+      : [];
+  const names = new Set(cookies.map(value => {
+    const separator = typeof value === "string" ? value.indexOf("=") : -1;
+    return separator > 0 ? value.slice(0, separator).trim() : "";
+  }));
+  if (accessToken && !names.has(ACCESS_COOKIE_NAME)) {
+    cookies.push(ACCESS_COOKIE_NAME + "=" + accessToken);
+  }
+  if (refreshToken && !names.has(REFRESH_COOKIE_NAME)) {
+    cookies.push(REFRESH_COOKIE_NAME + "=" + refreshToken);
+  }
+  return { ...event, cookies };
+}
+
 async function cookieIdentity(event, repository, { allowRefresh = false } = {}) {
   const cookies = readAuthCookies(event);
   if (cookies.accessToken) {
@@ -269,6 +300,7 @@ export function createAuthHttpHandler(repository, options = {}) {
     : new Set(options.allowedRoutes);
 
   return async function authHttpHandler(event, context) {
+    if (options.allowBearerTestSessions === true) event = addTestBearerSessionCookies(event);
     const origin = getHeader(event?.headers, "origin");
     const method = getMethod(event);
     if (method === "OPTIONS") {
@@ -321,14 +353,23 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (!result.session) return response(200, result, origin, allowedOrigins);
         const identity = await validateAccessToken(result.session.access_token, repository);
         const csrfToken = createCsrfToken(identity.session_id, csrfSecret);
-        return response(200, {
+        const loginPayload = {
           success: true,
           message: result.message,
           participant: result.participant,
           staff: result.staff,
           expires_in: result.session.expires_in,
           csrf_token: csrfToken,
-        }, origin, allowedOrigins, sessionCookies(
+        };
+        // Only the isolated Yandex test stack enables this non-cookie transport.
+        // Production keeps opaque session tokens in HttpOnly cookies.
+        if (options.allowBearerTestSessions === true) {
+          loginPayload.test_session = {
+            access_token: result.session.access_token,
+            refresh_token: result.session.refresh_token,
+          };
+        }
+        return response(200, loginPayload, origin, allowedOrigins, sessionCookies(
           result.session.access_token, result.session.refresh_token,
         ));
       }
@@ -344,9 +385,17 @@ export function createAuthHttpHandler(repository, options = {}) {
         const rotated = await refreshSession(cookies.refreshToken, repository);
         const nextIdentity = await validateAccessToken(rotated.access_token, repository);
         const csrfToken = createCsrfToken(nextIdentity.session_id, csrfSecret);
-        return response(200, {
+        const refreshPayload = {
           success: true, expires_in: rotated.expires_in, csrf_token: csrfToken,
-        }, origin, allowedOrigins, sessionCookies(rotated.access_token, rotated.refresh_token));
+        };
+        if (options.allowBearerTestSessions === true) {
+          refreshPayload.test_session = {
+            access_token: rotated.access_token,
+            refresh_token: rotated.refresh_token,
+          };
+        }
+        return response(200, refreshPayload, origin, allowedOrigins,
+          sessionCookies(rotated.access_token, rotated.refresh_token));
       }
       if (path === "/auth/logout") {
         const cookies = readAuthCookies(event);

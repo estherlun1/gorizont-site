@@ -64,3 +64,10 @@ test("Yandex profile reads its wallet balance and transaction history from YDB A
   assert.match(ui, /gorizont:points-updated/);
   assert.match(apiClient, /myTransactions\(/);
 });
+
+
+test("Yandex auth UI does not report login success when the API session cannot be restored", () => {
+  assert.match(ui, /const sessionUser = await api\.me\(\)/);
+  assert.doesNotMatch(ui, /use safe login payload/);
+  assert.match(ui, /Вход выполнен, но сессию не удалось восстановить/);
+});

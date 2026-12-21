@@ -19,6 +19,14 @@ on:
       - test-yandex-deployment-safety.test.js
       - yandex-app-ui.test.js
       - test-yandex-game-adapter.test.js
+      - auth-prototype/index.js
+      - auth-prototype/api-index.js
+      - auth-prototype/http-handler.test.js
+      - auth-prototype/index.test.js
+      - auth-prototype/api-index.test.js
+      - api-client.js
+      - api-client.test.js
+      - auth-ui-yandex.js
 
 permissions:
   id-token: write
@@ -119,7 +127,7 @@ jobs:
           AUTH_TEST_PID=$!
           npm --prefix economy-prototype test > "$RUNNER_TEMP/install-logs/economy-test.log" 2>&1 &
           ECONOMY_TEST_PID=$!
-          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
+          node --test api-client.test.js auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
           UI_TEST_PID=$!
           AUTH_TEST_STATUS=0; ECONOMY_TEST_STATUS=0; UI_TEST_STATUS=0
           wait "$AUTH_TEST_PID" || AUTH_TEST_STATUS=$?
@@ -350,7 +358,7 @@ jobs:
           echo "::add-mask::$YC_IAM_TOKEN"
           echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
-          AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY"
+          AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY,AUTH_ALLOW_BEARER_TEST_SESSIONS=true"
           APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID"
           AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
@@ -404,7 +412,7 @@ jobs:
         run: |
           set -euo pipefail
           AUTH_SMOKE_ORIGIN="${AUTH_ALLOWED_ORIGINS%% *}"
-          auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -X OPTIONS -H "Origin: https://estherlun1.github.io" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-csrf-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
+          auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -X OPTIONS -H "Origin: https://estherlun1.github.io" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type,x-csrf-token,x-gorizont-refresh-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
           [[ "$auth_status" == "204" ]] || { echo "::error::Expected Auth CORS preflight 204, got $auth_status"; cat "$RUNNER_TEMP/auth-response.json"; exit 1; }
           app_status=$(curl -sS -o "$RUNNER_TEMP/app-response.json" -w '%{http_code}' -H "Origin: https://estherlun1.github.io" "https://$GATEWAY_DOMAIN/api/v1/site/access")
           avatar_private_status=$(curl -sS -o "$RUNNER_TEMP/avatar-private-response.txt" -w '%{http_code}' "https://functions.yandexcloud.net/$AVATAR_FUNCTION_ID")
