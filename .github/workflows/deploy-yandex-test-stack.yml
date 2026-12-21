@@ -61,16 +61,51 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Cache npm download packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-gorizont-yandex-npm-${{ hashFiles('auth-prototype/package.json', 'economy-prototype/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gorizont-yandex-npm-
+
       - name: Install dependencies and build compact function ZIPs
         shell: bash
         run: |
           set -euo pipefail
-          npm --prefix auth-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
-          npm --prefix economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
-          npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
-          npm --prefix auth-prototype test
-          npm --prefix economy-prototype test
-          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js
+          mkdir -p "$RUNNER_TEMP/install-logs"
+          npm --prefix auth-prototype install --omit=dev --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/install-logs/auth.log" 2>&1 &
+          AUTH_INSTALL_PID=$!
+          npm --prefix economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/install-logs/economy.log" 2>&1 &
+          ECONOMY_INSTALL_PID=$!
+          npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12 > "$RUNNER_TEMP/install-logs/esbuild.log" 2>&1 &
+          ESBUILD_INSTALL_PID=$!
+          AUTH_INSTALL_STATUS=0; ECONOMY_INSTALL_STATUS=0; ESBUILD_INSTALL_STATUS=0
+          wait "$AUTH_INSTALL_PID" || AUTH_INSTALL_STATUS=$?
+          wait "$ECONOMY_INSTALL_PID" || ECONOMY_INSTALL_STATUS=$?
+          wait "$ESBUILD_INSTALL_PID" || ESBUILD_INSTALL_STATUS=$?
+          if (( AUTH_INSTALL_STATUS || ECONOMY_INSTALL_STATUS || ESBUILD_INSTALL_STATUS )); then
+            cat "$RUNNER_TEMP/install-logs/"*.log
+            echo "::error::At least one parallel npm installation failed."
+            exit 1
+          fi
+
+          npm --prefix auth-prototype test > "$RUNNER_TEMP/install-logs/auth-test.log" 2>&1 &
+          AUTH_TEST_PID=$!
+          npm --prefix economy-prototype test > "$RUNNER_TEMP/install-logs/economy-test.log" 2>&1 &
+          ECONOMY_TEST_PID=$!
+          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
+          UI_TEST_PID=$!
+          AUTH_TEST_STATUS=0; ECONOMY_TEST_STATUS=0; UI_TEST_STATUS=0
+          wait "$AUTH_TEST_PID" || AUTH_TEST_STATUS=$?
+          wait "$ECONOMY_TEST_PID" || ECONOMY_TEST_STATUS=$?
+          wait "$UI_TEST_PID" || UI_TEST_STATUS=$?
+          if (( AUTH_TEST_STATUS || ECONOMY_TEST_STATUS || UI_TEST_STATUS )); then
+            cat "$RUNNER_TEMP/install-logs/"*-test.log
+            echo "::error::At least one parallel test suite failed."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/install-logs/"*-test.log
           mkdir -p dist
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/auth-index.js
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/api-index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/app-index.js
