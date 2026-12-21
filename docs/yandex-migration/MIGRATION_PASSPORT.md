@@ -670,3 +670,17 @@ Gateway invoker нужно найти или создать один раз, з�
 - Все deployment steps после validation пропущены: зависимости, zip-сборка, impersonation, создание/обновление Cloud Functions, Gateway и smoke tests не запускались.
 
 **Текущий статус:** настройки трёх оставшихся GitHub Actions values по-прежнему являются внешним блокером для развёртывания. Вместо обхода защитного preflight продолжается независимая проверка frontend integration и Yandex API adapter. Production не изменён.
+---
+
+## 26. Закрыты два пробела frontend Yandex preview — 21 декабря 2026 года
+
+- `character/index.html` раньше подключал напрямую legacy `achievement-tracker.js`, из-за чего события редактора персонажа могли уходить в Supabase даже в Yandex preview. Подключение заменено на `achievement-tracker-entry.js`, который выбирает нужный backend по `auth_backend=yandex`/tab session.
+- Для игр добавлен общий `yandex-game-rewards-client.js`: распознаёт выбранный Yandex preview и ожидает `GorizontYandexGameRewardsReady` вместо того, чтобы зависеть от гонки динамического импорта.
+- `game-rewards-entry.js` теперь выставляет awaitable promise и возвращает готовый adapter после динамической загрузки.
+- `backpack.js`, `memory-game.js`, `find-difference.js` и `maze.html` теперь при выбранном Yandex preview ждут Yandex reward adapter. Если модуль не загрузился, действие завершается ошибкой; fallback на Supabase не происходит. Legacy Supabase остаётся обычным путём только вне Yandex preview.
+- В `find-difference.js` такая же защита добавлена для платных подсказок, а не только зачисления наград.
+- `test-yandex-game-adapter.test.js` расширен проверками ожидания adapter, fail-closed routing, Yandex preview state и правильного achievement entry на странице персонажа. Workflow дополнен `node --check` нового loader и триггерами на затронутые файлы.
+- Yandex game adapter CI run #18 / `50821970130` завершился **Success**: JavaScript syntax checks и 8 интеграционных contract tests прошли.
+- Старый `map-hunt-rewards.js` содержит Supabase обработчик, но `index.html` его не подключает. Активный обработчик события `gorizont:map-hunt-completed` находится в `game-rewards-yandex.js`; проверяет массив из восьми предметов и отправляет результат через Yandex economy API.
+
+**Текущий статус:** Yandex preview на главной, страницах игр, редакторе персонажа, уведомлениях, социальных функциях, обращениях и site access guard использует соответствующие Yandex adapters. Production по умолчанию остаётся на Supabase. Live deployment всё ещё заблокирован отсутствующими GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`; функции/API Gateway пока не развёрнуты.
