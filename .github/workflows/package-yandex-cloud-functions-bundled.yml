@@ -7,6 +7,9 @@ on:
     paths:
       - "auth-prototype/**"
       - "economy-prototype/**"
+      - "avatar-function/**"
+      - "auth-prototype/avatar-storage.js"
+      - "auth-prototype/avatar-function-client.js"
       - ".github/workflows/package-yandex-cloud-functions-bundled.yml"
   workflow_dispatch:
 
@@ -19,7 +22,7 @@ concurrency:
 
 jobs:
   package:
-    name: Bundle Auth and App API for direct function upload
+    name: Bundle Auth, App API and Avatar functions for direct upload
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -44,6 +47,7 @@ jobs:
           set -euo pipefail
           npm --prefix auth-prototype test
           npm --prefix economy-prototype test
+          node --test auth-prototype/avatar-storage.test.js auth-prototype/avatar-function-client.test.js avatar-function/index.test.js
 
       - name: Install pinned esbuild
         run: npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
@@ -53,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           ROOT="$RUNNER_TEMP/yandex-functions-bundled"
-          mkdir -p "$ROOT/auth" "$ROOT/app" dist-bundled
+          mkdir -p "$ROOT/auth" "$ROOT/app" "$ROOT/avatar" dist-bundled
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js \
             --bundle --platform=node --target=node22 --format=esm \
             --packages=bundle --minify --legal-comments=none \
@@ -64,19 +68,29 @@ jobs:
             --packages=bundle --minify --legal-comments=none \
             --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' \
             --outfile="$ROOT/app/index.js"
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" avatar-function/index.js \
+            --bundle --platform=node --target=node22 --format=esm \
+            --packages=bundle --minify --legal-comments=none \
+            --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' \
+            --outfile="$ROOT/avatar/index.js"
           printf '{"type":"module","private":true}\n' > "$ROOT/auth/package.json"
           printf '{"type":"module","private":true}\n' > "$ROOT/app/package.json"
+          printf '{"type":"module","private":true}\n' > "$ROOT/avatar/package.json"
 
           node --check "$ROOT/auth/index.js"
           node --check "$ROOT/app/index.js"
+          node --check "$ROOT/avatar/index.js"
           node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("Auth handler export missing");' "$ROOT/auth/index.js"
           node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("App API handler export missing");' "$ROOT/app/index.js"
+          node --input-type=module -e 'const m=await import(process.argv[1]); if(typeof m.handler!=="function") throw new Error("Avatar handler export missing");' "$ROOT/avatar/index.js"
 
           (cd "$ROOT/auth" && zip -9qr "$GITHUB_WORKSPACE/dist-bundled/gorizont-auth-function-bundled.zip" .)
           (cd "$ROOT/app" && zip -9qr "$GITHUB_WORKSPACE/dist-bundled/gorizont-app-api-function-bundled.zip" .)
+          (cd "$ROOT/avatar" && zip -9qr "$GITHUB_WORKSPACE/dist-bundled/gorizont-avatar-function-bundled.zip" .)
           sha256sum dist-bundled/*.zip | tee dist-bundled/SHA256SUMS.txt
           echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
           echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
+          echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)
           {
             echo "## Compact Yandex Cloud Functions bundles"
             echo
@@ -97,6 +111,7 @@ jobs:
           path: |
             dist-bundled/gorizont-auth-function-bundled.zip
             dist-bundled/gorizont-app-api-function-bundled.zip
+            dist-bundled/gorizont-avatar-function-bundled.zip
             dist-bundled/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
