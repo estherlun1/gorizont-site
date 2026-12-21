@@ -60,13 +60,13 @@ export function serializeAuthCookie(name, token, maxAgeSeconds, now = new Date()
     throw new TypeError("Cookie max-age must be a positive integer");
   }
   const expires = new Date(now.getTime() + maxAgeSeconds * 1000).toUTCString();
-  return `${name}=${token}; Max-Age=${maxAgeSeconds}; Expires=${expires}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+  return `${name}=${token}; Max-Age=${maxAgeSeconds}; Expires=${expires}; Path=/; Secure; HttpOnly; SameSite=None`;
 }
 
 export function clearAuthCookies() {
   const expired = "Thu, 01 Jan 1970 00:00:00 GMT";
   return [ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME].map(
-    name => `${name}=; Max-Age=0; Expires=${expired}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    name => `${name}=; Max-Age=0; Expires=${expired}; Path=/; Secure; HttpOnly; SameSite=None`,
   );
 }
 
