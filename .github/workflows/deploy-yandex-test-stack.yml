@@ -7,7 +7,8 @@ on:
         description: I confirm this deploy targets only gorizont-test.
         type: boolean
         required: true
-        default: false  push:
+        default: false
+  push:
     branches:
       - feat/yandex-serverless-migration
     paths:
