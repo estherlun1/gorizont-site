@@ -168,6 +168,99 @@ try {
   assert.equal(me.data?.user?.participant?.username, username);
   console.log("progress: authenticated profile lookup passed");
 
+  const appProfile = await request("/api/v1/profile/me", { cookie });
+  assert.equal(appProfile.response.status, 200, "App API profile must return HTTP 200: " + appProfile.raw);
+  assert.equal(appProfile.data?.success, true);
+  assert.equal(appProfile.data?.profile?.id, syntheticUserId);
+
+  const transactions = await request("/api/v1/economy/me/transactions", { cookie });
+  assert.equal(transactions.response.status, 200, "Own economy history must return HTTP 200: " + transactions.raw);
+  assert.equal(transactions.data?.success, true);
+  assert.ok(Array.isArray(transactions.data?.transactions));
+  assert.equal(typeof transactions.data?.balance, "number");
+
+  const stereograms = await request("/api/v1/economy/stereograms/progress", { cookie });
+  assert.equal(stereograms.response.status, 200, "Stereogram progress must return HTTP 200: " + stereograms.raw);
+  assert.equal(stereograms.data?.success, true);
+  assert.ok(Array.isArray(stereograms.data?.completed_images));
+
+  const notifications = await request("/api/v1/notifications", { cookie });
+  assert.equal(notifications.response.status, 200, "Notification list must return HTTP 200: " + notifications.raw);
+  assert.equal(notifications.data?.success, true);
+  assert.ok(Array.isArray(notifications.data?.notifications));
+
+  const unread = await request("/api/v1/notifications/unread-count", { cookie });
+  assert.equal(unread.response.status, 200, "Unread count must return HTTP 200: " + unread.raw);
+  assert.equal(unread.data?.success, true);
+  assert.equal(typeof unread.data?.unread_count, "number");
+
+  const preferences = await request("/api/v1/notifications/preferences", { cookie });
+  assert.equal(preferences.response.status, 200, "Notification preferences must return HTTP 200: " + preferences.raw);
+  assert.equal(preferences.data?.success, true);
+  assert.equal(typeof preferences.data?.preferences?.friend_requests, "boolean");
+
+  const preferenceUpdate = await request("/api/v1/notifications/preferences", {
+    method: "PATCH",
+    cookie,
+    csrfToken,
+    body: { key: "friend_requests", value: false },
+  });
+  assert.equal(preferenceUpdate.response.status, 200, "CSRF-protected preference update must return HTTP 200: " + preferenceUpdate.raw);
+
+  const updatedPreferences = await request("/api/v1/notifications/preferences", { cookie });
+  assert.equal(updatedPreferences.response.status, 200);
+  assert.equal(updatedPreferences.data?.preferences?.friend_requests, false);
+
+  const friends = await request("/api/v1/social/friends", { cookie });
+  assert.equal(friends.response.status, 200, "Friend list must return HTTP 200: " + friends.raw);
+  assert.equal(friends.data?.success, true);
+  assert.ok(Array.isArray(friends.data?.results));
+
+  const incoming = await request("/api/v1/social/friends/requests/incoming", { cookie });
+  assert.equal(incoming.response.status, 200, "Incoming friend requests must return HTTP 200: " + incoming.raw);
+  assert.equal(incoming.data?.success, true);
+
+  const outgoing = await request("/api/v1/social/friends/requests/outgoing", { cookie });
+  assert.equal(outgoing.response.status, 200, "Outgoing friend requests must return HTTP 200: " + outgoing.raw);
+  assert.equal(outgoing.data?.success, true);
+
+  const achievements = await request("/api/v1/social/achievements", { cookie });
+  assert.equal(achievements.response.status, 200, "Achievement list must return HTTP 200: " + achievements.raw);
+  assert.equal(achievements.data?.success, true);
+  assert.ok(Array.isArray(achievements.data?.achievements));
+
+  const supportBefore = await request("/api/v1/support/requests", { cookie });
+  assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);
+  assert.equal(supportBefore.data?.success, true);
+  assert.ok(Array.isArray(supportBefore.data?.requests));
+
+  const supportCreate = await request("/api/v1/support/requests", {
+    method: "POST",
+    cookie,
+    csrfToken,
+    body: {
+      category: "question",
+      topic: "Yandex API E2E synthetic request",
+      description: "Synthetic request created by the live API integration test.",
+    },
+  });
+  assert.equal(supportCreate.response.status, 201, "Support request must return HTTP 201: " + supportCreate.raw);
+  assert.equal(supportCreate.data?.success, true);
+  const supportRequestId = supportCreate.data?.request?.id;
+  assert.match(String(supportRequestId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+  const supportAfter = await request("/api/v1/support/requests", { cookie });
+  assert.equal(supportAfter.response.status, 200);
+  assert.ok(supportAfter.data?.requests?.some(item => item.id === supportRequestId));
+
+  const participantAdminList = await request("/api/v1/admin/participants", { cookie });
+  assert.equal(participantAdminList.response.status, 403, "Participant must not access the admin participant list: " + participantAdminList.raw);
+
+  const supportAdminList = await request("/api/v1/support/admin/requests", { cookie });
+  assert.equal(supportAdminList.response.status, 403, "Participant must not access the admin support queue: " + supportAdminList.raw);
+
+  console.log("progress: App API profile, economy, notification, social and support routes passed");
+
   const refresh = await request("/api/v1/auth/refresh", {
     method: "POST",
     cookie,
