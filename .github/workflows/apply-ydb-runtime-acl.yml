@@ -169,6 +169,8 @@ jobs:
           grant_table "$app_subject" game_hint_sessions read write
           grant_table "$app_subject" game_hint_uses write
           grant_table "$app_subject" hint_attempt_state read write
+          grant_table "$app_subject" stereogram_answers read write
+          grant_table "$app_subject" stereogram_answer_keys read write
 
           echo "Additive table-level grants applied. No database IAM roles, owners, DDL, or unrelated rows were changed."
 
