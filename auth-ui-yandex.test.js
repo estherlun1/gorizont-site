@@ -34,6 +34,15 @@ test("Yandex auth UI synchronizes the account controls and staff/participant pro
   assert.match(apiClient, /participant: payload\.participant \?\? null/);
   assert.match(apiClient, /staff: payload\.staff \?\? null/);
 });
+test("Yandex profile retains nickname editing and supports normal password change", () => {
+  assert.match(ui, /gorizont-nickname-form/);
+  assert.match(ui, /api\.updateNickname/);
+  assert.doesNotMatch(ui, /profileNicknameDetails\)\s*nicknameDetails\.hidden\s*=\s*true/);
+  assert.match(ui, /ensurePasswordChangePanel/);
+  assert.match(ui, /name = "current_password"/);
+  assert.match(ui, /api\.changePassword\(\{ current_password: current, new_password: next \}\)/);
+  assert.match(apiClient, /changePassword\(details\)/);
+});
 test("Yandex auth UI uses Yandex endpoints for registration, login and password recovery", () => {
   for (const method of [
     "register", "login", "me", "logout", "changeTemporaryPassword",
