@@ -16,6 +16,12 @@ on:
       - deployment/yandex/api-gateway.openapi.template.yaml
       - auth-prototype/http-handler.js
       - auth-prototype/api-index.js
+      - auth-prototype/index.js
+      - auth-prototype/http-handler.test.js
+      - auth-prototype/index.test.js
+      - auth-prototype/api-index.test.js
+      - api-client.test.js
+      - api-client.js
 
 permissions:
   id-token: write
@@ -347,7 +353,7 @@ jobs:
           echo "::add-mask::$YC_IAM_TOKEN"
           echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
-          AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY"
+          AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY,AUTH_ALLOW_BEARER_TEST_SESSIONS=true"
           APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID"
           AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
@@ -401,7 +407,7 @@ jobs:
         run: |
           set -euo pipefail
           TEST_ORIGIN="https://estherlun1.github.io"
-          auth_status=$(curl -sS -D "$RUNNER_TEMP/auth-preflight.headers" -o "$RUNNER_TEMP/auth-preflight.json" -w '%{http_code}' -X OPTIONS -H "Origin: $TEST_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-csrf-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
+          auth_status=$(curl -sS -D "$RUNNER_TEMP/auth-preflight.headers" -o "$RUNNER_TEMP/auth-preflight.json" -w '%{http_code}' -X OPTIONS -H "Origin: $TEST_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type,x-csrf-token,x-gorizont-refresh-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
           [[ "$auth_status" == "204" ]] || { echo "::error::Expected Auth CORS preflight 204, got $auth_status"; cat "$RUNNER_TEMP/auth-preflight.json"; exit 1; }
           grep -Fqi "access-control-allow-origin: $TEST_ORIGIN" "$RUNNER_TEMP/auth-preflight.headers" || { echo "::error::Auth CORS did not allow GitHub Pages origin."; cat "$RUNNER_TEMP/auth-preflight.headers"; exit 1; }
           grep -Fqi "access-control-allow-credentials: true" "$RUNNER_TEMP/auth-preflight.headers" || { echo "::error::Auth CORS did not allow credentialed browser requests."; cat "$RUNNER_TEMP/auth-preflight.headers"; exit 1; }
