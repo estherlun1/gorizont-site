@@ -409,3 +409,52 @@ test("Yandex stereogram progress and answer methods call authenticated economy r
   });
   assert.equal(requests[1].options.headers.get("X-CSRF-Token"), "csrf-stereogram-token-123456789");
 });
+
+
+test("avatar upload sends raw WebP bytes with CSRF and profile config updates through the App API", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-avatar-token-12345678901234567890" });
+      }
+      if (String(url).endsWith("/profile/me/avatar")) {
+        return jsonResponse(200, {
+          success: true,
+          profile: { avatar_url: "https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/00000000-0000-4000-8000-000000000001/avatar.webp" },
+        });
+      }
+      return jsonResponse(200, { success: true, profile: { avatar_config: { version: 2 } } });
+    },
+  });
+  const image = new Blob([Buffer.from("RIFF0000WEBPVP8 ")], { type: "image/webp" });
+  await api.uploadAvatar(image);
+  const avatarConfig = {
+    version: 2, character: "bear", top: 4, topKind: "tshirts",
+    bottom: 3, bottomKind: "pants", shoes: 2,
+    personality: { primary: "curious", secondary: "calm" },
+    personality_changed_at: "2026-12-21T09:00:00.000Z",
+  };
+  await api.updateAvatarConfig(avatarConfig);
+
+  const uploadCall = calls.find(call => call.url.endsWith("/profile/me/avatar"));
+  assert.ok(uploadCall);
+  assert.equal(uploadCall.options.method, "POST");
+  assert.equal(uploadCall.options.headers.get("Content-Type"), "image/webp");
+  assert.equal(uploadCall.options.headers.get("X-CSRF-Token"), "csrf-avatar-token-12345678901234567890");
+  assert.equal(uploadCall.options.body, image);
+  const configCall = calls.find(call => call.url.endsWith("/profile/me/avatar-config"));
+  assert.equal(configCall.options.method, "PATCH");
+  assert.deepEqual(JSON.parse(configCall.options.body), { avatar_config: avatarConfig });
+});
+
+test("avatar upload rejects non-WebP and oversized files before any network request", async () => {
+  let requests = 0;
+  const api = createApiClient({
+    fetchImpl: async () => { requests += 1; return jsonResponse(200, {}); },
+  });
+  await assert.rejects(api.uploadAvatar(new Blob(["not-webp"], { type: "image/png" })), TypeError);
+  await assert.rejects(api.uploadAvatar(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: "image/webp" })), TypeError);
+  assert.equal(requests, 0);
+});
