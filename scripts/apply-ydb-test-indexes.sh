@@ -55,6 +55,6 @@ apply_index friend_requests idx_friend_requests_recipient_status_created \
   'ALTER TABLE friend_requests ADD INDEX idx_friend_requests_recipient_status_created GLOBAL SYNC ON (recipient_id, status, created_at) COVER (sender_id)'
 
 apply_index participant_friends idx_participant_friends_user_high_created \
-  'ALTER TABLE participant_friends ADD INDEX idx_participant_friends_user_high_created GLOBAL SYNC ON (user_high, created_at) COVER (user_low)'
+  'ALTER TABLE participant_friends ADD INDEX idx_participant_friends_user_high_created GLOBAL SYNC ON (user_high, created_at)'
 
 echo "All YDB participant, support, notification and social indexes are ready."
