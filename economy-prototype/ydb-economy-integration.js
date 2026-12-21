@@ -77,7 +77,7 @@ try {
       (${new Uuid(stereogramAchievementId)}, ${"ci_stereogram_depth"}, ${"Тайна глубины"},
        ${"Синтетическое достижение для проверки стереокартинок."}, ${10}, ${true},
        ${"games"}, NULL, ${false}, NULL, ${2},
-       ${JSON.stringify({ event: "stereogram_completed", thresholds: [1], rewards: [10] })})
+       ${JSON.stringify({ event: "stereograms_all_completed", thresholds: [1], rewards: [10] })})
   `;
   await sql`
     INSERT INTO point_transactions
