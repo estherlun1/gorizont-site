@@ -146,7 +146,10 @@ export async function loginWithLegacyBcrypt({ username: rawUsername, password },
     throw genericCredentialsError();
   }
 
-  const account = await repository.findAccountByUsername(username);
+  const loginContext = typeof repository.findLoginContextByUsername === "function"
+    ? await repository.findLoginContextByUsername(username)
+    : null;
+  const account = loginContext?.account ?? await repository.findAccountByUsername(username);
   if (!account || account.auth_state !== "active" ||
       account.password_hash_scheme !== "bcrypt" ||
       typeof account.password_hash !== "string" ||
@@ -162,8 +165,12 @@ export async function loginWithLegacyBcrypt({ username: rawUsername, password },
   }
   if (!passwordMatches) throw genericCredentialsError();
 
-  const participant = await repository.findParticipantById(account.user_id);
-  const staff = await repository.findStaffProfileById(account.user_id);
+  const participant = loginContext
+    ? loginContext.participant
+    : await repository.findParticipantById(account.user_id);
+  const staff = loginContext
+    ? loginContext.staff
+    : await repository.findStaffProfileById(account.user_id);
   const activeParticipant = participant?.status === "active";
   const activeStaff = staff?.is_active === true;
   if (!activeParticipant && !activeStaff) throw genericCredentialsError();
