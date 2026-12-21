@@ -648,3 +648,15 @@ Gateway invoker нужно найти или создать один раз, з�
 - Read-only audit также повторно подтвердил, что `gorizont-test` доступна, а настройки бакета и единственная прямая привязка `storage.uploader` Avatar runtime соответствуют утверждённой конфигурации.
 
 **Текущий статус:** YDB runtime ACL применены и проверены; CI получил доступ к metadata четырёх конкретных service accounts; Gateway variable настроена. Перед test deployment workflow должен проверить наличие `GORIZONT_TEST_ALLOWED_ORIGIN`, `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY`. Значения секретов не раскрываются в чате. Production не затрагивался.
+---
+
+## 24. Test deployment preflight — 21 декабря 2026 года
+
+- Добавлен узкий one-shot push-trigger для test deployment: только ветка `feat/yandex-serverless-migration`, изменение `.github/workflows/deploy-yandex-test-stack.yml` и commit message с маркером `[deploy-yandex-test-stack]`. Сохранён исходный `workflow_dispatch` с boolean-подтверждением.
+- Первоначальная правка содержала YAML-ошибку: `push` был присоединён к строке `default: false`; workflow завершился без job и не затронул облачные ресурсы. YAML исправлен, корректный workflow запущен run #2 / `50819597328`.
+- Финальная safety-проверка run #39 / `50819597581` завершилась **Success**.
+- Test deployment остановился на первом шаге `Validate deployment approvals and prerequisites`: отсутствует GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` (workflow отображает её как `AUTH_ALLOWED_ORIGINS`), а оба GitHub Actions secrets `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY` пусты/не заданы.
+- Все последующие шаги были пропущены: зависимости не устанавливались, ZIP-пакеты не собирались, IAM token не запрашивался, Cloud Functions и API Gateway не создавались и не обновлялись.
+- Повторный IAM read-only audit run #19 / `50819597248` завершился **Success** и снова подтвердил service-account metadata и существующую конфигурацию доступа.
+
+**Текущий статус:** YDB ACL и IAM prerequisites готовы. Test deployment остаётся заблокирован только настройкой одной GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и двух secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`. Оба HMAC значения должны быть случайными, не короче 32 байт и храниться только в GitHub Secrets. После их настройки можно повторить gated test-only deployment. Production не затрагивался.
