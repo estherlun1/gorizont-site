@@ -1,4 +1,4 @@
-import { Date as YdbDate, Uuid } from "@ydbjs/value/primitive";
+import { Date as YdbDate, Int16, Timestamp, Uuid } from "@ydbjs/value/primitive";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { getDailyReward, getHintCost, getAchievementLevel, getMoscowCalendarDate, validateIdempotencyKey, validatePenalty, resolveWalletType, assertParticipantGameAccess, validateGameCompletionItems } from "./economy-core.js";
@@ -722,11 +722,11 @@ export function createYdbEconomyRepository(sql) {
         const answerId = new Uuid(randomUUID());
         await tx`
           INSERT INTO stereogram_answers (id, participant_id, image_number, answer, created_at)
-          VALUES (${answerId}, ${participantId}, ${imageNumber}, ${answer}, ${now})
+          VALUES (${answerId}, ${participantId}, ${new Int16(imageNumber)}, ${answer}, ${new Timestamp(now)})
         `;
         await tx`
           INSERT INTO stereogram_answer_keys (participant_id, image_number, answer_id, created_at)
-          VALUES (${participantId}, ${imageNumber}, ${answerId}, ${now})
+          VALUES (${participantId}, ${new Int16(imageNumber)}, ${answerId}, ${new Timestamp(now)})
         `;
         await tx`
           INSERT INTO point_transactions
