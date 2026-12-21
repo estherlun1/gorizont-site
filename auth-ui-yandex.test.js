@@ -39,7 +39,7 @@ test("Yandex profile retains nickname editing and supports normal password chang
   assert.match(ui, /api\.updateNickname/);
   assert.doesNotMatch(ui, /profileNicknameDetails\)\s*nicknameDetails\.hidden\s*=\s*true/);
   assert.match(ui, /ensurePasswordChangePanel/);
-  assert.match(ui, /name = "current_password"/);
+  assert.match(ui, /\["current_password", "Текущий пароль", "current-password"\]/);
   assert.match(ui, /api\.changePassword\(\{ current_password: current, new_password: next \}\)/);
   assert.match(apiClient, /changePassword\(details\)/);
 });
