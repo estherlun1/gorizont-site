@@ -24,8 +24,8 @@ test("main page selects Yandex support and notifications only in Yandex preview 
   assert.match(notifyEntry, /notifications-yandex\.js/);
   assert.match(notifyEntry, /notifications\.js/);
   for (const [pageName, page] of [["album", albumPage], ["legends", legendsPage]]) {
-    assert.match(page, /notifications-entry\\.js/, pageName + " must use preview notification router");
-    assert.doesNotMatch(page, /src=["\']\\.\\/notifications\\.js/, pageName + " must not bypass Yandex preview router");
+    assert.ok(page.includes("notifications-entry.js"), pageName + " must use preview notification router");
+    assert.ok(!page.includes('src="./notifications.js'), pageName + " must not bypass Yandex preview router");
   }
 });
 
