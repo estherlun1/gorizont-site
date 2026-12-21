@@ -227,12 +227,12 @@ Workflow `.github/workflows/package-yandex-cloud-functions.yml` завершил
 | YDB economy unit | #59 / `50772507444` | Success | Unit-тесты экономики |
 | YDB economy integration | #58 / `50772507401` | **Success** | На `gorizont-test`: одно из двух конкурирующих списаний принято, перерасход предотвращён; повторная игра не начисляет повторно; map-hunt daily limit; 4 ответа стереограмм, 4 награды + бонус завершения + достижение; итог `production_data_touched=false`. Synthetic participant/game fixtures очищаются в `finally` |
 | Private Avatar Function tests | #2 / `50772647533` | Success | Unit/handler проверки; не реальный upload в бакет |
-| API-client tests | #48 / `50774002632` | Success | Включает бинарную WebP-загрузку с CSRF и обновление avatar config |
-| Character/avatar save-restore | #2 / `50774002617` | Success | Контракт сохранения/восстановления выбранного персонажа через Yandex App API preview |
-| Auth UI preview | #23 / `50773684810` | Success | Контрактные проверки UI, не production |
-| Admin page contract | #42 / `50773684720` | Success | Проверки интерфейса очереди; не production |
-| Support/notifications UI | #15 / `50773684792` | Success | Контрактные проверки UI, не production |
-| Game reward preview | #9 / `50773684755` | Success | Контрактные проверки preview |
+| API-client tests | #49 / `50774021075` | Success | Включает бинарную WebP-загрузку с CSRF и обновление avatar config |
+| Character/avatar save-restore | #3 / `50774021101` | Success | Контракт сохранения/восстановления выбранного персонажа через Yandex App API preview |
+| Auth UI preview | #24 / `50774021118` | Success | Контрактные проверки UI, не production |
+| Admin page contract | #43 / `50774021162` | Success | Проверки интерфейса очереди; не production |
+| Support/notifications UI | #16 / `50774021254` | Success | Контрактные проверки UI, не production |
+| Game reward preview | #10 / `50774021183` | Success | Контрактные проверки preview |
 | Deployment/ACL safety gates | #21 / `50773868790` | Success | 9 проверок ручного подтверждения, раздельных runtime identities, granular ACL и deny-прав App API; реальные IAM bindings не менялись |
 | Compact function bundles | #37 / `50773483407` | Success | Три собранных ZIP, все handler modules импортированы, артефакт сохранён в GitHub Actions |
 
