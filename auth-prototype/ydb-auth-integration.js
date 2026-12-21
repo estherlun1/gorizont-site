@@ -8,9 +8,6 @@ import { Uuid } from "@ydbjs/value/primitive";
 import { loginWithLegacyBcrypt, registerParticipant, changeParticipantPassword, changeTemporaryPassword, adminResetParticipantPassword } from "./auth-core.js";
 import { logoutWithAccessToken, refreshSession, validateAccessToken } from "./session-core.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
-import { createYdbSupportRepository } from "./ydb-support-repository.js";
-import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
-import { createYdbSocialRepository } from "./ydb-social-repository.js";
 import {
   listParticipantPasswordResetRequests,
   processParticipantPasswordResetRequest,
@@ -37,15 +34,72 @@ const now = new Date();
 const sessionIds = new Set();
 let registeredUserId = null;
 let staffOnlyId = null;
-let friendUserId = null;
-const supportRequestIds = [];
 const passwordResetRequestIds = [];
 const passwordResetNotificationIds = [];
 
+function textValue(value) {
+  return value == null ? "" : value instanceof Uint8Array
+    ? new TextDecoder().decode(value) : String(value);
+}
+
+async function cleanupSyntheticAccount(sql, accountId) {
+  const id = new Uuid(accountId);
+  const resetRows = await sql`SELECT id FROM password_reset_requests WHERE participant_id = ${id}`;
+  for (const row of resetRows?.[0] ?? []) {
+    await sql`DELETE FROM password_reset_requests WHERE id = ${new Uuid(String(row.id))}`;
+  }
+  const supportRows = await sql`SELECT id FROM developer_requests WHERE participant_id = ${id}`;
+  for (const row of supportRows?.[0] ?? []) {
+    const requestId = new Uuid(String(row.id));
+    await sql`DELETE FROM developer_request_replies WHERE request_id = ${requestId}`;
+    await sql`DELETE FROM developer_requests WHERE id = ${requestId}`;
+  }
+  const notices = await sql`SELECT id FROM notifications WHERE user_id = ${id} OR actor_id = ${id}`;
+  for (const row of notices?.[0] ?? []) {
+    const notificationId = new Uuid(String(row.id));
+    await sql`DELETE FROM push_delivery_outbox WHERE notification_id = ${notificationId}`;
+    await sql`DELETE FROM notifications WHERE id = ${notificationId}`;
+  }
+  await sql`DELETE FROM friend_requests WHERE sender_id = ${id} OR recipient_id = ${id}`;
+  await sql`DELETE FROM participant_friends WHERE user_low = ${id} OR user_high = ${id}`;
+  await sql`DELETE FROM nickname_moderation_log WHERE participant_id = ${id} OR actor_id = ${id}`;
+  await sql`DELETE FROM push_subscriptions WHERE user_id = ${id}`;
+  await sql`DELETE FROM notification_preferences WHERE user_id = ${id}`;
+  await sql`DELETE FROM auth_sessions WHERE user_id = ${id}`;
+  await sql`DELETE FROM auth_identity_keys WHERE user_id = ${id}`;
+  await sql`DELETE FROM staff_profiles WHERE user_id = ${id}`;
+  await sql`DELETE FROM participants WHERE id = ${id}`;
+  await sql`DELETE FROM accounts WHERE user_id = ${id}`;
+}
+
+async function cleanupStaleSyntheticFixtures(sql) {
+  const accounts = await sql`SELECT user_id, username FROM accounts`;
+  let removed = 0;
+  for (const account of accounts?.[0] ?? []) {
+    const usernameValue = textValue(account.username);
+    const accountId = textValue(account.user_id);
+    if (!accountId) continue;
+    const id = new Uuid(accountId);
+    const person = (await sql`SELECT full_name FROM participants WHERE id = ${id} LIMIT 1`)?.[0]?.[0];
+    const staff = (await sql`SELECT display_name FROM staff_profiles WHERE user_id = ${id} LIMIT 1`)?.[0]?.[0];
+    const name = textValue(person?.full_name);
+    const staffName = textValue(staff?.display_name);
+    const rootFixture = /^ci_[a-f0-9]{16}$/i.test(usernameValue) && name === "CI Test Participant";
+    const staffFixture = /^ci_staff_[a-f0-9]{12}$/i.test(usernameValue) && staffName === "CI Staff-Only";
+    const registrationFixture = /^ci_reg_[a-f0-9]{10}$/i.test(usernameValue) && name === "CI Registration Participant";
+    const duplicateFixture = /^ci_dup_[a-f0-9]{10}$/i.test(usernameValue) && /^CI Duplicate [12]$/.test(name);
+    if (rootFixture || staffFixture || registrationFixture || duplicateFixture) {
+      await cleanupSyntheticAccount(sql, accountId);
+      removed += 1;
+    }
+  }
+  if (removed) console.log("progress: cleaned " + removed + " stale synthetic auth fixtures from interrupted CI runs");
+}
 try {
   console.log("progress: connected to isolated YDB");
   await driver.ready();
   const sql = query(driver);
+  await cleanupStaleSyntheticFixtures(sql);
   const repository = createYdbAuthRepository(sql);
   const passwordHash = await bcrypt.hash(testPassword, 10);
   console.log("progress: auth fixture prepared");
