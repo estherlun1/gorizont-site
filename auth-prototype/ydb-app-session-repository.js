@@ -148,6 +148,19 @@ export function createYdbAppSessionRepository(sql) {
       };
     },
 
+    async updateOwnAvatarUrl(userId, avatarUrl) {
+      if (typeof avatarUrl !== "string" || !/^https:\/\/storage\.yandexcloud\.net\/gorizont-avatars\/participant-avatars\/[0-9a-f-]{36}\/avatar\.webp$/i.test(avatarUrl)) {
+        throw Object.assign(new Error("Некорректный адрес аватара."), { statusCode: 400 });
+      }
+      const id = new Uuid(userId);
+      await sql`
+        UPDATE participants
+        SET avatar_url = ${avatarUrl}
+        WHERE id = ${id} AND status = ${"active"}
+      `;
+      return this.getOwnProfile(userId);
+    },
+
     async updateOwnAvatarConfig(userId, avatarConfig) {
       await sql`
         UPDATE participants
