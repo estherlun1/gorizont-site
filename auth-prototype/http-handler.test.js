@@ -443,7 +443,7 @@ test("avatar upload authenticates and calls the private Avatar Function before u
   const bytes = Buffer.alloc(16); bytes.write("RIFF", 0, "ascii"); bytes.write("WEBP", 8, "ascii");
   const uploadEvent = { httpMethod: "POST", path: "/profile/me/avatar", headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "image/webp", "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, cookies: ["__Host-gorizont_access=" + ACCESS_TOKEN], isBase64Encoded: true, body: bytes.toString("base64") };
   const result = await handler(uploadEvent, { token: { access_token: "app-runtime-iam-token" } });
-  assert.equal(result.statusCode, 200);
+  assert.equal(result.statusCode, 200, `avatar upload response: ${result.body}`);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].userId, USER_ID);
   assert.equal(calls[0].event, uploadEvent);
