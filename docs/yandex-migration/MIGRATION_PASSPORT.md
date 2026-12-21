@@ -792,3 +792,24 @@ Gateway invoker нужно найти или создать один раз, з�
 - Safety run #58 / `50856621097` завершился **Success**. Read-only IAM audit run #24 подтвердил папочную роль `api-gateway.editor`.
 
 **Текущий статус:** тестовый backend stack в Yandex Cloud — Auth, App API, Avatar и API Gateway — развёрнут; все четыре ресурса активны, route-level smoke tests пройдены. Это ещё не полная миграция: пользовательские данные не импортировались, end-to-end сценарии регистрации/входа/сброса пароля/экономики/обращений/уведомлений ещё нужно проверить на синтетических тестовых аккаунтах. Production продолжает работать на Supabase; никакого production cutover не было. Push Function/dispatcher ещё не активированы. Сам сайт HTML/CSS/JS пользователь перенесёт самостоятельно; в объём YDB миграции эта работа не входит.
+
+
+---
+
+## 33. Live E2E регистрации, login, refresh и logout прошёл через Yandex API Gateway — 21 декабря 2026 года
+
+- Добавлен скрипт `auth-prototype/ydb-auth-api-e2e.js` и gated workflow `.github/workflows/test-yandex-auth-api-e2e.yml`.
+- Workflow использует GitHub OIDC → временный Yandex IAM token; прямое подключение к YDB применяется только для точечной очистки синтетического тестового аккаунта.
+- Скрипт отказывается работать, если YDB connection string не содержит ID изолированной базы `gorizont-test` (`etnofu6o1378vhl61amp`) или Gateway domain не совпадает с закреплённым тестовым endpoint.
+- Run #1 / `50858494485` завершился **Success**. Через реальный HTTPS API Gateway подтверждены:
+  - регистрация синтетического участника: HTTP 201;
+  - вход с bcrypt: HTTP 200 и выдача secure HttpOnly access/refresh cookies;
+  - `GET /api/v1/auth/me` по cookies: HTTP 200 и совпадение ID/логина;
+  - refresh: HTTP 200, ротация пары cookies и новый CSRF token;
+  - повторный `/auth/me` с новой парой: HTTP 200;
+  - logout с CSRF: HTTP 200;
+  - запрос `/auth/me` после logout: HTTP 401 — семейство сессий отозвано.
+- В `finally` скрипт удалил синтетический аккаунт и связанные session/identity/notification/support/social/push/reset rows. Дополнительно выполнен SELECT по уникальному логину; запись в accounts отсутствует. Лог: `progress: synthetic account and related records cleaned`.
+- Итог E2E сообщает `production_data_touched=false`; реальных аккаунтов и production Supabase не касались.
+
+**Текущий статус:** инфраструктура Yandex test stack работает; route-level smoke и полный participant Auth lifecycle через Cloud Functions/API Gateway прошли. Следующая проверка — живой E2E App API для профиля, экономики, обращений, уведомлений и социальных функций на синтетических участниках. End-to-end административные действия и реальные пользовательские данные ещё требуют отдельной синтетической проверки. Production продолжает работать на Supabase; миграция данных и cutover не выполнялись.
