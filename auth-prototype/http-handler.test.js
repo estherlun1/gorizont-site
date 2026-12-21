@@ -430,71 +430,34 @@ test("profile routes reject caller-supplied identity and arbitrary avatar URLs",
 });
 
 
-test("avatar upload overwrites the participant's stable object key without deleting the old avatar", async () => {
+test("avatar upload authenticates and calls the private Avatar Function before updating only the own profile", async () => {
   const calls = [];
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, options) => {
-    calls.push({ url, options });
-    return { ok: true, status: 200 };
-  };
-  const profile = {
-    id: USER_ID,
-    status: "active",
-    avatar_url: "https://legacy-storage.example/old-random-avatar.webp",
-    avatar_config: {},
-  };
+  const profile = { id: USER_ID, status: "active", avatar_url: "https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/" + USER_ID + "/avatar.webp", avatar_config: {} };
   const repository = {
-    async findSessionByTokenHash(hash) {
-      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
-        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
-        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
-      } : null;
-    },
+    async findSessionByTokenHash(hash) { return hash === hashOpaqueToken(ACCESS_TOKEN) ? { token_type: "access", user_id: USER_ID, session_id: SESSION_ID, expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null } : null; },
     async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
     async findStaffProfileById() { return null; },
-    async updateOwnAvatarUrl(id, url) {
-      assert.equal(id, USER_ID);
-      profile.avatar_url = url;
-      return profile;
-    },
+    async updateOwnAvatarUrl(id, url) { assert.equal(id, USER_ID); profile.avatar_url = url; return profile; },
   };
-  try {
-    const handler = createAuthHttpHandler(repository, options({
-      avatarStorageBucket: "gorizont-avatars",
-      avatarPublicBaseUrl: "https://storage.yandexcloud.net/gorizont-avatars",
-    }));
-    const bytes = Buffer.alloc(16);
-    bytes.write("RIFF", 0, "ascii");
-    bytes.write("WEBP", 8, "ascii");
-    const result = await handler({
-      httpMethod: "POST",
-      path: "/profile/me/avatar",
-      headers: {
-        Origin: ALLOWED_ORIGIN,
-        "Content-Type": "image/webp",
-        "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
-      },
-      cookies: [`__Host-gorizont_access=${ACCESS_TOKEN}`],
-      isBase64Encoded: true,
-      body: bytes.toString("base64"),
-    }, { token: { access_token: "test-iam-token" } });
+  const handler = createAuthHttpHandler(repository, options({ avatarUploader: async input => { calls.push(input); return { avatar_url: profile.avatar_url, size_bytes: 16 }; } }));
+  const bytes = Buffer.alloc(16); bytes.write("RIFF", 0, "ascii"); bytes.write("WEBP", 8, "ascii");
+  const uploadEvent = { httpMethod: "POST", path: "/profile/me/avatar", headers: { Origin: ALLOWED_ORIGIN, "Content-Type": "image/webp", "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET) }, cookies: ["__Host-gorizont_access=" + ACCESS_TOKEN], isBase64Encoded: true, body: bytes.toString("base64") };
+  const result = await handler(uploadEvent, { token: { access_token: "app-runtime-iam-token" } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].userId, USER_ID);
+  assert.equal(calls[0].event, uploadEvent);
+  assert.equal(calls[0].context.token.access_token, "app-runtime-iam-token");
+  assert.equal(profile.avatar_url, "https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/" + USER_ID + "/avatar.webp");
+});
 
-    assert.equal(result.statusCode, 200);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].options.method, "PUT");
-    assert.equal(calls[0].options.headers.Authorization, "Bearer test-iam-token");
-    assert.equal(
-      calls[0].url,
-      `https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/${USER_ID}/avatar.webp`,
-    );
-    assert.equal(
-      profile.avatar_url,
-      `https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/${USER_ID}/avatar.webp`,
-    );
-    assert.equal(calls.some(call => call.options.method === "DELETE"), false);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+test("avatar upload requires a session before invoking the private Avatar Function", async () => {
+  let invoked = false;
+  const repository = { async findSessionByTokenHash() { return null; }, async findParticipantById() { return null; }, async findStaffProfileById() { return null; } };
+  const handler = createAuthHttpHandler(repository, options({ avatarUploader: async () => { invoked = true; return {}; } }));
+  const result = await handler(event("POST", "/profile/me/avatar", {}));
+  assert.equal(result.statusCode, 401);
+  assert.equal(invoked, false);
 });
 
 test("admin participant and site-access routes authenticate, enforce CSRF, and delegate to YDB repository", async () => {
@@ -856,14 +819,14 @@ test("social routes reject unauthenticated requests before calling the social re
 });
 
 
-test("route allowlist prevents Auth-only and deferred routes from running in the App API", async () => {
+test("route allowlist prevents Auth-only routes from running in the App API", async () => {
   const repository = {
     async findAccountByUsername() { throw new Error("account repository must not be reached"); },
     async consumeRateLimit() { return 1; },
   };
   const handler = createAuthHttpHandler(repository, options({
     rateLimitSecret: RATE_LIMIT_SECRET,
-    allowedRoutes: ["/profile/me", "/economy/daily-game"],
+    allowedRoutes: ["/profile/me", "/profile/me/avatar", "/economy/daily-game"],
   }));
 
   const blockedLogin = await handler(event("POST", "/auth/login", {
@@ -871,8 +834,8 @@ test("route allowlist prevents Auth-only and deferred routes from running in the
   }));
   assert.equal(blockedLogin.statusCode, 404);
 
-  const blockedAvatar = await handler(event("POST", "/profile/me/avatar", {}));
-  assert.equal(blockedAvatar.statusCode, 404);
+  const missingAvatarService = await handler(event("POST", "/profile/me/avatar", {}));
+  assert.notEqual(missingAvatarService.statusCode, 404);
 
   const blockedNickname = await handler(event("POST", "/social/nickname", { nickname: "new-name" }));
   assert.equal(blockedNickname.statusCode, 404);
