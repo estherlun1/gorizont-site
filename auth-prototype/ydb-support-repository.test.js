@@ -219,7 +219,7 @@ test("admin support list batches participant and reply reads instead of N+1 quer
     if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
       return [[{ role: "admin", is_active: true }]];
     }
-    if (queryText.includes("FROM developer_requests ORDER BY created_at DESC LIMIT 200")) {
+    if (queryText.includes("FROM developer_requests VIEW idx_developer_requests_created ORDER BY created_at DESC LIMIT 200")) {
       return [[
         { id: new Uuid(requestIds[0]), participant_id: new Uuid(participantIds[0]), category: "bug", topic: "Bug one", description: "Description one", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
         { id: new Uuid(requestIds[1]), participant_id: new Uuid(participantIds[1]), category: "question", topic: "Question two", description: "Description two", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
