@@ -75,6 +75,13 @@ jobs:
           echo "endpoint=$ENDPOINT" >> "$GITHUB_OUTPUT"
           echo "db_path=$DB_PATH" >> "$GITHUB_OUTPUT"
 
+          if [[ -n "${PUSH_RUNTIME_ID:-}" ]]; then
+            [[ "$PUSH_RUNTIME_ID" != "$AUTH_RUNTIME_ID" && "$PUSH_RUNTIME_ID" != "$APP_RUNTIME_ID" ]] || {
+              echo "::error::Push runtime must be a dedicated service account distinct from Auth and App. No YDB ACLs have been modified."
+              exit 1
+            }
+          fi
+
           for service_account in "$AUTH_RUNTIME_ID" "$APP_RUNTIME_ID" "${PUSH_RUNTIME_ID:-}"; do
             [[ -n "$service_account" ]] || continue
             echo "Checking temporary token access for $service_account"
@@ -89,7 +96,7 @@ jobs:
             if [[ "$service_account" == "$APP_RUNTIME_ID" || "$service_account" == "$PUSH_RUNTIME_ID" ]]; then
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
                 if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/negative.err"; then
-                  echo "::error::App runtime can already read restricted table $table. Stop and investigate inherited permissions before granting anything."
+                  echo "::error::Configured runtime $service_account can already read restricted table $table. Stop and investigate inherited permissions before granting anything."
                   exit 1
                 fi
               done
