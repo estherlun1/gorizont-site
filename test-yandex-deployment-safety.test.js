@@ -76,6 +76,12 @@ test("runtime identity impersonation is verified before ACL changes", () => {
   assert.match(preflightBlock, /accounts auth_identity_keys password_reset_requests nickname_blocklist/);
 });
 
+test("App API runtime ACL grants only the two required stereogram tables", async () => {
+  assert.match(acl, /grant_table "\$app_subject" stereogram_answers read write/);
+  assert.match(acl, /grant_table "\$app_subject" stereogram_answer_keys read write/);
+  assert.match(manifest, /\| stereogram_answers \| yes \| yes \| no \|/);
+  assert.match(manifest, /\| stereogram_answer_keys \| yes \| yes \| no \|/);
+});
 test("App API remains denied from credential, reset and nickname identity tables", () => {
   assert.match(acl, /for table in accounts auth_identity_keys password_reset_requests nickname_blocklist/);
   assert.match(acl, /APP_POSITIVE_READS_AND_IDENTITY_DENIALS_OK/);
