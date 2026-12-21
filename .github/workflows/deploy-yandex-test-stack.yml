@@ -13,6 +13,8 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - .github/workflows/deploy-yandex-test-stack.yml
+      - deployment/yandex/api-gateway.openapi.template.yaml
+      - auth-prototype/http-handler.js
 
 permissions:
   id-token: write
