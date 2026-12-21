@@ -15,6 +15,7 @@ on:
       - "find-difference.js"
       - "find-difference.html"
       - "maze.html"
+      - "stereograms.html"
       - "index.html"
       - "api-client.js"
       - ".github/workflows/test-yandex-game-adapter.yml"
