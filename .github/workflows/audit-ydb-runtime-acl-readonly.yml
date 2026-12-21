@@ -153,7 +153,8 @@ jobs:
                   count="$(grep -Eo '[0-9]+' "$RUNNER_TEMP/ydb-acl/query-output.txt" | tail -n 1 || true)"
                   echo "SELECT_OK $table count=${count:-unknown}" | tee -a "$REPORT"
                 else
-                  echo "SELECT_DENIED $table" | tee -a "$REPORT"
+                  echo "POSITIVE_CHECK_FAILED auth-runtime-cannot-read-$table" | tee -a "$REPORT"
+                  return 1
                 fi
               done
             else
@@ -163,20 +164,24 @@ jobs:
                   --query "SELECT COUNT(*) AS row_count FROM \`$table\`;" \
                   > "$RUNNER_TEMP/ydb-acl/query-output.txt" 2>"$error_file"; then
                   count="$(grep -Eo '[0-9]+' "$RUNNER_TEMP/ydb-acl/query-output.txt" | tail -n 1 || true)"
-                  echo "SELECT_OK $table count=${count:-unknown}" | tee -a "$REPORT"
+                  echo "SELECT_OK $table count=\${count:-unknown}" | tee -a "$REPORT"
                 else
-                  echo "SELECT_DENIED $table" | tee -a "$REPORT"
+                  echo "POSITIVE_CHECK_FAILED app-runtime-cannot-read-$table" | tee -a "$REPORT"
+                  return 1
                 fi
               done
 
-              if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-                table query execute --type data --format pretty \
-                --query 'SELECT COUNT(*) AS row_count FROM `accounts`;' \
-                > "$RUNNER_TEMP/ydb-acl/account-denial.txt" 2>"$error_file"; then
-                echo "SECURITY_FAIL app-runtime-can-read-accounts" | tee -a "$REPORT"
-              else
-                echo "NEGATIVE_CHECK_OK app-runtime-cannot-read-accounts" | tee -a "$REPORT"
-              fi
+              for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
+                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
+                  table query execute --type data --format pretty \
+                  --query "SELECT COUNT(*) AS row_count FROM \`$table\`;" \
+                  > "$RUNNER_TEMP/ydb-acl/identity-denial.txt" 2>"$error_file"; then
+                  echo "SECURITY_FAIL app-runtime-can-read-$table" | tee -a "$REPORT"
+                  return 1
+                else
+                  echo "NEGATIVE_CHECK_OK app-runtime-cannot-read-$table" | tee -a "$REPORT"
+                fi
+              done
             fi
             unset IAM_TOKEN
           }
