@@ -49,7 +49,7 @@ test("serializes host-only cookies with Secure, HttpOnly, SameSite and matching 
   assert.match(cookie, /Path=\//);
   assert.match(cookie, /Secure/);
   assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Lax/);
+  assert.match(cookie, /SameSite=None/);
   assert.doesNotMatch(cookie, /Domain=/i);
 });
 
@@ -63,7 +63,7 @@ test("clears both host-only authentication cookies with matching attributes", ()
     assert.match(cookie, /Path=\//);
     assert.match(cookie, /Secure/);
     assert.match(cookie, /HttpOnly/);
-    assert.match(cookie, /SameSite=Lax/);
+    assert.match(cookie, /SameSite=None/);
     assert.doesNotMatch(cookie, /Domain=/i);
   }
 });
