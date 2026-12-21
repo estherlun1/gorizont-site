@@ -225,7 +225,7 @@ Workflow `.github/workflows/package-yandex-cloud-functions.yml` завершил
 |---|---:|---|---|
 | Auth prototype | #255 / `50772855227` | Success | Unit-тесты Auth на миграционной ветке; не доказывает deployment |
 | YDB economy unit | #59 / `50772507444` | Success | Unit-тесты экономики |
-| YDB economy integration | #58 / `50772507401` | **In progress на последней проверке** | OIDC, discovery test DB, применение/проверка схемы `011_stereogram_answer_idempotency.yql` прошли; основной integration script ещё не завершился. Не считать интеграцию PASS |
+| YDB economy integration | #58 / `50772507401` | **Success** | На `gorizont-test`: одно из двух конкурирующих списаний принято, перерасход предотвращён; повторная игра не начисляет повторно; map-hunt daily limit; 4 ответа стереограмм, 4 награды + бонус завершения + достижение; итог `production_data_touched=false`. Synthetic participant/game fixtures очищаются в `finally` |
 | Private Avatar Function tests | #2 / `50772647533` | Success | Unit/handler проверки; не реальный upload в бакет |
 | API-client tests | #48 / `50774002632` | Success | Включает бинарную WebP-загрузку с CSRF и обновление avatar config |
 | Character/avatar save-restore | #2 / `50774002617` | Success | Контракт сохранения/восстановления выбранного персонажа через Yandex App API preview |
@@ -253,7 +253,7 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 
 ### 11.4. Текущие облачные ограничения и запреты
 
-- YDB schema `011_stereogram_answer_idempotency.yql` применена/проверена workflow #58 на `gorizont-test`; сам integration test #58 на последней проверке оставался `in_progress`.
+- На `gorizont-test` schema `011_stereogram_answer_idempotency.yql` проверена: `stereogram_answer_keys` существует, `scheme describe` вернул требуемую структуру. В основном YDB integration #58 успешно прошли economy и stereogram scenarios; итоговый JSON содержит `integration: passed` и `production_data_touched: false`.
 - Исправления этого прохода не меняли IAM bindings YDB, не выдавали runtime `ydb.editor`, не выполняли импорт пользовательских данных и не затрагивали production Supabase.
 - Тестовый deployment workflow — только `workflow_dispatch`, с обязательным `confirm_test_deployment=true` (по умолчанию false) и блокировкой на точную тестовую базу `gorizont-test`.
 - Перед deploy workflow требует `YDB_RUNTIME_ACL_APPROVED=true`, подтверждённые ID Auth/App/Avatar runtime и Gateway invoker, доступ CI к точным service accounts и возможность impersonation Auth/App, GitHub variables `GORIZONT_TEST_ALLOWED_ORIGIN`, а также secrets `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY` длиной не менее 32 байт.
@@ -264,11 +264,11 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 
 ### 11.5. Следующий порядок работ
 
-1. Дождаться финального статуса YDB economy integration #58. При failure открыть лог, исправить причину и повторить до PASS; synthetic fixtures должны быть очищены.
+1. **Выполнено:** YDB economy integration #58 завершилась PASS на synthetic fixtures; сценарии списаний, идемпотентности, ежедневных наград, стереограмм и достижений прошли. Следующие изменения экономики выполнять только с новыми изолированными тестами.
 2. Завершить фактическую проверку runtime identities и точечных YDB ACL. Не выставлять `YDB_RUNTIME_ACL_APPROVED=true` без positive/negative checks.
 3. Проверить GitHub variables/secrets, затем отдельным ручным подтверждением запустить **только test deployment**. Проверить Auth route (validation 400), App API unauthenticated route (401) и прямую Avatar Function (403).
 4. Провести end-to-end на synthetic accounts: регистрация, login/session/refresh/logout, восстановление пароля и админская очередь, обращения и ответы, друзья, уведомления, профиль и загрузка аватара в Object Storage, баланс/начисления/списания, игры и достижения.
 5. Сделать отдельный dry-run переноса данных Supabase → YDB: UUID и связи, пароли, роли, балансы и ledger, достижения, обращения, уведомления и файлы с контрольными суммами. Реальные данные не переключать до сверки и отдельного согласования.
 6. Отдельно решить VAPID secret/runtime и измерить бесплатные квоты. Только после полного end-to-end и data reconciliation планировать production cutover.
 
-**Итог v12:** кодовая и CI-подготовка Auth/App API/Avatar расширена; компактные пакеты собраны; UI preview для аватаров и character save/restore проверен. Миграция ещё не завершена: YDB economy integration #58 не имеет подтверждённого финального результата, runtime ACL не приняты, Cloud Functions/API Gateway не развёрнуты и production продолжает работать на Supabase.
+**Итог v12:** кодовая и CI-подготовка Auth/App API/Avatar расширена; Auth unit, API-client, character avatar preview, Avatar Function tests, safety gates и compact bundles прошли; YDB economy integration #58 успешно завершилась на synthetic fixtures. Миграция ещё не завершена: runtime ACL не приняты, Cloud Functions/API Gateway не развёрнуты, end-to-end и data dry-run не выполнены, production продолжает работать на Supabase.
