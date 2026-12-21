@@ -262,6 +262,15 @@ export function createApiClient({
       return rawRequest("/economy/admin/transactions", { method: "POST", body: { participant_id: participantId } });
     },
 
+    async stereogramProgress() {
+      return rawRequest("/economy/stereograms/progress");
+    },
+
+    async submitStereogramAnswer(imageNumber, answer) {
+      return rawRequest("/economy/stereograms/answer", {
+        method: "POST", body: { image_number: imageNumber, answer },
+      });
+    },
     async myTransactions() {
       return rawRequest("/economy/me/transactions");
     },
