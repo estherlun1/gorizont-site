@@ -93,3 +93,13 @@ test("App API remains denied from credential, reset and nickname identity tables
   assert.match(manifest, /must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`/);
   assert.match(manifest, /No `ydb\.editor`, `ydb\.generic\.use`, `ydb\.generic\.full`/);
 });
+
+test("read-only runtime ACL audit fails closed and verifies every App identity denial", async () => {
+  const source = await read(".github/workflows/audit-ydb-runtime-acl-readonly.yml");
+  assert.match(source, /POSITIVE_CHECK_FAILED auth-runtime-cannot-read-/);
+  assert.match(source, /POSITIVE_CHECK_FAILED app-runtime-cannot-read-/);
+  assert.match(source, /for table in accounts auth_identity_keys password_reset_requests nickname_blocklist/);
+  assert.match(source, /SECURITY_FAIL app-runtime-can-read-\$table/);
+  assert.match(source, /IMPERSONATION_UNAVAILABLE/);
+  assert.match(source, /return 1/);
+});
