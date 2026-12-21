@@ -86,6 +86,7 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/login",
   "/auth/refresh",
   "/auth/logout",
+  "/auth/csrf",
   "/auth/change-password",
   "/auth/change-temporary-password",
   "/auth/admin/reset-password",
