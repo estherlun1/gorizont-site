@@ -17,6 +17,8 @@ on:
       - "site-access-guard-yandex.js"
       - "api-client.js"
       - "index.html"
+      - "album.html"
+      - "legends-new.html"
       - ".github/workflows/test-yandex-app-ui.yml"
   workflow_dispatch:
 
