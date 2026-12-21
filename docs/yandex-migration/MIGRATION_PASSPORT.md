@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **17**  
+Версия паспорта: **18**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -606,3 +606,14 @@ Gateway invoker нужно найти или создать один раз, з�
 Создание Gateway invoker не создало API Gateway/Cloud Functions и не изменило YDB или production данные.
 
 **Текущий статус:** отдельный Gateway invoker создан и активен; его GitHub variable и CI `iam.serviceAccounts.user` bindings ещё требуется настроить; YDB table ACL пока не применены.
+
+---
+
+## 21. Упрощена конфигурация test deployment — 21 декабря 2026 года
+
+- Для test-only workflow Auth, App и Avatar runtime IDs теперь указаны непосредственно в workflow: `ajemq3g7s6634k97a231`, `ajepu2gibl0v08v4kvjs`, `aje56djkuam467nvcdjs`.
+- Убрана необходимость заводить три GitHub Variables для этих уже известных тестовых runtime identities. Отдельная переменная `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID` остаётся обязательной и должна содержать `ajeqfqmak79p0788ogkf`.
+- Safety-test contract обновлён под закреплённые test IDs; run #33 / `50817133007` ожидает/проходит проверку после последнего изменения.
+- Это изменение касается только test deploy workflow, не создаёт ресурсов и не меняет облачные права или данные.
+
+**Текущая конфигурация GitHub:** единственная новая обязательная variable от пользователя — `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID=ajeqfqmak79p0788ogkf`; остальные test runtime IDs уже закреплены в workflow.
