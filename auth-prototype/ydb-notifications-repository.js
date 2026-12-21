@@ -120,7 +120,7 @@ export function createYdbNotificationsRepository(sql) {
       const userId = userIdOf(principal);
       const result = await sql`
         SELECT COUNT(*) AS unread_count
-        FROM notifications WHERE user_id = ${userId} AND read_at IS NULL
+        FROM notifications VIEW idx_notifications_user_created WHERE user_id = ${userId} AND read_at IS NULL
       `;
       return {
         success: true,
@@ -133,11 +133,11 @@ export function createYdbNotificationsRepository(sql) {
       const [listResult, countResult] = await Promise.all([
         sql`
           SELECT id, type, title, body, link, read_at, created_at
-          FROM notifications WHERE user_id = ${userId}
+          FROM notifications VIEW idx_notifications_user_created WHERE user_id = ${userId}
           ORDER BY created_at DESC LIMIT 30
         `,
         sql`
-          SELECT COUNT(*) AS unread_count FROM notifications
+          SELECT COUNT(*) AS unread_count FROM notifications VIEW idx_notifications_user_created
           WHERE user_id = ${userId} AND read_at IS NULL
         `,
       ]);
@@ -163,7 +163,7 @@ export function createYdbNotificationsRepository(sql) {
         `);
         if (!existing || existing.read_at != null) return { success: true, updated: false };
         await tx`
-          UPDATE notifications SET read_at = ${new Date()}
+          UPDATE notifications VIEW idx_notifications_user_created SET read_at = ${new Date()}
           WHERE id = ${notificationId} AND user_id = ${userId}
         `;
         return { success: true, updated: true };
@@ -174,12 +174,12 @@ export function createYdbNotificationsRepository(sql) {
       const userId = userIdOf(principal);
       return runTransaction(sql, async tx => {
         const count = Number(firstRow(await tx`
-          SELECT COUNT(*) AS unread_count FROM notifications
+          SELECT COUNT(*) AS unread_count FROM notifications VIEW idx_notifications_user_created
           WHERE user_id = ${userId} AND read_at IS NULL
         `)?.unread_count ?? 0);
         if (count) {
           await tx`
-            UPDATE notifications SET read_at = ${new Date()}
+            UPDATE notifications VIEW idx_notifications_user_created SET read_at = ${new Date()}
             WHERE user_id = ${userId} AND read_at IS NULL
           `;
         }
