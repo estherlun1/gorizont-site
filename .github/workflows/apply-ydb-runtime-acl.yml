@@ -160,6 +160,8 @@ jobs:
           grant_table "$app_subject" achievement_progress read write
           grant_table "$app_subject" achievement_event_keys read write
           grant_table "$app_subject" achievement_events read write
+          grant_table "$app_subject" stereogram_answers read write
+          grant_table "$app_subject" stereogram_answer_keys read write
           grant_table "$app_subject" point_transactions read write
           grant_table "$app_subject" operation_idempotency read write
           grant_table "$app_subject" game_daily_rewards read write
