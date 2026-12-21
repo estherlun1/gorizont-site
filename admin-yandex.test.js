@@ -13,8 +13,10 @@ const [html, legacyAdminHtml, apiClient, handler, authRepository, economyReposit
 ]);
 
 test("legacy admin URL redirects only inside the explicit Yandex preview", () => {
-  const script = legacyAdminHtml.match(/<script>([\\s\\S]*?)<\\/script>/i);
-  assert.ok(script, "early preview routing script exists");
+  const opening = legacyAdminHtml.indexOf("<script>");
+  const closing = legacyAdminHtml.indexOf("</script>", opening);
+  assert.ok(opening >= 0 && closing > opening, "early preview routing script exists");
+  const source = legacyAdminHtml.slice(opening + "<script>".length, closing);
   for (const fragment of [
     "auth_backend",
     "gorizont-auth-backend-preview",
@@ -22,7 +24,7 @@ test("legacy admin URL redirects only inside the explicit Yandex preview", () =>
     "location.replace",
     "if (yandexPreview)",
   ]) {
-    assert.ok(script[1].includes(fragment), "redirect script includes " + fragment);
+    assert.ok(source.includes(fragment), "redirect script includes " + fragment);
   }
   assert.ok(legacyAdminHtml.includes("createClient"), "legacy Supabase admin remains for production");
 });
