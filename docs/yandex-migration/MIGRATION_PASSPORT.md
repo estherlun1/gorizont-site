@@ -684,3 +684,13 @@ Gateway invoker нужно найти или создать один раз, з�
 - Старый `map-hunt-rewards.js` содержит Supabase обработчик, но `index.html` его не подключает. Активный обработчик события `gorizont:map-hunt-completed` находится в `game-rewards-yandex.js`; проверяет массив из восьми предметов и отправляет результат через Yandex economy API.
 
 **Текущий статус:** Yandex preview на главной, страницах игр, редакторе персонажа, уведомлениях, социальных функциях, обращениях и site access guard использует соответствующие Yandex adapters. Production по умолчанию остаётся на Supabase. Live deployment всё ещё заблокирован отсутствующими GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`; функции/API Gateway пока не развёрнуты.
+---
+
+## 27. Административная панель направляется на Yandex в preview — 21 декабря 2026 года
+
+- В `admin.html` добавлен ранний routing guard до загрузки Supabase SDK. Если явно выбран `?auth_backend=yandex` или tab sessionStorage содержит `gorizont-auth-backend-preview=yandex`, страница перенаправляет на `admin-yandex.html` и сохраняет query string.
+- Обычный вход без Yandex preview по-прежнему остаётся в legacy Supabase admin; сам модуль старой админки не изменён.
+- `admin-yandex.test.js` проверяет оба маршрута, отсутствие Supabase внутри Yandex admin module и соответствие API contract для участников, режимов доступа, экономики, запросов на сброс пароля и обращений.
+- Admin contract workflow run #48 / `50823256530` завершился **Success** (после исправления только тестового regex/string matching).
+
+**Текущий статус:** Yandex preview охватывает главную, профиль/социальные функции, уведомления, обращения, игры/награды/подсказки, стереокартинки, редактор персонажа, ограничение доступа и административную панель. Production paths сохраняют Supabase fallback/default. Live Yandex Cloud deploy всё ещё ждёт GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`; функции/API Gateway пока не развёрнуты.
