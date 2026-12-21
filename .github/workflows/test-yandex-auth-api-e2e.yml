@@ -1,0 +1,87 @@
+name: E2E test Yandex Auth API through API Gateway
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_live_e2e:
+        description: I confirm this creates and deletes one synthetic account in gorizont-test only.
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - .github/workflows/test-yandex-auth-api-e2e.yml
+      - auth-prototype/ydb-auth-api-e2e.js
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-ydb-exclusive
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Register, login, refresh and logout through live Yandex API
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_live_e2e == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-yandex-auth-api-e2e]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: auth-prototype
+    env:
+      YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
+      YANDEX_TEST_GATEWAY_URL: https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net
+      AUTH_ALLOWED_ORIGIN: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Check test script and lock isolated targets
+        shell: bash
+        env:
+          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
+          [[ "$YANDEX_TEST_GATEWAY_URL" == "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net" ]] || exit 1
+          [[ "$AUTH_ALLOWED_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] || {
+            echo "::error::GORIZONT_TEST_ALLOWED_ORIGIN is missing or invalid."
+            exit 1
+          }
+          [[ -n "$YDB_ACCESS_TOKEN_CREDENTIALS" ]] || {
+            echo "::error::Yandex IAM token is missing."
+            exit 1
+          }
+          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
+          node --check ydb-auth-api-e2e.js
+
+      - name: Run real Auth API E2E with one synthetic account and guaranteed cleanup
+        shell: bash
+        env:
+          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
+          node ydb-auth-api-e2e.js
