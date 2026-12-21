@@ -1,0 +1,32 @@
+name: Test Yandex deployment and ACL safety gates
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "test-yandex-deployment-safety.test.js"
+      - "docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"
+      - ".github/workflows/deploy-yandex-test-stack.yml"
+      - ".github/workflows/apply-ydb-runtime-acl.yml"
+      - ".github/workflows/test-yandex-deployment-safety.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify manual approval, least privilege and free-tier packaging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Yandex deployment safety tests
+        run: node --test test-yandex-deployment-safety.test.js
