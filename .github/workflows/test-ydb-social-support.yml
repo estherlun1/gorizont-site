@@ -12,6 +12,7 @@ on:
       - "auth-prototype/ydb-notifications-repository.js"
       - "database/ydb/schema/003_social_admin_notifications.yql"
       - "database/ydb/schema/010_password_reset_notification_preference.yql"
+      - "database/ydb/schema/010_password_reset_notification_preference.yql"
       - "auth-prototype/ydb-support-repository.js"
       - "auth-prototype/ydb-social-support-integration.js"
       - "auth-prototype/ydb-notifications-repository.js"
@@ -146,6 +147,31 @@ jobs:
           fi
           VERIFY="$(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/notification_preferences")"
           printf '%s\n' "$VERIFY" | grep -q 'password_reset_requests'
+      - name: Ensure password-reset notification preference schema exists
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI executable was not found."; exit 1; }
+          DB_JSON="$RUNNER_TEMP/ydb-auth-schema.json"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$DB_JSON"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$DB_JSON")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$DB_JSON")"
+          SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/notification_preferences")"
+          if ! printf '%s\n' "$SCHEMA" | grep -q "password_reset_requests"; then
+            "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file ../database/ydb/schema/010_password_reset_notification_preference.yql
+            SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/notification_preferences")"
+          fi
+          printf '%s\n' "$SCHEMA" | grep -q "password_reset_requests" || { echo "::error::Password-reset notification preference column is missing."; exit 1; }
+          echo "YDB test schema contains notification_preferences.password_reset_requests."
       - name: Check focused integration script syntax
         run: node --check ydb-social-support-integration.js
 
