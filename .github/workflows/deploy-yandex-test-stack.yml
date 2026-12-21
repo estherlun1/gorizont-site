@@ -1,4 +1,4 @@
-name: Deploy Yandex test Auth and App API
+name: Deploy Yandex test Auth, App API and Avatar
 
 on:
   workflow_dispatch:
@@ -268,8 +268,10 @@ jobs:
             echo "- Runtime identities are distinct from the Gateway invoker."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Smoke-test Auth and App API routing
+      - name: Smoke-test Auth, App API and private Avatar routing
         shell: bash
+        env:
+          AVATAR_FUNCTION_ID: ${{ steps.resources.outputs.avatar_function_id }}
         run: |
           set -euo pipefail
           auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -H 'Content-Type: application/json' -X POST "https://$GATEWAY_DOMAIN/api/v1/auth/password-reset-requests" --data '{}')
