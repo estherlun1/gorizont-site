@@ -147,58 +147,64 @@ export function createYdbAuthRepository(sql) {
       };
     },
     async findLoginContextByUsername(username) {
-      // Account, participant and staff are fetched by indexed primary/secondary keys.
-      // This avoids multiple serial round trips during a cold login invocation.
-      const result = await sql`
-        SELECT a.user_id AS user_id, a.username AS username,
-               a.password_hash AS password_hash,
-               a.password_hash_scheme AS password_hash_scheme,
-               a.auth_state AS auth_state,
-               a.must_reset_password AS must_reset_password,
-               p.id AS participant_id, p.full_name AS full_name,
-               p.nickname AS nickname, p.username AS participant_username,
-               p.status AS participant_status,
-               p.must_change_password AS must_change_password,
-               p.temporary_password_expires_at AS temporary_password_expires_at,
-               p.avatar_url AS avatar_url, p.avatar_config AS avatar_config,
-               s.user_id AS staff_user_id, s.display_name AS staff_display_name,
-               s.role AS staff_role, s.is_active AS staff_is_active
-        FROM auth_identity_keys AS k
-        INNER JOIN accounts AS a ON a.user_id = k.user_id
-        LEFT JOIN participants AS p ON p.id = a.user_id
-        LEFT JOIN staff_profiles AS s ON s.user_id = a.user_id
-        WHERE k.identity_type = ${"username"}
-          AND k.normalized_value = ${username}
+      // Avoid a multi-table JOIN in the hot login path. Resolve the indexed
+      // identity key first, then fetch the account/profile rows by primary key.
+      const identity = firstRow(await sql`
+        SELECT user_id FROM auth_identity_keys
+        WHERE identity_type = ${"username"}
+          AND normalized_value = ${username}
         LIMIT 1
-      `;
-      const row = firstRow(result);
-      if (!row) return null;
+      `);
+      if (!identity) return null;
+      const userId = uuidValue(identity.user_id);
+      const id = new Uuid(userId);
+      const [accountResult, participantResult, staffResult] = await Promise.all([
+        sql`
+          SELECT user_id, username, password_hash, password_hash_scheme,
+                 auth_state, must_reset_password
+          FROM accounts WHERE user_id = ${id} LIMIT 1
+        `,
+        sql`
+          SELECT id, full_name, nickname, username, status,
+                 must_change_password, temporary_password_expires_at,
+                 avatar_url, avatar_config
+          FROM participants WHERE id = ${id} LIMIT 1
+        `,
+        sql`
+          SELECT user_id, display_name, role, is_active
+          FROM staff_profiles WHERE user_id = ${id} LIMIT 1
+        `,
+      ]);
+      const accountRow = firstRow(accountResult);
+      if (!accountRow) return null;
+      const participantRow = firstRow(participantResult);
+      const staffRow = firstRow(staffResult);
       return {
         account: {
-          user_id: uuidValue(row.user_id),
-          username: textValue(row.username),
-          password_hash: textValue(row.password_hash),
-          password_hash_scheme: textValue(row.password_hash_scheme),
-          auth_state: textValue(row.auth_state),
-          must_reset_password: row.must_reset_password,
+          user_id: uuidValue(accountRow.user_id),
+          username: textValue(accountRow.username),
+          password_hash: textValue(accountRow.password_hash),
+          password_hash_scheme: textValue(accountRow.password_hash_scheme),
+          auth_state: textValue(accountRow.auth_state),
+          must_reset_password: accountRow.must_reset_password,
         },
-        participant: row.participant_id == null ? null : {
-          id: uuidValue(row.participant_id),
-          full_name: textValue(row.full_name),
-          nickname: textValue(row.nickname),
-          username: textValue(row.participant_username),
-          status: textValue(row.participant_status),
-          must_change_password: row.must_change_password,
-          temporary_password_expires_at: row.temporary_password_expires_at,
-          avatar_url: textValue(row.avatar_url),
-          avatar_config: textValue(row.avatar_config),
-        },
-        staff: row.staff_user_id == null ? null : {
-          user_id: uuidValue(row.staff_user_id),
-          display_name: textValue(row.staff_display_name),
-          role: textValue(row.staff_role),
-          is_active: row.staff_is_active,
-        },
+        participant: participantRow ? {
+          id: uuidValue(participantRow.id),
+          full_name: textValue(participantRow.full_name),
+          nickname: textValue(participantRow.nickname),
+          username: textValue(participantRow.username),
+          status: textValue(participantRow.status),
+          must_change_password: participantRow.must_change_password,
+          temporary_password_expires_at: participantRow.temporary_password_expires_at,
+          avatar_url: textValue(participantRow.avatar_url),
+          avatar_config: textValue(participantRow.avatar_config),
+        } : null,
+        staff: staffRow ? {
+          user_id: uuidValue(staffRow.user_id),
+          display_name: textValue(staffRow.display_name),
+          role: textValue(staffRow.role),
+          is_active: staffRow.is_active,
+        } : null,
       };
     },
     async findParticipantById(userId) {
