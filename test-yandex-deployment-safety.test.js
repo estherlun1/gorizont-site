@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
+const [deploy, acl, manifest] = await Promise.all([
+  read(".github/workflows/deploy-yandex-test-stack.yml"),
+  read(".github/workflows/apply-ydb-runtime-acl.yml"),
+  read("docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"),
+]);
+
+test("test-stack deployment requires explicit approval and is locked to the test database", () => {
+  assert.match(deploy, /confirm_test_deployment:/);
+  assert.match(deploy, /default: false/);
+  assert.match(deploy, /if: inputs\.confirm_test_deployment == true/);
+  assert.match(deploy, /gorizont-test/);
+  assert.match(deploy, /etnofu6o1378vhl61amp/);
+  assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
+});
+
+test("deployment uses separate function identities and a dedicated Gateway invoker", () => {
+  assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231/);
+  assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs/);
+  assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID/);
+  assert.match(deploy, /functions\.functionInvoker/);
+  assert.match(deploy, /--service-account-id "\$AUTH_RUNTIME_SERVICE_ACCOUNT_ID"/);
+  assert.match(deploy, /--service-account-id "\$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"/);
+});
+
+test("deployment avoids paid Lockbox and uses masked GitHub secrets for HMAC keys", () => {
+  assert.match(deploy, /secrets\.AUTH_RATE_LIMIT_HMAC_KEY/);
+  assert.match(deploy, /secrets\.AUTH_CSRF_HMAC_KEY/);
+  assert.match(deploy, /::add-mask::\$AUTH_RATE_LIMIT_HMAC_KEY/);
+  assert.match(deploy, /::add-mask::\$AUTH_CSRF_HMAC_KEY/);
+  assert.doesNotMatch(deploy, /Lockbox|lockbox|--secret\s/i);
+});
+
+test("function packages are checked against Yandex direct upload limit", () => {
+  assert.match(deploy, /--source-path dist\/gorizont-auth\.zip/);
+  assert.match(deploy, /--source-path dist\/gorizont-app\.zip/);
+  assert.match(deploy, /3670016/);
+  assert.match(deploy, /size < 3670016/);
+});
+
+test("runtime ACL workflow is separately gated and does not use broad database editor grants", () => {
+  assert.match(acl, /confirm_acl_changes:/);
+  assert.match(acl, /default: false/);
+  assert.match(acl, /if: inputs\.confirm_acl_changes == true/);
+  assert.match(acl, /ydb\.database\.connect/);
+  assert.match(acl, /ydb\.generic\.list/);
+  assert.match(acl, /ydb\.granular\.select_row/);
+  assert.match(acl, /ydb\.granular\.update_row/);
+  assert.match(acl, /ydb\.granular\.erase_row/);
+  assert.doesNotMatch(acl, /ydb\.editor|ydb\.generic\.use|ydb\.generic\.full/);
+});
+
+test("runtime identity impersonation is verified before ACL changes", () => {
+  const preflight = acl.indexOf("Preflight runtime identities before any ACL modification");
+  const apply = acl.indexOf("Apply additive table-scoped ACL grants");
+  assert.ok(preflight >= 0 && apply > preflight);
+  const preflightBlock = acl.slice(preflight, apply);
+  assert.match(preflightBlock, /--impersonate-service-account-id/);
+  assert.match(preflightBlock, /No YDB ACLs have been modified/);
+  assert.match(preflightBlock, /accounts auth_identity_keys password_reset_requests nickname_blocklist/);
+});
+
+test("App API remains denied from credential, reset and nickname identity tables", () => {
+  assert.match(acl, /for table in accounts auth_identity_keys password_reset_requests nickname_blocklist/);
+  assert.match(acl, /APP_POSITIVE_READS_AND_IDENTITY_DENIALS_OK/);
+  assert.match(manifest, /must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`/);
+  assert.match(manifest, /No `ydb\.editor`, `ydb\.generic\.use`, `ydb\.generic\.full`/);
+});
