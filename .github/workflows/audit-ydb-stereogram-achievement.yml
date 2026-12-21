@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gorizont-test-ydb-exclusive
+  group: ydb-stereogram-readonly-catalog
   cancel-in-progress: false
 
 jobs:
