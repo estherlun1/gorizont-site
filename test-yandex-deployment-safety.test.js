@@ -127,7 +127,7 @@ test("Push dispatcher sends the VAPID key only in a private IAM-authenticated HT
   assert.ok(pushDispatch.includes("trap 'rm -f"));
   assert.ok(pushDispatch.includes("WEB_PUSH_VAPID_PRIVATE_KEY"));
   assert.ok(pushDispatch.includes("        env:\n          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}"), "VAPID secret must be scoped to explicit steps only");
-  assert.ok(!pushDispatch.includes("      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}"), "VAPID secret must not be inherited by every job step");
+  assert.ok(!pushDispatch.split("\n").some(line => line.startsWith("      WEB_PUSH_VAPID_PRIVATE_KEY:")), "VAPID secret must not be inherited by every job step");
   assert.ok(pushDispatch.includes("functions.functionInvoker"));
   assert.doesNotMatch(pushDispatch, /--environment[^\n]*VAPID_PRIVATE_KEY/);
 });
