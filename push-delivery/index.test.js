@@ -403,7 +403,7 @@ test("does not run without a VAPID private key", async () => {
   );
 });
 
-test("Cloud Function entrypoint uses its invocation IAM token and closes its YDB driver", async () => {
+test("Cloud Function entrypoint accepts the VAPID key only from the authenticated invocation payload", async () => {
   const calls = { driverCreated: 0, ready: 0, closed: 0, providerToken: null };
   class FakeCredentialsProvider {
     constructor(options) { calls.providerToken = options.token; }
@@ -430,12 +430,17 @@ test("Cloud Function entrypoint uses its invocation IAM token and closes its YDB
     sendPush: async () => {},
     env: {
       YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database",
-      VAPID_PRIVATE_KEY: "test-private-vapid-key",
     },
     clock: () => NOW,
   });
 
-  const result = await handler({}, { token: { access_token: "invocation-iam-token" } });
+  const result = await handler(
+    {},
+    {
+      token: { access_token: "invocation-iam-token" },
+      getPayload: () => ({ vapid_private_key: "test-private-vapid-key" }),
+    },
+  );
   assert.equal(result.scanned, 0);
   assert.equal(calls.driverCreated, 1);
   assert.equal(calls.ready, 1);
@@ -444,7 +449,30 @@ test("Cloud Function entrypoint uses its invocation IAM token and closes its YDB
   assert.equal(calls.connectionString, "grpcs://ydb.example.test:2135/database");
 });
 
-test("Cloud Function entrypoint rejects missing invocation IAM token before opening YDB", async () => {
+test("Cloud Function entrypoint supports an HTTPS JSON body and never needs a VAPID environment variable", async () => {
+  const calls = { driverCreated: 0 };
+  class FakeDriver {
+    constructor() { calls.driverCreated += 1; }
+    async ready() {}
+    async close() {}
+  }
+  const emptySql = async () => [[]];
+  emptySql.begin = async (_options, callback) => callback(emptySql);
+  const handler = createPushDeliveryHandler({
+    DriverClass: FakeDriver,
+    CredentialsProviderClass: class {},
+    queryFactory: () => emptySql,
+    env: { YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database" },
+  });
+  const result = await handler(
+    { body: JSON.stringify({ vapid_private_key: "test-private-vapid-key" }) },
+    { token: { access_token: "invocation-iam-token" } },
+  );
+  assert.equal(result.scanned, 0);
+  assert.equal(calls.driverCreated, 1);
+});
+
+test("Cloud Function entrypoint rejects a missing invocation IAM token before opening YDB", async () => {
   let driverCreated = false;
   class FakeDriver {
     constructor() { driverCreated = true; }
@@ -453,12 +481,35 @@ test("Cloud Function entrypoint rejects missing invocation IAM token before open
     DriverClass: FakeDriver,
     CredentialsProviderClass: class {},
     queryFactory: () => async () => [[]],
-    env: {
-      YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database",
-      VAPID_PRIVATE_KEY: "test-private-vapid-key",
-    },
+    env: { YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database" },
   });
-  await assert.rejects(handler({}, {}), /configuration is incomplete/);
+  await assert.rejects(
+    handler({ body: JSON.stringify({ vapid_private_key: "test-private-vapid-key" }) }, {}),
+    /configuration is incomplete/,
+  );
+  assert.equal(driverCreated, false);
+});
+
+test("Cloud Function entrypoint rejects a missing or invalid VAPID key before opening YDB", async () => {
+  let driverCreated = false;
+  class FakeDriver {
+    constructor() { driverCreated = true; }
+  }
+  const handler = createPushDeliveryHandler({
+    DriverClass: FakeDriver,
+    CredentialsProviderClass: class {},
+    queryFactory: () => async () => [[]],
+    env: { YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/database" },
+  });
+  for (const payload of [{}, { vapid_private_key: "" }, { vapid_private_key: "x".repeat(1025) }]) {
+    await assert.rejects(
+      handler({}, {
+        token: { access_token: "invocation-iam-token" },
+        getPayload: () => payload,
+      }),
+      /configuration is incomplete/,
+    );
+  }
   assert.equal(driverCreated, false);
 });
 
