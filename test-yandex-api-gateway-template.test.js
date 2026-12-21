@@ -7,7 +7,7 @@ const template = await readFile(new URL("./deployment/yandex/api-gateway.openapi
 
 test("all credential and password-reset routes are explicitly routed to the dedicated Auth Function", () => {
   const routes = [
-    "register", "login", "refresh", "logout", "change-password",
+    "register", "login", "refresh", "logout", "csrf", "change-password",
     "change-temporary-password", "admin/reset-password",
     "password-reset-requests", "admin/password-reset-requests", "update-nickname",
   ];
@@ -35,7 +35,7 @@ test("non-Auth API routes are forwarded to App API through a greedy path", () =>
 
 test("Gateway uses payload v1.0 for the real path and multi-value Set-Cookie compatibility", () => {
   const integrations = template.match(/payload_format_version: "1\.0"/g) ?? [];
-  assert.equal(integrations.length, 11);
+  assert.equal(integrations.length, 12);
   assert.doesNotMatch(template, /service_account_id:\s*__AUTH_FUNCTION_ID__/);
 });
 
