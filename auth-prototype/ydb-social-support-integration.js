@@ -8,6 +8,30 @@ import { createYdbSupportRepository } from "./ydb-support-repository.js";
 import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
 import { createYdbSocialRepository } from "./ydb-social-repository.js";
 
+function queryLabel(strings) {
+  const text = strings.join(" ").replace(/\s+/g, " ").trim();
+  const match = text.match(/^(SELECT|INSERT INTO|UPDATE|UPSERT INTO|DELETE FROM)\s+([A-Za-z_][A-Za-z0-9_]*)/i);
+  return match ? match[1].toUpperCase() + " " + match[2] : "YDB statement";
+}
+
+function traceSql(base, scope = "YDB") {
+  const traced = (strings, ...values) => {
+    console.log("progress: " + scope + " " + queryLabel(strings));
+    return base(strings, ...values);
+  };
+  traced.begin = (options, callback) => {
+    console.log("progress: " + scope + " transaction begin");
+    return base.begin(options, async tx => {
+      const tracedTransaction = (strings, ...values) => {
+        console.log("progress: " + scope + " transaction " + queryLabel(strings));
+        return tx(strings, ...values);
+      };
+      return callback(tracedTransaction);
+    });
+  };
+  return traced;
+}
+
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
 if (!process.env.YDB_ACCESS_TOKEN_CREDENTIALS) throw new Error("YDB_ACCESS_TOKEN_CREDENTIALS is required");
@@ -17,7 +41,7 @@ const driver = new Driver(connectionString, {
   credentialsProvider: provider,
   secureOptions: provider.secureOptions,
 });
-const sql = query(driver);
+const sql = traceSql(query(driver), "YDB");
 const participants = [
   { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social A " + randomBytes(4).toString("hex"), name: "CI Social Participant A" },
   { id: randomUUID(), username: "ci_social_" + randomBytes(6).toString("hex"), nickname: "CI Social B " + randomBytes(4).toString("hex"), name: "CI Social Participant B" },
@@ -225,7 +249,6 @@ try {
   }, { userId: participants[0].id });
   requestIds.push(new Uuid(submitted.request.id));
   console.log("progress: bug report persisted; admin notifications queued=" + submitted.admin_notifications_queued);
-  console.log("progress: submitting question without attachment");
   console.log("progress: submitting question without attachment");
   const noAttachment = await support.submitRequest({
     category: "question", topic: "CI request without attachment",
