@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import {
+  getYandexGameRewards,
+  isYandexPreviewSelected,
+} from "./yandex-game-rewards-client.js";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
 const [
   index, backpackPage, memoryPage, differencePage, mazePage,
-  rewardEntry, rewardModule, backpack, memory, difference, maze, stereograms,
+  rewardEntry, rewardModule, backpack, memory, difference, maze, stereograms, characterPage,
 ] = await Promise.all([
   read("index.html"),
   read("backpack.html"),
@@ -20,6 +24,7 @@ const [
   read("find-difference.js"),
   read("maze.html"),
   read("stereograms.html"),
+  read("character/index.html"),
 ]);
 
 test("main and game pages load Yandex reward adapters only through preview routers", () => {
@@ -30,40 +35,57 @@ test("main and game pages load Yandex reward adapters only through preview route
   assert.match(mazePage, /game-rewards-entry\.js/);
   assert.match(rewardEntry, /gorizont-auth-backend-preview/);
   assert.match(rewardEntry, /game-rewards-yandex\.js/);
+  assert.match(rewardEntry, /GorizontYandexGameRewardsReady/);
+  assert.match(characterPage, /achievement-tracker-entry\\.js/);
+  assert.doesNotMatch(characterPage, /achievement-tracker\\.js\\?v=20261125-achievements-fixed/);
 });
 
-test("backpack, memory and find-differences use Yandex reward adapter before legacy Supabase", () => {
+test("Yandex preview fails closed in backpack, memory and find-differences when the adapter is unavailable", () => {
   for (const [name, source] of [
     ["backpack", backpack],
     ["memory", memory],
     ["find-difference", difference],
+    ["maze", maze],
   ]) {
-    const yandex = source.indexOf("window.GorizontYandexGameRewards");
+    const yandex = source.indexOf("isYandexPreviewSelected()");
+    const requireAdapter = source.indexOf("getYandexGameRewards()");
     const legacy = source.indexOf("supabase.auth.getSession");
-    assert.notEqual(yandex, -1, name + " must support Yandex");
-    assert.notEqual(legacy, -1, name + " must keep the legacy fallback");
-    assert.ok(yandex < legacy, name + " must select Yandex before loading Supabase");
+    assert.notEqual(yandex, -1, name + " must detect Yandex preview");
+    assert.notEqual(requireAdapter, -1, name + " must await the Yandex reward adapter");
+    assert.notEqual(legacy, -1, name + " must retain legacy Supabase mode");
+    assert.ok(yandex < legacy, name + " must choose Yandex before legacy Supabase");
+    assert.ok(requireAdapter < legacy, name + " must resolve Yandex adapter before legacy Supabase");
   }
-  assert.match(backpack, /complete\(\s*"backpack"/);
+  assert.match(backpack, /complete\("backpack"/);
   assert.match(memory, /submitDailyReward\("memory_/);
   assert.match(difference, /submitDailyReward\('find_difference_'/);
 });
-
-test("maze completion chooses Yandex reward endpoint in preview mode", () => {
-  assert.match(maze, /window\.GorizontYandexGameRewards/);
+test("maze completion chooses the awaited Yandex reward endpoint in preview mode", () => {
+  assert.match(maze, /getYandexGameRewards/);
   assert.match(maze, /\.complete\('maze',score,\[\]\)/);
   assert.match(maze, /supabase\.auth\.getSession/);
 });
-
-test("paid find-differences hints use Yandex economy API before legacy Supabase", () => {
+test("paid find-differences hints await Yandex economy API in preview mode", () => {
   const hintStart = difference.indexOf('if (cost > 0)');
   assert.notEqual(hintStart, -1);
-  const yandex = difference.indexOf("window.GorizontYandexGameRewards", hintStart);
+  const yandex = difference.indexOf("getYandexGameRewards()", hintStart);
   const legacy = difference.indexOf("supabase.auth.getSession", hintStart);
   assert.notEqual(yandex, -1);
   assert.notEqual(legacy, -1);
   assert.ok(yandex < legacy);
-  assert.match(difference, /\.hint\(\s*"find_difference"/);
+  assert.match(difference, /rewards\.hint\(\s*"find_difference"/);
+});
+test("Yandex preview selection is recognized and the loader awaits adapter readiness", async () => {
+  const storage = {
+    getItem(key) { return key === "gorizont-auth-backend-preview" ? "yandex" : null; },
+  };
+  assert.equal(isYandexPreviewSelected({ search: "", storage }), true);
+  assert.equal(isYandexPreviewSelected({ search: "?auth_backend=yandex", storage: null }), true);
+  assert.equal(isYandexPreviewSelected({ search: "", storage: { getItem: () => null } }), false);
+
+  const adapter = { complete() {} };
+  assert.equal(await getYandexGameRewards({ GorizontYandexGameRewardsReady: Promise.resolve(adapter) }), adapter);
+  await assert.rejects(getYandexGameRewards({}), /Модуль наград Yandex не загрузился/);
 });
 
 test("Yandex adapter has a bounded contract and rejects malformed treasure-map completions", () => {
