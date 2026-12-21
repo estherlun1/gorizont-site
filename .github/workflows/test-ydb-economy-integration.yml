@@ -7,6 +7,7 @@ on:
     paths:
       - "economy-prototype/**"
       - "database/ydb/schema/011_stereogram_answer_idempotency.yql"
+      - "database/ydb/schema/012_point_transactions_participant_index.yql"
       - ".github/workflows/test-ydb-economy-integration.yml"
   workflow_dispatch:
 
@@ -115,6 +116,26 @@ jobs:
             exit 1
           }
           echo "YDB test schema contains stereogram_answer_keys."
+
+          INDEX_NAME="idx_point_transactions_participant_created"
+          LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+          if ! printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME"; then
+            if ! "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \\
+              table query execute --type scheme \\
+              --file "$GITHUB_WORKSPACE/database/ydb/schema/012_point_transactions_participant_index.yql"; then
+              LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+              printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
+                echo "::error::Could not create or verify participant ledger index."
+                exit 1
+              }
+            fi
+          fi
+          LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+          printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
+            echo "::error::Participant ledger index is missing after schema step."
+            exit 1
+          }
+          echo "YDB test schema contains the participant ledger index."
       - name: Check economy integration script syntax
         run: node --check ydb-economy-integration.js
       - name: Run YDB economy integration tests with synthetic fixtures
