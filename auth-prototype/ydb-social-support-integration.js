@@ -217,20 +217,24 @@ try {
   await assertPushOutboxEntry(participants[0].uuid, "friend_accepted");
   console.log("progress: friend request, acceptance, reciprocal lists, protected profile and notices passed");
 
+  console.log("progress: submitting bug report");
   const submitted = await support.submitRequest({
     category: "bug", topic: "CI synthetic support request",
     description: "An isolated integration test checks the support workflow.",
     attachment_url: "https://disk.yandex.ru/d/ci-fixture",
   }, { userId: participants[0].id });
   requestIds.push(new Uuid(submitted.request.id));
+  console.log("progress: submitting question without attachment");
   const noAttachment = await support.submitRequest({
     category: "question", topic: "CI request without attachment",
     description: "An isolated test confirms that an attachment is optional.",
   }, { userId: participants[0].id });
   requestIds.push(new Uuid(noAttachment.request.id));
   assert.equal(noAttachment.request.attachment_url, null);
+  console.log("progress: listing participant support requests");
   const own = await support.listOwnRequests({}, { userId: participants[0].id });
   assert.ok(own.requests.some(item => item.id === submitted.request.id));
+  console.log("progress: listing admin support requests");
   const adminList = await support.listAdminRequests({}, { userId: participants[2].id });
   assert.ok(adminList.requests.some(item => item.id === submitted.request.id));
   await assertPushOutboxEntry(participants[2].uuid, "admin_bug_report");
@@ -239,6 +243,7 @@ try {
     { code: "FORBIDDEN" },
   );
 
+  console.log("progress: updating support request as admin");
   const updated = await support.updateRequest({
     request_id: submitted.request.id, status: "in_progress",
     admin_note: "Тестовая заметка администрации.",
@@ -246,6 +251,7 @@ try {
   assert.equal(updated.request.status, "in_progress");
   assert.equal(updated.request.admin_note, "Тестовая заметка администрации.");
 
+  console.log("progress: replying to support request as admin");
   const reply = await support.replyToRequest({
     request_id: submitted.request.id, message: "Тестовый ответ администратора.",
   }, { userId: participants[2].id });
@@ -263,6 +269,7 @@ try {
   console.log("progress: support request, admin note, reply, push outbox and unread counts passed");
 
   const keys = { p256dh: "p256dh-example-key-1234567890", auth: "auth-example-key-1234567890" };
+  console.log("progress: saving push subscription");
   const saved = await notifications.savePushSubscription({
     endpoint: pushEndpoint, keys, user_agent: "YDB social integration test",
   }, { userId: participants[0].id });
@@ -271,6 +278,7 @@ try {
     notifications.savePushSubscription({ endpoint: pushEndpoint, keys }, { userId: participants[1].id }),
     { statusCode: 409 },
   );
+  console.log("progress: removing push subscription");
   const removed = await notifications.removePushSubscription(
     { endpoint: pushEndpoint }, { userId: participants[0].id },
   );
