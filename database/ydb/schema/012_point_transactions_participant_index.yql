@@ -1,0 +1,8 @@
+-- Isolated YDB performance migration for participant-scoped wallet/history reads.
+-- Additive only: does not modify or delete existing ledger rows.
+-- Apply to gorizont-test before enabling the VIEW clauses in the App API.
+ALTER TABLE point_transactions
+    ADD INDEX idx_point_transactions_participant_created
+    GLOBAL SYNC
+    ON (participant_id, created_at)
+    COVER (amount, wallet_type, transaction_type, description, idempotency_key, created_by);
