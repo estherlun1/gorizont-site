@@ -36,6 +36,22 @@ function options(extra = {}) {
   };
 }
 
+test("normalizes the public /api/v1 prefix used by Yandex API Gateway", async () => {
+  const submitted = [];
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async createPasswordResetRequest(input) { submitted.push(input); return { created: false }; },
+  };
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
+  const result = await handler(event("POST", "/api/v1/auth/password-reset-requests", {
+    username: "test_kid", full_name: "Тестовый Участник", nickname: "ТестНик",
+  }));
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).success, true);
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].username, "test_kid");
+});
+
 test("answers credentialed CORS preflight only for configured origins", async () => {
   const handler = createAuthHttpHandler({}, options());
   const allowed = await handler(event("OPTIONS", "/auth/login"));
