@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Push runs are restricted above to this E2E workflow and its synthetic test script.
   e2e:
     name: Register, login, refresh and logout through live Yandex API
     if: >-
