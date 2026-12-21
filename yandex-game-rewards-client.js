@@ -1,9 +1,12 @@
+import "./yandex-test-mode.js";
+
 const PREVIEW_KEY = "gorizont-auth-backend-preview";
 
 export function isYandexPreviewSelected({
   search = globalThis.location?.search || "",
   storage = globalThis.sessionStorage,
 } = {}) {
+  if (globalThis.GORIZONT_YANDEX_TEST_MODE === true) return true;
   if (new URLSearchParams(search).get("auth_backend") === "yandex") return true;
   try {
     return storage?.getItem(PREVIEW_KEY) === "yandex";

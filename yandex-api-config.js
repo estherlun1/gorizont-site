@@ -1,5 +1,7 @@
+import "./yandex-test-mode.js";
 const BACKEND_KEY = "gorizont-auth-backend-preview";
 const API_BASE_KEY = "gorizont-yandex-api-base";
+const TEST_API_BASE = "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1";
 
 export function normalizeYandexApiBase(value, pageOrigin) {
   if (typeof value !== "string" || !value.trim()) {
@@ -32,6 +34,16 @@ export function initializeYandexApiConfig({
 } = {}) {
   if (!locationLike || !storage || typeof storage.getItem !== "function") {
     return { preview: false, baseUrl: null, error: null };
+  }
+
+  if (target.GORIZONT_YANDEX_TEST_MODE === true) {
+    try {
+      storage.setItem(BACKEND_KEY, "yandex");
+      storage.setItem(API_BASE_KEY, TEST_API_BASE);
+    } catch { /* Global configuration still covers this page load. */ }
+    target.GORIZONT_API_BASE_URL = TEST_API_BASE;
+    delete target.GORIZONT_API_CONFIG_ERROR;
+    return { preview: true, baseUrl: TEST_API_BASE, error: null };
   }
 
   const params = new URLSearchParams(locationLike.search || "");
