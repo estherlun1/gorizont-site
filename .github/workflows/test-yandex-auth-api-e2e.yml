@@ -13,8 +13,9 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - .github/workflows/test-yandex-auth-api-e2e.yml
-      - auth-prototype/ydb-auth-api-e2e.js
-      - auth-prototype/http-handler.js
+      - auth-prototype/**
+      - economy-prototype/**
+      - database/ydb/schema/012_point_transactions_participant_index.yql
       - deployment/yandex/api-gateway.openapi.template.yaml
 
 permissions:
