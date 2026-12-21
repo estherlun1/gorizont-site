@@ -10,11 +10,11 @@ const [html, entry, ui, apiClient] = await Promise.all([
   readFile(new URL("./api-client.js", import.meta.url), "utf8"),
 ]);
 
-test("main page loads the backend selector without changing the default backend", () => {
+test("Yandex-only test branch loads Yandex auth and never falls back to the legacy auth UI", () => {
   assert.match(html, /src="auth-entry\.js\?v=/);
-  assert.match(entry, /requestedBackend === "yandex"/);
+  assert.match(entry, /yandex-test-mode\.js/);
   assert.match(entry, /import\("\.\/auth-ui-yandex\.js"\)/);
-  assert.match(entry, /import\("\.\/auth-ui\.js"\)/);
+  assert.doesNotMatch(entry, /auth-ui\.js/);
   assert.doesNotMatch(entry, /createClient|SUPABASE_URL/);
 });
 

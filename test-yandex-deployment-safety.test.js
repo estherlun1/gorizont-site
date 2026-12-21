@@ -16,7 +16,7 @@ test("test-stack deployment requires explicit approval and is locked to the test
   assert.match(deploy, /default: false/);
   assert.ok(deploy.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_test_deployment == true"));
   assert.ok(deploy.includes("github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-yandex-test-stack]')"));
-  assert.ok(deploy.includes("feat/yandex-serverless-migration"));
+  assert.ok(deploy.includes("test/yandex-full-site"));
   assert.ok(deploy.includes(".github/workflows/deploy-yandex-test-stack.yml"));
   assert.match(deploy, /gorizont-test/);
   assert.match(deploy, /etnofu6o1378vhl61amp/);

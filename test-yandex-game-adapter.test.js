@@ -27,20 +27,20 @@ const [
   read("character/index.html"),
 ]);
 
-test("main and game pages load Yandex reward adapters only through preview routers", () => {
+test("main and game pages load Yandex reward adapters directly in the Yandex-only test branch", () => {
   assert.match(index, /game-rewards-entry\.js/);
   assert.match(backpackPage, /game-rewards-entry\.js/);
   assert.match(memoryPage, /game-rewards-entry\.js/);
   assert.match(differencePage, /game-rewards-entry\.js/);
   assert.match(mazePage, /game-rewards-entry\.js/);
-  assert.match(rewardEntry, /gorizont-auth-backend-preview/);
+  assert.match(rewardEntry, /yandex-test-mode\.js/);
   assert.match(rewardEntry, /game-rewards-yandex\.js/);
   assert.match(rewardEntry, /GorizontYandexGameRewardsReady/);
   assert.match(characterPage, /achievement-tracker-entry\.js/);
   assert.doesNotMatch(characterPage, /achievement-tracker\.js\?v=20261125-achievements-fixed/);
 });
 
-test("Yandex preview fails closed in backpack, memory and find-differences when the adapter is unavailable", () => {
+test("Yandex-only test branch fails closed in backpack, memory and find-differences when the adapter is unavailable", () => {
   for (const [name, source] of [
     ["backpack", backpack],
     ["memory", memory],

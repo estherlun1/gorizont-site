@@ -15,16 +15,17 @@ const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notif
   read("admin-yandex.html"),
 ]);
 
-test("main page selects Yandex support and notifications only in Yandex preview mode", () => {
+test("main page routes support and notifications to Yandex only in the full-site test branch", () => {
   assert.match(html, /developer-requests-entry\.js/);
   assert.match(html, /notifications-entry\.js/);
-  assert.match(supportEntry, /auth_backend/);
+  assert.match(supportEntry, /yandex-test-mode\.js/);
   assert.match(supportEntry, /developer-requests-yandex\.js/);
-  assert.match(supportEntry, /developer-requests\.js/);
+  assert.doesNotMatch(supportEntry, /developer-requests\.js/);
+  assert.match(notifyEntry, /yandex-test-mode\.js/);
   assert.match(notifyEntry, /notifications-yandex\.js/);
-  assert.match(notifyEntry, /notifications\.js/);
+  assert.doesNotMatch(notifyEntry, /notifications\.js/);
   for (const [pageName, page] of [["album", albumPage], ["legends", legendsPage]]) {
-    assert.ok(page.includes("notifications-entry.js"), pageName + " must use preview notification router");
+    assert.ok(page.includes("notifications-entry.js"), pageName + " must use Yandex-only notification router");
     assert.ok(!page.includes('src="./notifications.js'), pageName + " must not bypass Yandex preview router");
   }
 });
@@ -46,15 +47,15 @@ test("Yandex notification UI uses Yandex API and listens for auth changes", () =
   assert.doesNotMatch(notificationsUi, /supabase|createClient|functions\/v1/i);
 });
 
-test("site access guard selects Yandex policy only in explicit preview mode", async () => {
+test("site access guard uses Yandex policy only in the full-site test branch", async () => {
   const [router, legacy, yandex] = await Promise.all([
     read("site-access-guard.js"),
     read("site-access-guard-supabase.js"),
     read("site-access-guard-yandex.js"),
   ]);
-  assert.match(router, /auth_backend/);
+  assert.match(router, /yandex-test-mode\.js/);
   assert.match(router, /site-access-guard-yandex\.js/);
-  assert.match(router, /site-access-guard-supabase\.js/);
+  assert.doesNotMatch(router, /site-access-guard-supabase\.js/);
   assert.match(yandex, /api\.siteAccess\(/);
   assert.match(yandex, /api\.me\(/);
   assert.match(yandex, /closed_profile/);
