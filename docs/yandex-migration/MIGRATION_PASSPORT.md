@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **15**  
+Версия паспорта: **16**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -538,3 +538,40 @@ Workflow не меняет строки данных, владельцев, DDL,
 - Это отдельное разрешение от `iam.serviceAccounts.tokenCreator`: первое нужно для просмотра/использования identity при привязке к ресурсам, второе — для выпуска временных токенов Auth/App.
 
 **Текущий статус:** CI tokenCreator подтверждён фактической impersonation. YDB table ACL ещё не применены. Safety tests обновлённого deployment preflight прошли. Следующие действия: пользователь запускает gated ACL workflow; затем подтверждаем точечные service-account user bindings и запускаем отдельный gated test deploy.
+
+
+---
+
+## 19. Deployment identity preflight — 21 декабря 2026 года
+
+### 19.1. Подтверждённое состояние из IAM audit #15
+
+- IAM/Object Storage read-only audit #15 / `50815340202` завершился **Success**.
+- Folder-level bindings для CI остались: `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin`.
+- Bucket `gorizont-avatars` сохранил одобренные параметры; у Avatar runtime по-прежнему ровно одна прямая привязка `storage.uploader`.
+- GitHub Actions variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID` на момент аудита **пустая**. Поэтому dedicated Gateway invoker ID не настроен в repo variables.
+- Метаданные известных Auth/App/Avatar service accounts через CI всё ещё не читаются. Deployment preflight использует `iam service-account get`, поэтому потребуется отдельная роль `iam.serviceAccounts.user` на каждом точном сервисном аккаунте.
+- IAM audit только читал конфигурацию; права и ресурсы не менялись.
+
+### 19.2. Подготовка к deploy
+
+Для субъекта CI `aje4mdjrgljil3vqn3p0` требуется additive `iam.serviceAccounts.user` на:
+- Auth runtime `ajemq3g7s6634k97a231`;
+- App runtime `ajepu2gibl0v08v4kvjs`;
+- Avatar runtime `aje56djkuam467nvcdjs`;
+- отдельный Gateway invoker service account.
+
+Gateway invoker нужно найти или создать один раз, затем сохранить его ID в GitHub Repository Variables под именем `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID`. Не использовать Auth/App/Avatar/CI identity как Gateway invoker и не выдавать ему folder-level roles. После создания deploy workflow назначит ему только `functions.functionInvoker` на две соответствующие Cloud Functions.
+
+Права `iam.serviceAccounts.user` и `iam.serviceAccounts.tokenCreator` не заменяют друг друга:
+- Auth/App уже получили точечный `tokenCreator`, и успешное выполнение impersonation подтверждено audit #8 attempt 2;
+- `serviceAccounts.user` нужен CI для просмотра и использования конкретных service accounts при назначении runtime identity функциям и Gateway.
+
+### 19.3. Автоматизация и ускорение
+
+- Deployment теперь проверяет live table ACL сам перед созданием ресурсов; отдельная ручная переменная `YDB_RUNTIME_ACL_APPROVED` удалена.
+- npm package downloads кешируются через Actions cache.
+- Три независимые установки npm и три независимые тестовые группы запускаются параллельно, чтобы сократить время deployment job. Ошибка любой группы останавливает упаковку; логи групп выводятся при ошибке и после успешной проверки.
+- Safety workflow #31 / `50815452937` завершился **Success** после обновления deploy workflow.
+
+**Следующие действия пользователя:** запустить gated apply ACL workflow на `gorizont-test`; добавить точечные `iam.serviceAccounts.user` bindings для четырёх нужных identities; создать/указать Gateway invoker и внести его ID в GitHub Variables. После этого можно запускать test deployment.
