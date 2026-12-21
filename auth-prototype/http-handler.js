@@ -48,6 +48,8 @@ const ROUTE_METHODS = new Map([
   ["/auth/update-nickname", ["POST"]],
   ["/economy/daily-game", ["POST"]],
   ["/economy/me/transactions", ["GET"]],
+  ["/economy/stereograms/progress", ["GET"]],
+  ["/economy/stereograms/answer", ["POST"]],
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
   ["/economy/admin/penalty", ["POST"]],
@@ -579,6 +581,12 @@ export function createAuthHttpHandler(repository, options = {}) {
         return response(200, await economyRepository.setSiteAccessMode({ mode: body.mode }, { userId: identity.user_id }), origin, allowedOrigins);
       }
 
+      if (path === "/economy/stereograms/progress" && method === "GET") {
+        if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
+        const identity = await cookieIdentity(event, repository);
+        await enforceRateLimit("economyRead", { userId: identity.user_id });
+        return response(200, await economyRepository.stereogramProgress({}, { userId: identity.user_id }), origin, allowedOrigins);
+      }
       if (path === "/economy/me/transactions" && method === "GET") {
         if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
         const identity = await cookieIdentity(event, repository);
@@ -590,6 +598,16 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         const principal = { userId: identity.user_id };
         const rateIdentity = { userId: identity.user_id };
+        if (path === "/economy/stereograms/answer") {
+          await enforceRateLimit("economyWrite", rateIdentity);
+          if (!Number.isInteger(body.image_number) || typeof body.answer !== "string") {
+            throw httpError("Некорректный ответ на стереокартинку.", 400);
+          }
+          return response(200, await economyRepository.submitStereogramAnswer({
+            image_number: body.image_number, answer: body.answer,
+          }, principal), origin, allowedOrigins);
+        }
+
       if (path === "/economy/daily-game") {
           await enforceRateLimit("economyWrite", rateIdentity);
           if (typeof body.game_slug !== "string" || !Number.isInteger(body.score) ||
