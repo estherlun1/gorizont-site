@@ -17,15 +17,26 @@ test("legacy admin URL redirects only inside the explicit Yandex preview", () =>
   const closing = legacyAdminHtml.indexOf("</script>", opening);
   assert.ok(opening >= 0 && closing > opening, "early preview routing script exists");
   const source = legacyAdminHtml.slice(opening + "<script>".length, closing);
-  for (const fragment of [
-    "auth_backend",
-    "gorizont-auth-backend-preview",
-    "admin-yandex.html",
-    "location.replace",
-    "if (yandexPreview)",
-  ]) {
-    assert.ok(source.includes(fragment), "redirect script includes " + fragment);
-  }
+  const run = (search, storedBackend) => {
+    const navigations = [];
+    const location = {
+      search,
+      href: "https://gorizont-camp.marp200383.workers.dev/admin.html" + search,
+      replace(value) { navigations.push(value); },
+    };
+    const storage = { getItem() { return storedBackend; } };
+    vm.runInNewContext(source, { URLSearchParams, URL, location, sessionStorage: storage });
+    return navigations;
+  };
+  assert.match(source, /auth_backend/);
+  assert.match(source, /gorizont-auth-backend-preview/);
+  assert.deepEqual(run("?auth_backend=yandex", null), [
+    "https://gorizont-camp.marp200383.workers.dev/admin-yandex.html?auth_backend=yandex",
+  ]);
+  assert.deepEqual(run("", "yandex"), [
+    "https://gorizont-camp.marp200383.workers.dev/admin-yandex.html",
+  ]);
+  assert.deepEqual(run("", null), []);
   assert.ok(legacyAdminHtml.includes("createClient"), "legacy Supabase admin remains for production");
 });
 test("Yandex admin page module parses", () => {
