@@ -272,3 +272,42 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 6. Отдельно решить VAPID secret/runtime и измерить бесплатные квоты. Только после полного end-to-end и data reconciliation планировать production cutover.
 
 **Итог v12:** кодовая и CI-подготовка Auth/App API/Avatar расширена; Auth unit, API-client, character avatar preview, Avatar Function tests, safety gates и compact bundles прошли; YDB economy integration #58 успешно завершилась на synthetic fixtures. Миграция ещё не завершена: runtime ACL не приняты, Cloud Functions/API Gateway не развёрнуты, end-to-end и data dry-run не выполнены, production продолжает работать на Supabase.
+
+ 
+---
+
+## 12. Продолжение работ — 21 декабря 2026 года
+
+Снимок кода: `4e092145e3ff987e7f059263c178fe4dd335107d` (ветка `feat/yandex-serverless-migration`). Этот раздел фиксирует изменения после v12.
+
+### 12.1. Исправления проверок runtime ACL
+
+- Read-only workflow `.github/workflows/audit-ydb-runtime-acl-readonly.yml` усилен: успешные SELECT на обязательных таблицах Auth/App теперь обязательны; отсутствие доступа не записывается как обычный диагностический статус.
+- Для App runtime проверяется запрет SELECT на всех четырёх чувствительных таблицах: `accounts`, `auth_identity_keys`, `password_reset_requests`, `nickname_blocklist`. Ранее audit проверял только `accounts`.
+- Ошибка получения impersonation token теперь завершает аудит с ошибкой, а не возвращает ложный успешный статус.
+- В `test-yandex-deployment-safety.test.js` добавлен контрактный тест fail-closed поведения audit; workflow тестов дополнен триггером на изменения read-only ACL audit.
+- Из `YDB_RUNTIME_ACL_MANIFEST.md` удалены повторные строки `stereogram_answers` и `stereogram_answer_keys`.
+- В read-only IAM audit добавлены триггеры при изменении deployment workflow, Avatar Function, механизма Object Storage и ACL manifest, чтобы аудит облачных identity и bucket permissions запускался повторно при изменениях этих компонентов.
+
+### 12.2. Новые проверки GitHub Actions
+
+| Workflow | Run | Статус на момент снимка |
+|---|---:|---|
+| Deployment/ACL safety gates | #22 / `50781545084` | Success |
+| Deployment/ACL safety gates | #23 / `50781560072` | Success |
+| Deployment/ACL safety gates | #24 / `50781572838` | In progress на последней проверке |
+| YDB runtime ACL read-only audit | #5 / `50781513522` | In progress; чтение effective schema permissions |
+| YDB runtime ACL read-only audit | #6 / `50781529616` | Pending |
+| Yandex IAM/Object Storage read-only audit | `50781630773` | In progress; получение IAM token |
+
+Эти аудиты только читают конфигурацию и проверяют доступы. Они не меняют IAM, не создают Cloud Functions и не переносят пользовательские данные.
+
+### 12.3. Уточнённый статус и следующий рубеж
+
+- До запуска test deployment нужно получить завершённые результаты read-only проверки runtime ACL и Object Storage.
+- Затем требуется отдельное подтверждение для additive table-level ACL workflow `apply-ydb-runtime-acl.yml`; он по умолчанию выключен и затрагивает только `gorizont-test`.
+- После проверки ACL потребуется отдельное ручное подтверждение для `deploy-yandex-test-stack.yml`. Workflow создаёт/обновляет три test Cloud Functions и API Gateway, назначает точечные права вызова и выполняет smoke checks.
+- Тестовое подключение сайта возможно после успешного deploy и проверки browser CORS/session flows. Production-переключение возможно только после полного E2E и dry-run переноса данных с контрольными суммами и согласованного cutover.
+- Ни один из двух ручных workflow (применение ACL и deployment) в этом проходе не запускался. Production Supabase и пользовательские данные не изменялись.
+
+**Итог раздела 12:** усилены проверки безопасности до реального тестового развёртывания; автоматические CI safety tests #22 и #23 прошли. Два read-only облачных аудита запущены и ожидают финального результата. Cloud Functions/API Gateway пока не развёрнуты.
