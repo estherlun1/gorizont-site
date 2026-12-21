@@ -9,6 +9,8 @@ on:
       - "docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"
       - ".github/workflows/deploy-yandex-test-stack.yml"
       - ".github/workflows/apply-ydb-runtime-acl.yml"
+      - ".github/workflows/deploy-yandex-push-worker.yml"
+      - ".github/workflows/dispatch-yandex-push-delivery.yml"
       - ".github/workflows/audit-ydb-runtime-acl-readonly.yml"
       - ".github/workflows/test-yandex-deployment-safety.yml"
   workflow_dispatch:
