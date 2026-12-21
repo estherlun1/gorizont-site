@@ -79,6 +79,18 @@ test("runtime ACL workflow is separately gated and does not use broad database e
   assert.doesNotMatch(acl, /ydb\.editor|ydb\.generic\.use|ydb\.generic\.full/);
 });
 
+test("optional Push runtime uses a distinct identity and only its notification delivery tables", () => {
+  assert.match(acl, /PUSH_RUNTIME_ID: .*PUSH_RUNTIME_SERVICE_ACCOUNT_ID/);
+  assert.match(acl, /Push runtime must be a dedicated service account distinct from Auth and App/);
+  assert.ok(acl.includes('grant_table "$push_subject" notifications read'));
+  assert.ok(acl.includes('grant_table "$push_subject" notification_preferences read write'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_subscriptions read erase'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_outbox read write'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_attempts read write'));
+  assert.ok(acl.includes("PUSH_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"));
+  assert.ok(acl.includes("Push runtime can read restricted table $table."));
+});
+
 test("runtime identity impersonation is verified before ACL changes", () => {
   const preflight = acl.indexOf("Preflight runtime identities before any ACL modification");
   const apply = acl.indexOf("Apply additive table-scoped ACL grants");
