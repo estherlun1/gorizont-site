@@ -15,6 +15,7 @@ test("App session repository has no password, account, identity-key or session-w
   assert.equal(typeof repository.getAuthenticatedProfile, "function");
   assert.equal(typeof repository.getOwnProfile, "function");
   assert.equal(typeof repository.updateOwnAvatarConfig, "function");
+  assert.equal(typeof repository.updateOwnAvatarUrl, "function");
 
   for (const forbiddenMethod of [
     "findAccountByUsername",
