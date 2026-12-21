@@ -21,6 +21,7 @@ import { api } from "./api-client.js";
   let currentUser = null;
   let resetForm = null;
   let passwordChangeForm = null;
+  let nicknameFormBound = false;
   let previousFocus = null;
   let savedOverflow = "";
 
@@ -189,6 +190,47 @@ import { api } from "./api-client.js";
 
   window.addEventListener("gorizont:points-updated", () => void loadOwnWallet());
 
+  function bindNicknameEditor(participant) {
+    const details = $("profileNicknameDetails");
+    const form = $("gorizont-nickname-form");
+    const input = $("gorizont-nickname-input");
+    const statusNode = $("gorizont-nickname-status");
+    if (details) details.hidden = !participant;
+    if (!form || !input || !statusNode || nicknameFormBound) return;
+    nicknameFormBound = true;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !currentUser?.participant) return;
+      const nickname = input.value.trim();
+      if (nickname.length < 2 || nickname.length > 30) {
+        statusNode.textContent = "Ник должен содержать от 2 до 30 символов.";
+        return;
+      }
+      const button = form.querySelector('button[type="submit"], button');
+      if (button) button.disabled = true;
+      statusNode.textContent = "Проверяем ник…";
+      try {
+        const result = await api.updateNickname(nickname);
+        currentUser = {
+          ...currentUser,
+          participant: { ...currentUser.participant, nickname: result.nickname },
+        };
+        input.value = result.nickname;
+        $("authProfileNick").textContent = "@" + result.nickname;
+        localStorage.setItem("gorizont-participant", JSON.stringify(currentUser.participant));
+        renderAccountChrome(currentUser);
+        statusNode.textContent = "Игровой ник успешно изменён.";
+        window.dispatchEvent(new CustomEvent("gorizont:participant-updated", {
+          detail: { participant: currentUser.participant, backend: "yandex" },
+        }));
+      } catch (error) {
+        statusNode.textContent = error.message || "Не удалось изменить ник.";
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+  }
+
   function showProfile(user) {
     currentUser = user || null;
     renderAccountChrome(currentUser);
@@ -206,6 +248,7 @@ import { api } from "./api-client.js";
     $("authProfileNick").textContent = participant?.nickname
       ? "@" + participant.nickname
       : staff?.role || participant?.username || "";
+    bindNicknameEditor(participant);
     const hero = $("authHeroCard");
     if (hero) hero.hidden = true;
 
