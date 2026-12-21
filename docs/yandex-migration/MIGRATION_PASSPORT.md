@@ -766,3 +766,29 @@ Gateway invoker нужно найти или создать один раз, з�
 - После выдачи CI service account `api-gateway.editor` на папку `b1g8avehg39rlmpjh9gb` повторить test deployment; шаги уже успешно созданных/опубликованных функций должны переиспользовать их, после чего workflow создаст/обновит Gateway и выполнит smoke tests.
 
 **Текущий статус:** Auth, App API и Avatar уже развёрнуты в тестовом Yandex Cloud и имеют ACTIVE версии. Не хватает только права CI на создание API Gateway. Production остаётся на Supabase; переноса пользовательских данных и production cutover ещё не было. Сам сайт (HTML/CSS/JS и статика) не входит в объём этой миграции: его пользователь перенесёт самостоятельно позднее.
+
+
+---
+
+## 32. API Gateway создан; Auth, App API и приватный Avatar прошли live smoke tests — 21 декабря 2026 года
+
+- После назначения CI service account `ci-cd-github` (`aje4mdjrgljil3vqn3p0`) роли `api-gateway.editor` на папку `b1g8avehg39rlmpjh9gb` read-only audit run #24 / `50856621062` подтвердил эту привязку.
+- API Gateway создан и активен:
+  - имя: `gorizont-test-api`;
+  - ID: `d5d8v399dneu5gjjrm0o`;
+  - domain: `d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net`;
+  - status: `ACTIVE`.
+- Последний deployment run #5 / `50856621219` повторно опубликовал актуальные версии функций Node.js 22:
+  - Auth Function ID `d4enkd4pner0tl9df45e`, latest version ID `d4enns8d0un4fml0ekde`, status `ACTIVE`.
+  - App API Function ID `d4ev7fnnn0nn61r9fnch`, latest version ID `d4ecqmcnovr30oqsp3mn`, status `ACTIVE`.
+  - Avatar Function ID `d4esu3d3njbta45op01t`, latest version ID `d4edg29b9eok0aorj3qi`, status `ACTIVE`.
+- Run #5 завершился на своём встроенном smoke step из-за того, что тестовые запросы не передавали заголовок `Origin`. Auth корректно отказал с `403 Origin is not allowed`; это была ошибка самого smoke-test сценария, а не отказ сервиса. В commit `81af1262a686c210e5cdc36307f34dd7f8da8bbe` deployment workflow исправлен: Auth и App smoke requests передают настроенный `GORIZONT_TEST_ALLOWED_ORIGIN`.
+- Добавлен отдельный `.github/workflows/smoke-test-yandex-stack.yml`, который проверяет уже развернутый test stack без повторной публикации ресурсов.
+- Отдельный smoke-test run #1 / `50857615766` завершился **Success**. Подтверждено:
+  - Auth route с разрешённым Origin вернул ожидаемую ошибку валидации `400`; CORS response содержит настроенный разрешённый Origin.
+  - Auth route без Origin отклонён с `403`.
+  - App API route без пользовательской сессии вернул `401`; инициализация App API и соединение с YDB прошли.
+  - Прямой вызов Avatar Function без IAM отклонён с `403` — функция остаётся приватной.
+- Safety run #58 / `50856621097` завершился **Success**. Read-only IAM audit run #24 подтвердил папочную роль `api-gateway.editor`.
+
+**Текущий статус:** тестовый backend stack в Yandex Cloud — Auth, App API, Avatar и API Gateway — развёрнут; все четыре ресурса активны, route-level smoke tests пройдены. Это ещё не полная миграция: пользовательские данные не импортировались, end-to-end сценарии регистрации/входа/сброса пароля/экономики/обращений/уведомлений ещё нужно проверить на синтетических тестовых аккаунтах. Production продолжает работать на Supabase; никакого production cutover не было. Push Function/dispatcher ещё не активированы. Сам сайт HTML/CSS/JS пользователь перенесёт самостоятельно; в объём YDB миграции эта работа не входит.
