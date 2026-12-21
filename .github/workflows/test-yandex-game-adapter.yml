@@ -6,6 +6,8 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - "game-rewards-entry.js"
+      - "yandex-game-rewards-client.js"
+      - "character/index.html"
       - "game-rewards-yandex.js"
       - "test-yandex-game-adapter.test.js"
       - "backpack.js"
@@ -44,6 +46,7 @@ jobs:
           node --check memory-game.js
           node --check find-difference.js
           node --check game-rewards-entry.js
+          node --check yandex-game-rewards-client.js
           node --check game-rewards-yandex.js
           node --check api-client.js
       - name: Run Yandex game integration contract tests
