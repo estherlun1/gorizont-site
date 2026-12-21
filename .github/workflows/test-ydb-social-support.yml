@@ -152,6 +152,7 @@ jobs:
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
           export IAM_TOKEN="$YC_IAM_TOKEN"
+          export YDB_ACCESS_TOKEN_CREDENTIALS="$YC_IAM_TOKEN"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb-indexes.json"
           ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb-indexes.json")"
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb-indexes.json")"
@@ -160,27 +161,8 @@ jobs:
             YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
           fi
           [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI executable was not found."; exit 1; }
-
-          apply_index() {
-            local table="$1" index="$2" ddl="$3"
-            local schema="$RUNNER_TEMP/schema-$table.txt"
-            "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/$table" > "$schema"
-            if ! grep -Fq "$index" "$schema"; then
-              printf '%s;\n' "$ddl" > "$RUNNER_TEMP/add-$index.yql"
-              "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file "$RUNNER_TEMP/add-$index.yql"
-            fi
-            "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/$table" > "$schema"
-            grep -Fq "$index" "$schema" || { echo "::error::Missing YDB index $index on $table."; exit 1; }
-          }
-
-          apply_index developer_requests idx_developer_requests_participant_created 'ALTER TABLE developer_requests ADD INDEX idx_developer_requests_participant_created GLOBAL SYNC ON (participant_id, created_at) COVER (category, topic, description, attachment_url, status, admin_note, updated_at)'
-          apply_index developer_requests idx_developer_requests_created 'ALTER TABLE developer_requests ADD INDEX idx_developer_requests_created GLOBAL SYNC ON (created_at) COVER (participant_id, category, topic, description, attachment_url, status, admin_note, updated_at)'
-          apply_index developer_request_replies idx_developer_request_replies_request_created 'ALTER TABLE developer_request_replies ADD INDEX idx_developer_request_replies_request_created GLOBAL SYNC ON (request_id, created_at) COVER (author_id, author_role, message)'
-          apply_index notifications idx_notifications_user_created 'ALTER TABLE notifications ADD INDEX idx_notifications_user_created GLOBAL SYNC ON (user_id, created_at) COVER (actor_id, type, title, body, link, read_at)'
-          apply_index friend_requests idx_friend_requests_sender_status_created 'ALTER TABLE friend_requests ADD INDEX idx_friend_requests_sender_status_created GLOBAL SYNC ON (sender_id, status, created_at) COVER (recipient_id)'
-          apply_index friend_requests idx_friend_requests_recipient_status_created 'ALTER TABLE friend_requests ADD INDEX idx_friend_requests_recipient_status_created GLOBAL SYNC ON (recipient_id, status, created_at) COVER (sender_id)'
-          apply_index participant_friends idx_participant_friends_user_high_created 'ALTER TABLE participant_friends ADD INDEX idx_participant_friends_user_high_created GLOBAL SYNC ON (user_high, created_at) COVER (user_low)'
-          echo "YDB social/support/notification secondary indexes are ready."
+          YDB_ENDPOINT="$ENDPOINT" YDB_DATABASE_PATH="$DB_PATH" YDB_BIN="$YDB_BIN" \
+            bash "$GITHUB_WORKSPACE/scripts/apply-ydb-test-indexes.sh"
       - name: Check focused integration script syntax
         run: node --check ydb-social-support-integration.js
 
