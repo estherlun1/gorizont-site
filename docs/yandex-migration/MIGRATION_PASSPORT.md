@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **16**  
+Версия паспорта: **17**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -575,3 +575,34 @@ Gateway invoker нужно найти или создать один раз, з�
 - Safety workflow #31 / `50815452937` завершился **Success** после обновления deploy workflow.
 
 **Следующие действия пользователя:** запустить gated apply ACL workflow на `gorizont-test`; добавить точечные `iam.serviceAccounts.user` bindings для четырёх нужных identities; создать/указать Gateway invoker и внести его ID в GitHub Variables. После этого можно запускать test deployment.
+
+---
+
+## 20. Создан отдельный API Gateway invoker — 21 декабря 2026 года
+
+Пользователь выполнил в PowerShell создание сервисного аккаунта:
+- Name: `gorizont-api-gateway-invoker`;
+- ID: `ajeqfqmak79p0788ogkf`;
+- Folder: `b1g8avehg39rlmpjh9gb`;
+- Status: `ACTIVE`;
+- Created at: `2026-12-21T13:59:25Z`.
+
+Ранее read-only IAM audit #15/#16 подтвердил, что GitHub Repository Variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID` была пустой. После создания аккаунта пользователь должен добавить variable с точным значением `ajeqfqmak79p0788ogkf` в Settings → Secrets and variables → Actions → Variables.
+
+Для CI service account `aje4mdjrgljil3vqn3p0` требуется точечная роль `iam.serviceAccounts.user` на:
+- Auth runtime `ajemq3g7s6634k97a231`;
+- App runtime `ajepu2gibl0v08v4kvjs`;
+- Avatar runtime `aje56djkuam467nvcdjs`;
+- Gateway invoker `ajeqfqmak79p0788ogkf`.
+
+Это позволяет CI просматривать метаданные и использовать соответствующие service accounts при привязке runtime identity к функциям/Gateway. Не выдавать роль на всю папку.
+
+После настройки:
+- повторить IAM read-only audit и проверить, что все четыре service accounts теперь видны CI;
+- применить gated `apply-ydb-runtime-acl.yml` только к `gorizont-test`;
+- запускать test deploy только после успешной проверки Auth/App positive SELECT и четырёх App negative SELECT.
+- Deploy workflow читает HMAC secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY` и variable `GORIZONT_TEST_ALLOWED_ORIGIN`; их наличие ещё нужно проверить перед запуском. Auth/App/Avatar IDs уже зафиксированы в репозитории как runtime account IDs, Gateway invoker ID должен быть добавлен отдельно.
+
+Создание Gateway invoker не создало API Gateway/Cloud Functions и не изменило YDB или production данные.
+
+**Текущий статус:** отдельный Gateway invoker создан и активен; его GitHub variable и CI `iam.serviceAccounts.user` bindings ещё требуется настроить; YDB table ACL пока не применены.
