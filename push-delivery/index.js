@@ -374,6 +374,18 @@ export async function processPushOutbox({
   return summary;
 }
 
+function invocationPayload(event, context) {
+  if (typeof context?.getPayload === "function") {
+    return context.getPayload();
+  }
+  const body = event?.body;
+  if (body && typeof body === "object") return body;
+  if (typeof body === "string") {
+    try { return JSON.parse(body); } catch { return {}; }
+  }
+  return {};
+}
+
 export function createPushDeliveryHandler({
   DriverClass = Driver,
   queryFactory = query,
@@ -382,11 +394,13 @@ export function createPushDeliveryHandler({
   env = process.env,
   clock = () => new Date(),
 } = {}) {
-  return async function pushDeliveryHandler(_event, context) {
+  return async function pushDeliveryHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
-    const privateKey = env.VAPID_PRIVATE_KEY;
     const iamToken = context?.token?.access_token;
-    if (!connectionString || !iamToken || !privateKey) {
+    const payload = await invocationPayload(event, context);
+    const privateKey = payload?.vapid_private_key;
+    if (!connectionString || !iamToken ||
+        typeof privateKey !== "string" || !privateKey.trim() || privateKey.length > 1024) {
       throw new Error("Push delivery configuration is incomplete");
     }
 
