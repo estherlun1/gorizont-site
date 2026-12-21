@@ -410,12 +410,21 @@ export function createPushDeliveryHandler({
       driver = new DriverClass(connectionString, { credentialsProvider });
       await driver.ready();
       const sql = queryFactory(driver);
-      return await processPushOutbox({
+      const summary = await processPushOutbox({
         sql, sendPush,
         vapidPublicKey: env.VAPID_PUBLIC_KEY || LEGACY_VAPID_PUBLIC_KEY,
         vapidPrivateKey: privateKey,
         clock,
       });
+      return {
+        statusCode: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+        isBase64Encoded: false,
+        body: JSON.stringify(summary),
+      };
     } finally {
       try { await driver?.close(); } catch { /* Do not expose connection details. */ }
     }
