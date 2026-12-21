@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **14**  
+Версия паспорта: **15**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -493,3 +493,48 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 До успешного аудита не запускать workflow применения table ACL и deployment. В этом шаге пользователь изменил только две IAM access bindings; YDB table permissions, пользовательские данные и production не менялись.
 
 **Текущий статус:** обе точечные IAM-привязки отображаются в Yandex Cloud; повторная проверка runtime impersonation и effective table access ожидает запуска.
+
+
+---
+
+## 18. Runtime impersonation восстановлен; требуется применить YDB table ACL — 21 декабря 2026 года
+
+Снимок исходников: после коммитов `40fa2bd415887b6fc2e8ccdb52c8cf247f02447a`, `d631398f10b39fae3f8c1e74f4738a1be94eb087` и `a9dec1ccd2e99f2e1c48665c2e65cd4908c8b429`.
+
+### 18.1. Повторный запуск runtime audit после IAM bindings
+
+- Повторно запущен ранее неуспешный read-only job #8 / run `50786396720`, новый job ID `156819808144`.
+- Шаг обмена GitHub OIDC и получения IAM токена завершился успешно.
+- Инвентаризация effective schema permissions завершилась успешно без изменений.
+- Ошибки impersonation `PermissionDenied / hasn't permission to issue token` больше нет: выполнение дошло до SELECT под обоими runtime identities.
+- Под Auth runtime первый positive check завершился `POSITIVE_CHECK_FAILED auth-runtime-cannot-read-accounts`.
+- Под App runtime первый positive check завершился `POSITIVE_CHECK_FAILED app-runtime-cannot-read-participants`.
+- Это подтверждает, что tokenCreator bindings действуют, но Auth/App ещё не получили минимальные YDB table permissions. Никакие данные и ACL данным read-only запуском не изменялись.
+
+### 18.2. Следующий обязательный шаг
+
+Нужно вручную запустить gated workflow `.github/workflows/apply-ydb-runtime-acl.yml`:
+- ветка `feat/yandex-serverless-migration`;
+- `confirm_acl_changes=true`;
+- workflow ограничен базой `gorizont-test`;
+- preflight проверяет, что App до выдачи прав не может читать четыре identity-таблицы;
+- затем workflow выдаёт только перечисленные в `YDB_RUNTIME_ACL_MANIFEST.md` row-level permissions и немедленно проверяет positive reads и отрицательные App reads.
+
+Workflow не меняет строки данных, владельцев, DDL, database IAM roles и ACL вне перечисленных объектов. Не запускать его на production; текущий workflow закреплён за `gorizont-test`.
+
+### 18.3. Ускорение test deploy preflight
+
+- Deployment теперь устанавливает YDB CLI и перед созданием ресурсов повторно проверяет фактические Auth/App table reads/denials под отдельными runtime identities.
+- Удалён зависимый от ручного изменения GitHub variable `YDB_RUNTIME_ACL_APPROVED`: вместо статического флага используются live SELECT checks в самом deployment job. Это исключает устаревший или случайно оставшийся approval flag.
+- В job-level environment явно задано `YDB_NAME=gorizont-test`.
+- В safety tests добавлены проверки, что live ACL verification присутствует, а статический approval flag отсутствует.
+- Deployment/ACL safety gates #29 / `50815036588` завершились **Success** после этих изменений.
+
+### 18.4. Дополнительное IAM-предусловие deployment
+
+- Read-only IAM audit #12 ранее показал, что CI не мог читать metadata service accounts через `iam service-account get`.
+- Deployment job проверяет наличие и доступность Auth, App, Avatar и API Gateway invoker service accounts до их использования. Для просмотра и использования конкретного service account Yandex указывает роль `iam.serviceAccounts.user` на соответствующем сервисном аккаунте; роль не должна выдаваться на всю папку.
+- До deployment требуется убедиться в точечных `iam.serviceAccounts.user` bindings для CI `aje4mdjrgljil3vqn3p0` на Auth `ajemq3g7s6634k97a231`, App `ajepu2gibl0v08v4kvjs`, Avatar `aje56djkuam467nvcdjs` и отдельном API Gateway invoker SA из GitHub variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID`. Точный ID invoker надо сверить с существующим сервисным аккаунтом; не угадывать и не создавать дубликат.
+- Это отдельное разрешение от `iam.serviceAccounts.tokenCreator`: первое нужно для просмотра/использования identity при привязке к ресурсам, второе — для выпуска временных токенов Auth/App.
+
+**Текущий статус:** CI tokenCreator подтверждён фактической impersonation. YDB table ACL ещё не применены. Safety tests обновлённого deployment preflight прошли. Следующие действия: пользователь запускает gated ACL workflow; затем подтверждаем точечные service-account user bindings и запускаем отдельный gated test deploy.
