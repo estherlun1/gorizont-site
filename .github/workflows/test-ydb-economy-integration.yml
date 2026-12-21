@@ -106,12 +106,12 @@ jobs:
           echo "progress: verify stereogram_answer_keys schema"
           VERIFY="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \
             scheme describe "$DB_PATH/stereogram_answer_keys" 2>&1)" || {
-              printf '%s\\n' "$VERIFY"
+              printf '%s\n' "$VERIFY"
               echo "::error::Could not read stereogram_answer_keys after schema application."
               exit 1
             }
-          printf '%s\\n' "$VERIFY"
-          printf '%s\\n' "$VERIFY" | grep -q "participant_id" || {
+          printf '%s\n' "$VERIFY"
+          printf '%s\n' "$VERIFY" | grep -q "participant_id" || {
             echo "::error::Stereogram answer guard schema is missing participant_id."
             exit 1
           }
@@ -119,19 +119,19 @@ jobs:
 
           INDEX_NAME="idx_point_transactions_participant_created"
           LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-          if ! printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME"; then
+          if ! printf '%s\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME"; then
             if ! "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \\
-              table query execute --type scheme \\
+              table query execute --type scheme \
               --file "$GITHUB_WORKSPACE/database/ydb/schema/012_point_transactions_participant_index.yql"; then
               LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-              printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
+              printf '%s\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
                 echo "::error::Could not create or verify participant ledger index."
                 exit 1
               }
             fi
           fi
           LEDGER_SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-          printf '%s\\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
+          printf '%s\n' "$LEDGER_SCHEMA" | grep -Fq "$INDEX_NAME" || {
             echo "::error::Participant ledger index is missing after schema step."
             exit 1
           }
