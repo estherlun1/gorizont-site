@@ -5,6 +5,14 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password", "/auth/password-reset-requests"]);
 const TEST_SESSION_STORAGE_KEY = "gorizont-yandex-test-session-v1";
 const TEST_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
+const API_REQUEST_TIMEOUT_MS = 50_000;
+
+function apiRequestSignal() {
+  return typeof AbortSignal !== "undefined" &&
+    typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(API_REQUEST_TIMEOUT_MS)
+    : undefined;
+}
 
 function normalizeBaseUrl(value) {
   if (value === null) return null;
@@ -142,6 +150,7 @@ export function createApiClient({
       headers: requestHeaders,
       credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
+      signal: apiRequestSignal(),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -161,6 +170,7 @@ export function createApiClient({
       headers: withTestSessionHeaders(new Headers()),
       credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
+      signal: apiRequestSignal(),
     });
     const payload = await decode(response);
     if (typeof payload.csrf_token !== "string" || payload.csrf_token.length < 16) {
@@ -183,6 +193,7 @@ export function createApiClient({
           headers: refreshHeaders,
           credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
+          signal: apiRequestSignal(),
           body: "{}",
         });
         const payload = await decode(response);
@@ -257,6 +268,7 @@ export function createApiClient({
           headers: withTestSessionHeaders(headers),
           credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
+          signal: apiRequestSignal(),
           body: blob,
         });
       };
