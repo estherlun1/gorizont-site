@@ -851,3 +851,21 @@ Gateway invoker нужно найти или создать один раз, з�
 - Кодовая ошибка CSRF маршрутизации исправлена и шаблонным тестом подтверждена.
 - Нельзя пока утверждать, что новый route уже опубликован в активной версии Gateway: deploy #7 на момент этой записи находится в процессе проверки runtime impersonation. Нельзя утверждать, что расширенный live E2E прошёл, пока workflow не вернул Success.
 - Production остаётся на Supabase. Данные не переносились. Статический сайт не переносится в рамках этой задачи.
+
+
+---
+
+## 35. Исправление производительности Auth и ledger preflight — 21 декабря 2026 года
+
+- Добавлен тестовый preflight для индекса `idx_point_transactions_participant_created` в отдельный workflow live E2E. Вызов YDB CLI исправлен: ранее в shell-команде был ошибочный перенос строки. После исправления live E2E подтверждает наличие индекса.
+- Прямой economy integration run выявил, что `point_transactions` не имела global index, хотя репозиторий использует index view. Установлено, что нужно применить additive migration `database/ydb/schema/012_point_transactions_participant_index.yql`. Это отдельная схема для participant-scoped ledger queries; существующие записи не удаляются и не перезаписываются.
+- Синтетический economy integration run #59 завершился ошибкой: YDB вернула `No global indexes for table point_transactions`, а не бизнес-ошибку баланса. Unit test economy #60 прошёл. Новый integration run #61 запущен после применения индексного preflight, результат ожидается.
+- Live Auth E2E #7 подтвердил регистрацию через Gateway, но следующий login получил Yandex Function `504 JobExecutionTimeoutExceeded`. Синтетическая запись была удалена; последующий тест также сообщил об ошибке очистки/остановился после неё, production данные не затронуты.
+- Выявлена причина избыточных последовательных чтений при регистрации и входе:
+  - регистрация проверяла username и nickname отдельными последовательными запросами;
+  - вход читал identity key, account, participant и staff несколькими YDB round trips до bcrypt.
+- В `auth-prototype/ydb-repository.js` добавлены `findRegistrationConflicts` (пара key reads через Promise.all) и `findLoginContextByUsername` (связанный account/participant/staff context одним SQL query).
+- В `auth-prototype/auth-core.js` подключён новый контракт с сохранением fallback для тестовых repository mocks. Проверка bcrypt и проверка active account/participant/staff не ослаблены; запись access/refresh token hashes остаётся атомарной.
+- Auth unit tests #263 — Success: 120/120. Другие auth unit runs #260–262 — Success. Build compact function bundles #46 — Success. Build and verify function packages #55 — Success (ZIP-файлы собраны и загружены; у summary была косметическая shell-ошибка на выводе entrypoint, не на сборке).
+- Auth YDB integration #85 ещё выполняется; тестовый deploy новой версии Auth/App на этих изменениях ещё не подтверждён. Следующий обязательный контроль: live E2E после redeploy и direct YDB auth/economy integration. Нельзя считать 504 устранённым, пока новая функция не прошла живой логин и экономические запросы.
+- Production Supabase пока остаётся рабочей базой. Реальный импорт Supabase → YDB и push delivery пока не завершены; не переключать production до сверки данных и сохранения действующих VAPID-подписок/ключей.
