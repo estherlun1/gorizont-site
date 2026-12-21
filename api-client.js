@@ -81,7 +81,8 @@ export function createApiClient({
     headers = {},
     retryAuth = true,
   } = {}) {
-    requireConfiguredBase(base);\n    const upperMethod = method.toUpperCase();
+    requireConfiguredBase(base);
+    const upperMethod = method.toUpperCase();
     const requestHeaders = new Headers(headers);
     if (body !== undefined && !requestHeaders.has("Content-Type")) {
       requestHeaders.set("Content-Type", "application/json");
@@ -108,7 +109,8 @@ export function createApiClient({
   }
 
   async function ensureCsrfToken(force = false) {
-    requireConfiguredBase(base);\n    if (csrfToken && !force) return csrfToken;
+    requireConfiguredBase(base);
+    if (csrfToken && !force) return csrfToken;
     const response = await fetchImpl(`${base}/auth/csrf`, {
       method: "GET",
       credentials: "include",
