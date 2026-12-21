@@ -147,16 +147,21 @@ export function createYdbSocialRepository(sql) {
         `);
         if (friendship) fail("Вы уже друзья.", 409);
 
-        const pending = firstRow(await tx`
-          SELECT id FROM friend_requests
-          WHERE status = ${"pending"}
-            AND (
-              (sender_id = ${senderId} AND recipient_id = ${recipientId})
-              OR (sender_id = ${recipientId} AND recipient_id = ${senderId})
-            )
+        const outgoingPending = firstRow(await tx`
+          SELECT id FROM friend_requests VIEW idx_friend_requests_sender_status_created
+          WHERE sender_id = ${senderId}
+            AND status = ${"pending"}
+            AND recipient_id = ${recipientId}
           LIMIT 1
         `);
-        if (pending) fail("Заявка уже отправлена или ожидает ответа.", 409);
+        const incomingPending = firstRow(await tx`
+          SELECT id FROM friend_requests VIEW idx_friend_requests_recipient_status_created
+          WHERE recipient_id = ${senderId}
+            AND status = ${"pending"}
+            AND sender_id = ${recipientId}
+          LIMIT 1
+        `);
+        if (outgoingPending || incomingPending) fail("Заявка уже отправлена или ожидает ответа.", 409);
 
         const requestId = new Uuid(randomUUID());
         const now = new Date();
@@ -176,12 +181,19 @@ export function createYdbSocialRepository(sql) {
 
     async listFriends(_input = {}, principal) {
       const userId = requireUser(principal);
-      const links = rows(await sql`
+      const lowLinks = rows(await sql`
         SELECT user_low, user_high, created_at
         FROM participant_friends
-        WHERE user_low = ${userId} OR user_high = ${userId}
-        ORDER BY created_at DESC
+        WHERE user_low = ${userId}
       `);
+      const highLinks = rows(await sql`
+        SELECT user_low, user_high, created_at
+        FROM participant_friends VIEW idx_participant_friends_user_high_created
+        WHERE user_high = ${userId}
+      `);
+      const links = [...lowLinks, ...highLinks].sort((a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
       const results = [];
       for (const link of links) {
         const otherId = asId(link.user_low) === asId(userId) ? link.user_high : link.user_low;
@@ -204,13 +216,13 @@ export function createYdbSocialRepository(sql) {
       const requestRows = direction === "incoming"
         ? rows(await sql`
             SELECT id, sender_id, recipient_id, created_at
-            FROM friend_requests
+            FROM friend_requests VIEW idx_friend_requests_recipient_status_created
             WHERE recipient_id = ${userId} AND status = ${"pending"}
             ORDER BY created_at DESC
           `)
         : rows(await sql`
             SELECT id, sender_id, recipient_id, created_at
-            FROM friend_requests
+            FROM friend_requests VIEW idx_friend_requests_sender_status_created
             WHERE sender_id = ${userId} AND status = ${"pending"}
             ORDER BY created_at DESC
           `);
