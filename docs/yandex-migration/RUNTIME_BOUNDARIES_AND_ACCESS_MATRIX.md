@@ -125,6 +125,8 @@ Application API сначала проверяет cookie-session и CSRF, зат
 | `game_hint_uses` | INSERT |
 | `achievement_event_keys` | SELECT, INSERT |
 | `achievement_events` | INSERT |
+| `stereogram_answers` | INSERT, SELECT | Сохраняет правильные ответы по четырём картинкам и восстанавливает прогресс |
+| `stereogram_answer_keys` | SELECT, INSERT | Уникальность пары participant_id + image_number и защита от повторной награды |
 
 Это матрица SQL-операций, извлечённая из пяти текущих YDB repositories, не окончательный список ACL. Перед выдачей прав проверить все helper calls, transaction paths, schema indexes, and route-level usage.
 
@@ -153,7 +155,7 @@ Application API сначала проверяет cookie-session и CSRF, зат
 - `password_reset_requests`;
 - `products`;
 - `push_delivery_attempts`;
-- `stereogram_answers`;
+- `stereogram_answers` (теперь используется Yandex App API);
 - `weekly_reward_claims`.
 
 Не считать их ненужными: ранее выполненный аудит Supabase/frontend указывает на `password_reset_requests` и `stereogram_answers`, а магазин/лагерные периоды/еженедельные награды требуют отдельной трассировки. До проверки frontend, legacy Edge/SQL behavior и migration schema не назначать им runtime permissions.
@@ -252,3 +254,18 @@ Conclusion: **do not deploy the Auth/App Functions as live endpoints yet**. Firs
 Additional requirement for deployment:
 - Before binding a runtime account to a Cloud Function version, verify CI has the required `iam.serviceAccounts.user`/service-account-use binding on that exact account.
 - For private Cloud Function invocation from API Gateway, use a dedicated/in-scope invoker identity with `functions.functionInvoker` on the target function only; do not make a function public or reuse the broad CI identity as an end-user-facing runtime identity.
+
+## 9. Дополнение: миграция стереокартинок в App API (2026-12-21)
+
+Ветка содержит методы:
+- GET /economy/stereograms/progress — сервер возвращает только список уже разгаданных изображений для текущего участника.
+- POST /economy/stereograms/answer — сервер сам определяет правильный вариант и присуждает награду; participant ID и wallet type клиентом не передаются.
+
+Таблицы:
+- stereogram_answers: история принятых ответов;
+- stereogram_answer_keys: составной PK (participant_id, image_number), не допускает повторно сохранить картинку и начислить награду;
+- point_transactions и operation_idempotency: 10 горизонтиков за новую картинку и однократный бонус +10 за полный комплект;
+- achievement_event_keys, achievement_events, achievement_progress, participant_achievements: однократная запись события завершения и разблокировка соответствующего достижения.
+
+Прямой доступ браузера к Supabase RPC submit_stereogram_answer и SELECT stereogram_answers остаётся только в legacy fallback вне Yandex preview. В preview ответ и прогресс идут через Yandex App API.
+Точечная ACL-матрица App API должна включать перечисленные таблицы. Для stereogram_answer_keys дополнительно нужны SELECT, INSERT; для stereogram_answers — SELECT, INSERT. Не выдавать App API доступ к accounts/password_hash или auth_identity_keys.
