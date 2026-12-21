@@ -21,6 +21,12 @@ test("test-stack deployment requires explicit approval and is locked to the test
   assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
 });
 
+test("test deployment reports the exact required GitHub Actions variable and secrets", () => {
+  assert.match(deploy, /Missing GitHub Actions Repository Variable: GORIZONT_TEST_ALLOWED_ORIGIN/);
+  assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_RATE_LIMIT_HMAC_KEY/);
+  assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_CSRF_HMAC_KEY/);
+});
+
 test("deployment uses distinct Auth/App runtime variables and a dedicated Gateway invoker", () => {
   assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231/);
   assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs/);
