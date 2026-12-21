@@ -180,6 +180,40 @@ export function createApiClient({
       return payload.user ?? null;
     },
 
+    async uploadAvatar(blob) {
+      requireConfiguredBase(base);
+      if (!(blob instanceof Blob) || blob.type !== "image/webp" ||
+          blob.size <= 0 || blob.size > 2 * 1024 * 1024) {
+        throw new TypeError("Аватар должен быть WebP размером не больше 2 МБ.");
+      }
+      const send = async () => {
+        const token = await ensureCsrfToken();
+        return fetchImpl(`${base}/profile/me/avatar`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "image/webp",
+            "X-CSRF-Token": token,
+          },
+          credentials: "include",
+          cache: "no-store",
+          body: blob,
+        });
+      };
+      let response = await send();
+      if (response.status === 401) {
+        await refreshSession();
+        response = await send();
+      }
+      return decode(response);
+    },
+
+    async updateAvatarConfig(avatarConfig) {
+      return rawRequest("/profile/me/avatar-config", {
+        method: "PATCH",
+        body: { avatar_config: avatarConfig },
+      });
+    },
+
     async logout() {
       try {
         const payload = await rawRequest("/auth/logout", { method: "POST", body: {} });
