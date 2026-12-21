@@ -63,11 +63,25 @@ Database: `gorizont-test` (`etnofu6o1378vhl61amp`, `ru-central1`)
 | stereogram_answers | yes | yes | no |
 | stereogram_answer_keys | yes | yes | no |
 
+## Push Delivery runtime
+
+A separate `gorizont-push-runtime` identity is planned for the private Web Push worker. It must not be shared with Auth, App API, or Avatar.
+
+| Table | SELECT ROW | UPDATE ROW (INSERT/UPDATE/UPSERT) | ERASE ROW |
+|---|---:|---:|---:|
+| notifications | yes | no | no |
+| notification_preferences | yes | yes | no |
+| push_subscriptions | yes | no | yes |
+| push_delivery_outbox | yes | yes | no |
+| push_delivery_attempts | yes | yes | no |
+
+The Push runtime must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`. It does not need participant profile, friend, support, or economy tables.
+
 ## Important scope notes
 
 - The App API `participants` update permission is currently needed by the site-access/admin role updater and the avatar-config endpoint. YDB table ACLs are row/table-level, not column-level; endpoint code must continue to constrain which columns can change. If a stricter identity boundary is required, move role changes and avatar config writes behind separate function identities before production.
 - Avatar object upload still uses the separate `gorizont-avatar-runtime` and Object Storage permissions. It is not granted YDB access by this manifest.
-- Web Push worker permissions are not included here; its own runtime identity should receive a separate manifest when that function is deployed.
+- Web Push worker permissions are listed separately under `Push Delivery runtime`; grants are still pending until its dedicated service account is created.
 - Tables not listed here (including `products`, `orders`, `camp_sessions`, `enrollments`, `activity_log`, and push attempts; stereogram tables are now included in the App API scope) are intentionally not granted to Auth/App until a deployed route demonstrably needs them.
 
 ## Permission syntax
