@@ -41,5 +41,4 @@ ALTER TABLE friend_requests
 ALTER TABLE participant_friends
     ADD INDEX idx_participant_friends_user_high_created
     GLOBAL SYNC
-    ON (user_high, created_at)
-    COVER (user_low);
+    ON (user_high, created_at);
