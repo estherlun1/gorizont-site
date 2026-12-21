@@ -39,10 +39,12 @@ test("App API initializes only the restricted session repository plus business r
     supportRepositoryFactory(sql) { calls.push(["supportRepository", sql]); return { marker: "support" }; },
     notificationsRepositoryFactory(sql) { calls.push(["notificationsRepository", sql]); return { marker: "notifications" }; },
     socialRepositoryFactory(sql) { calls.push(["socialRepository", sql]); return { marker: "social" }; },
+    avatarUploaderFactory(options) { calls.push(["avatarUploaderFactory", options.functionId]); return async input => ({ avatar_url: "https://storage.yandexcloud.net/gorizont-avatars/participant-avatars/" + input.userId + "/avatar.webp", size_bytes: 16 }); },
     httpHandlerFactory(repository, options) {
       calls.push(["http", repository.marker, options.allowedRoutes,
         options.economyRepository.marker, options.supportRepository.marker,
-        options.notificationsRepository.marker, options.socialRepository.marker]);
+        options.notificationsRepository.marker, options.socialRepository.marker,
+        typeof options.avatarUploader]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
@@ -63,7 +65,8 @@ test("App API initializes only the restricted session repository plus business r
     ["supportRepository", "sql-client"],
     ["notificationsRepository", "sql-client"],
     ["socialRepository", "sql-client"],
-    ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social"],
+    ["avatarUploaderFactory", undefined],
+    ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function"],
     ["close"],
   ]);
 });
