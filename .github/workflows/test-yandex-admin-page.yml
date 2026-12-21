@@ -6,6 +6,7 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - "admin-yandex.html"
+      - "admin.html"
       - "api-client.js"
       - "auth-prototype/http-handler.js"
       - "economy-prototype/ydb-economy-repository.js"
