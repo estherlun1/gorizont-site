@@ -3,13 +3,25 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const [html, apiClient, handler, authRepository, economyRepository] = await Promise.all([
+const [html, legacyAdminHtml, apiClient, handler, authRepository, economyRepository] = await Promise.all([
   readFile(new URL("./admin-yandex.html", import.meta.url), "utf8"),
+  readFile(new URL("./admin.html", import.meta.url), "utf8"),
   readFile(new URL("./api-client.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-prototype/http-handler.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-prototype/ydb-repository.js", import.meta.url), "utf8"),
   readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
 ]);
+
+test("legacy admin URL redirects only inside the explicit Yandex preview", () => {
+  const script = legacyAdminHtml.match(/<script>([\\s\\S]*?)<\\/script>/i);
+  assert.ok(script, "early preview routing script exists");
+  assert.match(script[1], /auth_backend/);
+  assert.match(script[1], /gorizont-auth-backend-preview/);
+  assert.match(script[1], /admin-yandex\\.html/);
+  assert.match(script[1], /location\\.replace/);
+  assert.match(script[1], /if \\(yandexPreview\\)/);
+  assert.match(legacyAdminHtml, /createClient/);
+});
 
 test("Yandex admin page module parses", () => {
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/i);
