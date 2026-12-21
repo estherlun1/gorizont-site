@@ -5,10 +5,29 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password", "/auth/password-reset-requests"]);
 
 function normalizeBaseUrl(value) {
+  if (value === null) return null;
   const raw = typeof value === "string" && value.trim() ? value.trim() : DEFAULT_BASE_URL;
   return raw.replace(/\/+$/, "");
 }
 
+function defaultBaseUrl() {
+  try {
+    if (globalThis.sessionStorage?.getItem("gorizont-auth-backend-preview") === "yandex") {
+      return globalThis.GORIZONT_API_BASE_URL ?? null;
+    }
+  } catch {
+    // A blocked sessionStorage must not silently route a Yandex request to the old site host.
+    return null;
+  }
+  return globalThis.GORIZONT_API_BASE_URL ?? DEFAULT_BASE_URL;
+}
+
+function requireConfiguredBase(base) {
+  if (!base) {
+    throw new Error(globalThis.GORIZONT_API_CONFIG_ERROR ||
+      "Yandex API Gateway ещё не настроен для этой preview-ссылки.");
+  }
+}
 function makeHttpError(status, payload) {
   const error = new Error(
     payload?.error?.message ??
