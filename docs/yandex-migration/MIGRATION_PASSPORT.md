@@ -660,3 +660,13 @@ Gateway invoker нужно найти или создать один раз, з�
 - Повторный IAM read-only audit run #19 / `50819597248` завершился **Success** и снова подтвердил service-account metadata и существующую конфигурацию доступа.
 
 **Текущий статус:** YDB ACL и IAM prerequisites готовы. Test deployment остаётся заблокирован только настройкой одной GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и двух secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`. Оба HMAC значения должны быть случайными, не короче 32 байт и храниться только в GitHub Secrets. После их настройки можно повторить gated test-only deployment. Production не затрагивался.
+---
+
+## 25. Повторный запуск preflight — 21 декабря 2026 года
+
+- Повторно запущен deployment job #2 / attempt 2 (`50819597328`, job `156842192612`) после обновления Actions settings.
+- Preflight снова завершился с `Missing repository variable: AUTH_ALLOWED_ORIGINS`; в окружении workflow `AUTH_ALLOWED_ORIGINS`, `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY` пусты.
+- Gateway variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID` читается корректно и содержит `ajeqfqmak79p0788ogkf`.
+- Все deployment steps после validation пропущены: зависимости, zip-сборка, impersonation, создание/обновление Cloud Functions, Gateway и smoke tests не запускались.
+
+**Текущий статус:** настройки трёх оставшихся GitHub Actions values по-прежнему являются внешним блокером для развёртывания. Вместо обхода защитного preflight продолжается независимая проверка frontend integration и Yandex API adapter. Production не изменён.
