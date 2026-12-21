@@ -224,6 +224,8 @@ try {
     attachment_url: "https://disk.yandex.ru/d/ci-fixture",
   }, { userId: participants[0].id });
   requestIds.push(new Uuid(submitted.request.id));
+  console.log("progress: bug report persisted; admin notifications queued=" + submitted.admin_notifications_queued);
+  console.log("progress: submitting question without attachment");
   console.log("progress: submitting question without attachment");
   const noAttachment = await support.submitRequest({
     category: "question", topic: "CI request without attachment",
