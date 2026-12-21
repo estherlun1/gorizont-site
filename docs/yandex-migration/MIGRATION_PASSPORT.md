@@ -3,9 +3,9 @@
 Дата актуализации: 21 декабря 2026 года  
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
-Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **18**  
-Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
+Назначение документа: единая контрольная точка фактического состояния миграции. Ранее описанные планы и аудиты ниже являются историей; актуальный статус определяют последние разделы паспорта и связанные workflow runs.  
+Версия паспорта: **19**  
+Снимок исходного кода на выпуск: `37c02150f766e97485535eeeef51e6a3b29e593e` (включает fix Auth CSRF allowlist, явный Gateway route, расширенный live E2E и deployment trigger). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
 
@@ -813,3 +813,41 @@ Gateway invoker нужно найти или создать один раз, з�
 - Итог E2E сообщает `production_data_touched=false`; реальных аккаунтов и production Supabase не касались.
 
 **Текущий статус:** инфраструктура Yandex test stack работает; route-level smoke и полный participant Auth lifecycle через Cloud Functions/API Gateway прошли. Следующая проверка — живой E2E App API для профиля, экономики, обращений, уведомлений и социальных функций на синтетических участниках. End-to-end административные действия и реальные пользовательские данные ещё требуют отдельной синтетической проверки. Production продолжает работать на Supabase; миграция данных и cutover не выполнялись.
+
+
+---
+
+## 34. Восстановление CSRF-маршрута и расширенный App API E2E — 21 декабря 2026 года
+
+### Исправленная ошибка интеграции
+
+- Обнаружено, что endpoint `/auth/csrf` был реализован в `auth-prototype/http-handler.js` и вызывался браузерным `api-client.js`, но отсутствовал в `AUTH_ROUTE_ALLOWLIST`. Кроме того, в OpenAPI template Gateway отсутствовал явный маршрут `/api/v1/auth/csrf`.
+- Это создавало отказ после перезагрузки страницы или при необходимости получить CSRF token заново: клиент не мог обратиться к endpoint через отдельный Auth Function.
+- Исправлено:
+  - `/auth/csrf` добавлен в Auth allowlist; App API по-прежнему не получает auth-only endpoints.
+  - В `deployment/yandex/api-gateway.openapi.template.yaml` добавлен отдельный маршрут `/api/v1/auth/csrf`, направленный только в Auth Function через invocation-only Gateway identity.
+  - `test-yandex-api-gateway-template.test.js` расширен проверкой явной маршрутизации CSRF endpoint и пересчётом integration count с 11 на 12.
+  - В `.github/workflows/deploy-yandex-test-stack.yml` добавлены paths для изменений OpenAPI template и Auth handler, чтобы test-only Gateway обновлялся при изменениях маршрутизации.
+- Template routing test runs #12 / `50859326336` и #13 / `50859333911` — **Success**. Оба прогона подтвердили отсутствие шаблонных ошибок. Auth core tests #258 / `50859320198` — **Success**. Safety run #60 / `50859360623` — **Success**.
+
+### Расширенный live E2E
+
+- `auth-prototype/ydb-auth-api-e2e.js` расширен. На случайном синтетическом участнике проверяются:
+  - получение нового CSRF token через `GET /api/v1/auth/csrf` после входа — имитация повторной загрузки страницы;
+  - профиль через App API;
+  - история и баланс экономики, прогресс стереограмм;
+  - список уведомлений, unread count, preferences и изменение preference с CSRF;
+  - список друзей, входящие/исходящие заявки, достижения;
+  - список обращений и создание синтетического обращения;
+  - отказ обычному участнику в `/admin/participants` и `/support/admin/requests`;
+  - ранее подтверждённые refresh rotation, logout и отзыв семейства сессий.
+- `finally` удаляет синтетического пользователя и связанные записи; проверяет отсутствие username в `accounts`. Тест жестко закреплён на ID базы `gorizont-test` и единственном тестовом Gateway; production data не затрагиваются.
+- Workflow `.github/workflows/test-yandex-auth-api-e2e.yml` теперь запускается при изменении Auth handler и Gateway template; deploy workflow автоматически обновляет только тестовый Gateway при соответствующем commit marker.
+- Сборка Cloud Functions #41 / `50859343409` — **Success**. Auth core #259 / `50859342916` — **Success**. Template tests #12 и #13 — **Success**. Расширенный live E2E запущен, но на момент актуализации ещё не имеет завершённого результата. Отдельный deployment run #7 / `50859360609` выполняет live impersonation check; он пока не завершён. Read-only IAM audit #26 / `50859360886` — **Success**. Safety #60 — **Success**.
+- Старый live E2E #1 / `50858494485` на предыдущей версии скрипта остаётся подтверждением только Auth lifecycle: registration/login/`auth/me`/refresh/logout и cleanup.
+
+### Фактический результат и ограничения
+
+- Кодовая ошибка CSRF маршрутизации исправлена и шаблонным тестом подтверждена.
+- Нельзя пока утверждать, что новый route уже опубликован в активной версии Gateway: deploy #7 на момент этой записи находится в процессе проверки runtime impersonation. Нельзя утверждать, что расширенный live E2E прошёл, пока workflow не вернул Success.
+- Production остаётся на Supabase. Данные не переносились. Статический сайт не переносится в рамках этой задачи.
