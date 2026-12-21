@@ -50,7 +50,9 @@ The legacy Supabase webhook contains a project secret in its saved request confi
 
 - `push-delivery/index.js` is a private Yandex Cloud Functions Node.js 22 handler.
 - It receives an invocation IAM token from the Cloud Function context and uses it to connect to YDB; no static YDB key is committed.
-- It is intended to be invoked by an internal timer. It must not be exposed as a public user-facing API Gateway endpoint.
+- It is a private function; it must not be exposed through the public user-facing API Gateway.
+- The function runtime uses its own service-account IAM token from the invocation context to connect to YDB.
+- The VAPID private key is not read from function environment variables. The handler now accepts it only from the authenticated HTTPS invocation payload (via Yandex Node.js context `getPayload()`), validates its type/size, uses it in memory, and never writes it to YDB or logs.
 - It preserves the legacy VAPID public key and 24-hour TTL.
 
 ## 3. Verification completed
@@ -88,14 +90,30 @@ The log confirms:
 
 ## 4. Activation blockers
 
-1. **VAPID private key:** its value is not in the repository. It must not be committed, stored in YDB, written to logs, or placed in ordinary unprotected environment values. The chosen protected secret mechanism must be checked against the project's zero-paid-resource rule. Lockbox is currently excluded from the free-tier design, so production activation is blocked until a safe and acceptable option is confirmed.
-2. **Runtime identity:** the GitHub CI service account is not the Cloud Function runtime identity. A dedicated runtime service account and minimum YDB permissions must be confirmed before deploying the worker.
-3. **Function and timer:** no private Cloud Function or internal timer trigger has been deployed/confirmed. The IAM audit recorded an empty Cloud Functions list.
+1. **VAPID private key:** its value is not in the repository. It must be preserved from the existing Supabase sender (do not generate a replacement, because existing browser subscriptions depend on the matching key pair) and stored as a GitHub Actions Secret named `WEB_PUSH_VAPID_PRIVATE_KEY`. The key will only be included in the body of an IAM-authenticated call to the private Yandex function; it must not be added to function environment variables, YDB, Object Storage, logs, artifacts, or workflow summaries. The current handler was changed to accept this transient payload; unit tests now cover this path.
+2. **Runtime identity and ACL:** a dedicated `gorizont-push-runtime` service account is still required. It must receive only table-scoped rights for notifications, notification preferences, push subscriptions, push outbox and push attempts. The CI identity must receive `iam.serviceAccounts.user` and `iam.serviceAccounts.tokenCreator` on this exact account, plus `functions.functionInvoker` on the deployed push function.
+3. **Private function and scheduler:** the push Cloud Function has not been deployed. To avoid a paid Yandex Timer or Lockbox, the planned dispatcher is GitHub Actions, every five minutes, calling the private function with a short-lived IAM token. The actual worker, YDB reads/writes and provider delivery remain inside Yandex Cloud. The repository is public, so standard GitHub-hosted runners are free and unlimited; however GitHub schedule events only run on the default branch, have a five-minute minimum interval, and may be delayed or dropped under load. This is a low-cost/best-effort delivery cadence, not a hard real-time guarantee. A Yandex Timer with Lockbox would be the more self-contained option, but Lockbox is billable and remains excluded by the project's zero-paid-resource requirement.
 4. **Production cutover:** keep the existing Supabase sender and production pages unchanged until the Yandex sender is deployed, provider delivery is validated, and the full migration is approved.
 
 ## 5. Safety notes
 
-- The private VAPID key is intentionally absent from the repository. Do not rotate it casually: existing browser subscriptions depend on the matching key pair.
+- The private VAPID key is intentionally absent from the repository and from Cloud Function environment variables. Do not rotate it casually: existing browser subscriptions depend on the matching key pair.
 - The old Supabase webhook secret is not copied into the Yandex implementation. Rotate it during approved cutover.
 - Current integration uses synthetic data and fake push delivery only.
 - No production notification, push subscription or user data was changed.
+
+
+## 6. Zero-paid-resource activation design — 21 December 2026
+
+The current branch now uses a transient-key model for the private push worker:
+
+1. Store the existing VAPID private key as GitHub Actions Secret `WEB_PUSH_VAPID_PRIVATE_KEY`; do not commit it.
+2. GitHub Actions exchanges its OIDC token for a short-lived Yandex IAM token using `ci-cd-github`.
+3. The workflow invokes a **private** Yandex Cloud Function over HTTPS with `Authorization: Bearer <IAM token>`; its only function-invoker subject is the CI service account.
+4. The workflow sends `{"vapid_private_key":"..."}` in the HTTPS JSON body. Yandex Node.js `context.getPayload()` parses the body. The function uses the private key only in memory for the current batch and does not persist or log it.
+5. The function uses its own dedicated runtime service account and `context.token.access_token` for YDB access; GitHub does not read notification rows, push subscriptions or outbox data.
+6. GitHub Actions runs the dispatcher on a five-minute schedule after the workflow is merged into the repository's default branch. The function processes up to ten queued notifications per invocation and uses the existing lease/retry/idempotency rules.
+
+This keeps user notifications and subscription data in YDB and performs the Web Push send from Yandex Cloud. The only sensitive value passed through GitHub is the VAPID private key itself. Standard GitHub-hosted runners are free and unlimited for public repositories; GitHub schedule events have a five-minute minimum interval, run only on the default branch, and may be delayed/dropped during high load. This design therefore avoids Yandex Lockbox and a Yandex Timer, at the cost of best-effort scheduling and up-to-five-minute polling latency.
+
+The workflow and Cloud Function are not yet deployed. The exact runtime service account, scoped YDB ACL, GitHub secret and private function invocation binding remain setup tasks.
