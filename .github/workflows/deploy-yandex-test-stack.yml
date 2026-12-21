@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Publishes latest test/yandex-full-site, with bearer-only tab sessions and stale-cookie override.
+# Publishes latest test/yandex-full-site with warm YDB driver pooling and invocation-scoped IAM refresh.
 
 on:
   workflow_dispatch:
