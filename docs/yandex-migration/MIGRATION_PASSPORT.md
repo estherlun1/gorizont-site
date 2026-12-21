@@ -745,3 +745,24 @@ Gateway invoker нужно найти или создать один раз, з�
 - Сохранить исходный matching VAPID private key из прежнего sender как GitHub Actions Secret `WEB_PUSH_VAPID_PRIVATE_KEY`. Не генерировать новую VAPID-пару: browser subscriptions зависят от прежнего ключа.
 
 **Текущий статус:** Push worker code, минимальный ACL manifest, deployment workflow, scheduler и safety tests готовы. Остаётся создать Push runtime и задать его bindings/variable, затем сохранить исходный VAPID key и выполнить test-only deployment. Базовый Auth/App/Avatar/API Gateway deployment всё ещё заблокирован отсутствующими `GORIZONT_TEST_ALLOWED_ORIGIN`, `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`. Production остаётся на Supabase; никакие реальные push сообщения пока не отправлялись.
+
+---
+
+## 31. Auth, App API и Avatar опубликованы в Yandex; остановка только на создании API Gateway — 21 декабря 2026 года
+
+- После добавления `GORIZONT_TEST_ALLOWED_ORIGIN`, `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY` deployment preflight прошёл. В логах значения секретов замаскированы.
+- Успешно собраны ZIP-артефакты трёх функций; прошли auth/economy/UI/deployment safety tests, выдан временный Yandex IAM token через GitHub OIDC.
+- Проверены runtime identities и реальные YDB table ACL:
+  - Auth runtime успешно прочитал `accounts`, `password_reset_requests`, `auth_sessions`.
+  - App runtime успешно прочитал разрешённые `participants`, `auth_sessions`, `notifications`, `point_transactions`, `stereogram_answers`, `stereogram_answer_keys`.
+  - App runtime получил ожидаемый отказ на `accounts`, `auth_identity_keys`, `password_reset_requests`, `nickname_blocklist`.
+- Созданы и опубликованы версии Cloud Functions в папке `b1g8avehg39rlmpjh9gb`, только для тестовой базы `gorizont-test`:
+  - Auth Function `gorizont-auth-api`: function ID `d4enkd4pner0tl9df45e`, version ID `d4endhf7pglms0dui1nc`, runtime Node.js 22, статус ACTIVE.
+  - App API Function `gorizont-app-api`: function ID `d4ev7fnnn0nn61r9fnch`, version ID `d4etpnnpl2ujvr83rqh6`, runtime Node.js 22, статус ACTIVE.
+  - Avatar Function `gorizont-avatar-storage`: function ID `d4esu3d3njbta45op01t`, version ID `d4esgfd1stsg5ovqii8k`, runtime Node.js 22, статус ACTIVE.
+- Scoped function invocation bindings применены успешно: Gateway invoker на Auth/App; App runtime на приватную Avatar function.
+- Следующий шаг создания API Gateway завершился `PermissionDenied` при операции `serverless api-gateway create` (`operation-id=d5d65v4fd5bnmdo5ufvh`). Gateway и smoke tests поэтому пока не подтверждены.
+- Read-only folder IAM audit показывает, что у CI service account `ci-cd-github` есть `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin`, но нет `api-gateway.editor`/ `api-gateway.admin`. Согласно официальному справочнику Yandex, `api-gateway.editor` позволяет создавать, изменять и удалять API Gateway; его можно назначить на папку. Это минимальная подходящая роль для следующего шага, не требуется выдавать общий `editor` или `admin`.
+- После выдачи CI service account `api-gateway.editor` на папку `b1g8avehg39rlmpjh9gb` повторить test deployment; шаги уже успешно созданных/опубликованных функций должны переиспользовать их, после чего workflow создаст/обновит Gateway и выполнит smoke tests.
+
+**Текущий статус:** Auth, App API и Avatar уже развёрнуты в тестовом Yandex Cloud и имеют ACTIVE версии. Не хватает только права CI на создание API Gateway. Production остаётся на Supabase; переноса пользовательских данных и production cutover ещё не было. Сам сайт (HTML/CSS/JS и статика) не входит в объём этой миграции: его пользователь перенесёт самостоятельно позднее.
