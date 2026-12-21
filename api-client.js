@@ -1,10 +1,5 @@
-/**
- * Browser-side Yandex API adapter.
- *
- * This module is intentionally not wired into existing pages yet. Existing
- * Supabase clients remain untouched until the Yandex API is deployed and the
- * compatibility tests pass.
- */
+/** Browser-side Yandex API adapter used only by the explicit Yandex preview. */
+import "./yandex-api-config.js";
 const DEFAULT_BASE_URL = "/api/v1";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password", "/auth/password-reset-requests"]);
@@ -29,7 +24,7 @@ function makeHttpError(status, payload) {
 }
 
 export function createApiClient({
-  baseUrl = globalThis.GORIZONT_API_BASE_URL ?? DEFAULT_BASE_URL,
+  baseUrl = defaultBaseUrl(),
   fetchImpl = globalThis.fetch,
   onAuthChange = null,
 } = {}) {
@@ -67,7 +62,7 @@ export function createApiClient({
     headers = {},
     retryAuth = true,
   } = {}) {
-    const upperMethod = method.toUpperCase();
+    requireConfiguredBase(base);\n    const upperMethod = method.toUpperCase();
     const requestHeaders = new Headers(headers);
     if (body !== undefined && !requestHeaders.has("Content-Type")) {
       requestHeaders.set("Content-Type", "application/json");
@@ -94,7 +89,7 @@ export function createApiClient({
   }
 
   async function ensureCsrfToken(force = false) {
-    if (csrfToken && !force) return csrfToken;
+    requireConfiguredBase(base);\n    if (csrfToken && !force) return csrfToken;
     const response = await fetchImpl(`${base}/auth/csrf`, {
       method: "GET",
       credentials: "include",
