@@ -21,6 +21,10 @@ permissions:
   id-token: write
   contents: read
 
+concurrency:
+  group: gorizont-test-ydb-exclusive
+  cancel-in-progress: false
+
 jobs:
   integration:
     name: Focused YDB social and support integration
