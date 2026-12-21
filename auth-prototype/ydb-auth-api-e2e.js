@@ -121,6 +121,10 @@ async function cleanupSyntheticAccount(accountId) {
   await sql`DELETE FROM friend_requests WHERE sender_id = ${id} OR recipient_id = ${id}`;
   await sql`DELETE FROM participant_friends WHERE user_low = ${id} OR user_high = ${id}`;
   await sql`DELETE FROM nickname_moderation_log WHERE participant_id = ${id} OR actor_id = ${id}`;
+  await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${id}`;
+  await sql`DELETE FROM achievement_events WHERE participant_id = ${id}`;
+  await sql`DELETE FROM achievement_progress WHERE participant_id = ${id}`;
+  await sql`DELETE FROM participant_achievements WHERE participant_id = ${id}`;
   await sql`DELETE FROM push_subscriptions WHERE user_id = ${id}`;
   await sql`DELETE FROM notification_preferences WHERE user_id = ${id}`;
   const transactions = await sql`SELECT id FROM point_transactions VIEW idx_point_transactions_participant_created WHERE participant_id = ${id}`;
@@ -310,6 +314,18 @@ try {
   assert.equal(achievements.response.status, 200, "Achievement list must return HTTP 200: " + achievements.raw);
   assert.equal(achievements.data?.success, true);
   assert.ok(Array.isArray(achievements.data?.achievements));
+
+  const achievementEvent = await request("/api/v1/economy/achievement", {
+    method: "POST", testSession, csrfToken,
+    body: {
+      event: "map_run_completed",
+      event_key: "ci-e2e-achievement-" + username,
+    },
+  });
+  assert.equal(achievementEvent.response.status, 200, "Achievement event must return HTTP 200: " + achievementEvent.raw);
+  assert.equal(achievementEvent.data?.success, true);
+  assert.ok(Array.isArray(achievementEvent.data?.unlocked));
+  console.log("progress: authenticated achievement event write passed");
 
   const supportBefore = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);
