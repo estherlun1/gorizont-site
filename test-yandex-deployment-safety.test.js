@@ -102,6 +102,20 @@ test("App API remains denied from credential, reset and nickname identity tables
   assert.match(manifest, /No `ydb\.editor`, `ydb\.generic\.use`, `ydb\.generic\.full`/);
 });
 
+test("Push delivery runtime receives only its isolated notification queue table scope", () => {
+  assert.ok(acl.includes("PUSH_RUNTIME_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}"));
+  assert.ok(acl.includes('grant_table "$push_subject" notifications read'));
+  assert.ok(acl.includes('grant_table "$push_subject" notification_preferences read write'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_subscriptions read erase'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_outbox read write'));
+  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_attempts read write'));
+  assert.ok(acl.includes("PUSH_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"));
+  assert.ok(manifest.includes("## Push Delivery runtime"));
+  assert.ok(manifest.includes("| push_delivery_attempts | yes | yes | no |"));
+  assert.ok(manifest.includes("The Push runtime must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`."));
+});
+
+
 test("read-only runtime ACL audit fails closed and verifies every App identity denial", async () => {
   const source = await read(".github/workflows/audit-ydb-runtime-acl-readonly.yml");
   assert.match(source, /POSITIVE_CHECK_FAILED auth-runtime-cannot-read-/);
