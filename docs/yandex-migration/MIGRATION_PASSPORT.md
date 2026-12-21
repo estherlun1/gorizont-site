@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Ранее описанные планы и аудиты ниже являются историей; актуальный статус определяют последние разделы паспорта и связанные workflow runs.  
-Версия паспорта: **20**  
+Версия паспорта: **21**  
 Снимок исходного кода на выпуск: `bfc7ba3513179699d0cb14b6f71746395e0bc988` (актуальный HEAD рабочей ветки на 21 декабря 2026 года; включает исправление CSRF-маршрута, оптимизацию Auth repository и обновления deployment/test workflows).ger). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -912,3 +912,19 @@ Gateway invoker нужно найти или создать один раз, з�
 **Статус на конец этой записи: частичный backend migration в test environment; production cutover и реальный data migration не выполнены. Не объявлять перенос завершённым.**
 
 - Deploy #8 / `50861621153`: **Success**. Тестовые Auth/App/Avatar функции опубликованы (Auth/App timeout увеличен до 60s; Avatar 30s), Gateway `gorizont-test-api` обновлён с `execution_timeout: 60s`; встроенный smoke-test подтвердил Auth 400, App 401 без токена и Avatar прямой вызов 403. Новая версия Auth включена, теперь требуется расширенный live E2E.
+
+
+---
+
+## 37. Test stack deployment успешен — 21 декабря 2026 года
+
+- Deploy #8 / `50861621153` завершился **Success** на актуальном commit до обновления этого паспорта.
+- Auth Function `d4enkd4pner0tl9df45e` опубликована с новым объединённым login lookup и execution timeout 60s.
+- App API Function `d4ev7fnnn0nn61r9fnch` опубликована с timeout 60s.
+- Avatar Function `d4esu3d3njbta45op01t` опубликована с timeout 30s.
+- Private API Gateway `gorizont-test-api` (`d5d8v399dneu5gjjrm0o`) обновлён; Gateway execution timeout 60s.
+- Scoped invocation bindings прошли успешно.
+- Smoke-test завершился успешно: Auth validation endpoint вернул ожидаемый HTTP 400, unauthenticated App API — HTTP 401, прямой вызов Avatar Function — HTTP 403. Это подтверждает маршрутизацию и закрытый режим Avatar.
+- Read-only IAM audit #27 / `50861621147` — Success.
+- Расширенный live E2E после публикации новой версии ещё не подтверждён. Предыдущий live E2E на старой версии завершался timeout на login; новая версия теперь развернута для повторного измерения.
+- Прямые Auth YDB integration #85 и Economy #61 по состоянию на момент записи ещё не вернули итоговых результатов.
