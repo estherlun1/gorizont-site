@@ -4,8 +4,10 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
-const [html, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi] = await Promise.all([
+const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi] = await Promise.all([
   read("index.html"),
+  read("album.html"),
+  read("legends-new.html"),
   read("developer-requests-entry.js"),
   read("notifications-entry.js"),
   read("developer-requests-yandex.js"),
@@ -21,6 +23,10 @@ test("main page selects Yandex support and notifications only in Yandex preview 
   assert.match(supportEntry, /developer-requests\.js/);
   assert.match(notifyEntry, /notifications-yandex\.js/);
   assert.match(notifyEntry, /notifications\.js/);
+  for (const [pageName, page] of [["album", albumPage], ["legends", legendsPage]]) {
+    assert.match(page, /notifications-entry\\.js/, pageName + " must use preview notification router");
+    assert.doesNotMatch(page, /src=["\']\\.\\/notifications\\.js/, pageName + " must not bypass Yandex preview router");
+  }
 });
 
 test("Yandex support UI uses the Yandex support API and has no Supabase dependency", () => {
