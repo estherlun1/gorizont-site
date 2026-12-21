@@ -6,6 +6,7 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - "economy-prototype/**"
+      - "database/ydb/schema/011_stereogram_answer_idempotency.yql"
       - ".github/workflows/test-ydb-economy-integration.yml"
   workflow_dispatch:
 
@@ -73,6 +74,31 @@ jobs:
           ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
           DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
           echo "connection_string=$ENDPOINT$DB_PATH" >> "$GITHUB_OUTPUT"
+      - name: Ensure stereogram answer guard table exists
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"; fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb-economy.json"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb-economy.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb-economy.json")"
+          SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/stereogram_answer_keys" 2>/dev/null || true)"
+          if [[ -z "$SCHEMA" ]]; then
+            "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file ../database/ydb/schema/011_stereogram_answer_idempotency.yql
+          fi
+          VERIFY="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/stereogram_answer_keys")"
+          printf '%s\n' "$VERIFY" | grep -q "participant_id" || { echo "::error::Stereogram answer guard schema is missing."; exit 1; }
+          echo "YDB test schema contains stereogram_answer_keys."
+
+      - name: Check economy integration script syntax
+        run: node --check ydb-economy-integration.js
       - name: Run YDB economy integration tests with synthetic fixtures
         shell: bash
         env:
