@@ -15,7 +15,7 @@ const env = {
   YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/test-db",
   AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
   AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
-  AUTH_ALLOWED_ORIGINS: "https://gorizont.example",
+  AUTH_ALLOWED_ORIGINS: "https://gorizont.example https://estherlun1.github.io",
 };
 
 test("App API initializes only the restricted session repository plus business repositories", async () => {
@@ -44,7 +44,7 @@ test("App API initializes only the restricted session repository plus business r
       calls.push(["http", repository.marker, options.allowedRoutes,
         options.economyRepository.marker, options.supportRepository.marker,
         options.notificationsRepository.marker, options.socialRepository.marker,
-        typeof options.avatarUploader]);
+        typeof options.avatarUploader, options.allowedOrigins]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
@@ -66,7 +66,7 @@ test("App API initializes only the restricted session repository plus business r
     ["notificationsRepository", "sql-client"],
     ["socialRepository", "sql-client"],
     ["avatarUploaderFactory", undefined],
-    ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function"],
+    ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function", ["https://gorizont.example", "https://estherlun1.github.io"]],
     ["close"],
   ]);
 });
