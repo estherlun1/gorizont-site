@@ -1,0 +1,9 @@
+-- One row per participant and stereogram prevents duplicate answers and rewards.
+-- Existing answer history remains in stereogram_answers.
+CREATE TABLE IF NOT EXISTS stereogram_answer_keys (
+    participant_id Uuid NOT NULL,
+    image_number Int16 NOT NULL,
+    answer_id Uuid NOT NULL,
+    created_at Timestamp NOT NULL,
+    PRIMARY KEY (participant_id, image_number)
+);
