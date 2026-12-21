@@ -112,7 +112,7 @@ async function fetchReplies(tx, requestIds) {
   if (!requestIds.length) return [];
   const found = rows(await tx`
     SELECT id, request_id, author_id, author_role, message, created_at
-    FROM developer_request_replies
+    FROM developer_request_replies VIEW idx_developer_request_replies_request_created
     WHERE request_id IN ${requestIds.map(id => new Uuid(id))}
     ORDER BY created_at ASC
   `);
@@ -147,7 +147,7 @@ export function createYdbSupportRepository(sql) {
         }
         const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
         const count = rows(await tx`
-          SELECT id FROM developer_requests
+          SELECT id FROM developer_requests VIEW idx_developer_requests_participant_created
           WHERE participant_id = ${participantId} AND created_at >= ${since}
         `).length;
         if (count >= 5) throw httpDomainError("За сутки можно отправить не больше пяти обращений. Попробуй позже.", "SUPPORT_RATE_LIMIT");
@@ -197,7 +197,7 @@ export function createYdbSupportRepository(sql) {
       const requestRows = rows(await sql`
         SELECT id, participant_id, category, topic, description, attachment_url,
                status, admin_note, created_at, updated_at
-        FROM developer_requests WHERE participant_id = ${participantId}
+        FROM developer_requests VIEW idx_developer_requests_participant_created WHERE participant_id = ${participantId}
         ORDER BY created_at DESC LIMIT 30
       `);
       const requests = requestRows.map(requestRow);
@@ -211,7 +211,7 @@ export function createYdbSupportRepository(sql) {
       const requestRows = rows(await sql`
         SELECT id, participant_id, category, topic, description, attachment_url,
                status, admin_note, created_at, updated_at
-        FROM developer_requests ORDER BY created_at DESC LIMIT 200
+        FROM developer_requests VIEW idx_developer_requests_created ORDER BY created_at DESC LIMIT 200
       `);
       const requests = requestRows.map(requestRow);
       const participantIds = [...new Set(requests.map(item => item.participant_id))];
