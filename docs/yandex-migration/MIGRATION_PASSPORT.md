@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Ранее описанные планы и аудиты ниже являются историей; актуальный статус определяют последние разделы паспорта и связанные workflow runs.  
-Версия паспорта: **21**  
+Версия паспорта: **22**  
 Снимок исходного кода на выпуск: `bfc7ba3513179699d0cb14b6f71746395e0bc988` (актуальный HEAD рабочей ветки на 21 декабря 2026 года; включает исправление CSRF-маршрута, оптимизацию Auth repository и обновления deployment/test workflows).ger). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -932,3 +932,26 @@ Gateway invoker нужно найти или создать один раз, з�
 - Для запуска контрольного расширенного E2E после deploy #8 создана отдельная ветка `test-yandex-e2e-after-deploy`; она пока не изменяет production и не меняет основную ветку. В workflow E2E используется `workflow_dispatch` с обязательным boolean `confirm_live_e2e`; автоматический push-trigger не срабатывал на commit паспорта, поэтому прогон нужно запускать вручную после отдельного коммита с `[test-yandex-auth-api-e2e]` либо dispatch с явным confirm.
 
 - Trigger commit for post-deploy live test: only passport adds this marker; E2E workflow will use it to start against the already-published test stack. No frontend or production resources are changed.
+
+
+---
+
+## 38. Продолжение интеграционных проверок после deploy #8 — 21 декабря 2026 года
+
+- Тестовый deployment #8 остаётся успешным: новые версии Auth/App/Avatar опубликованы, Gateway активен, встроенный smoke-test подтверждён.
+- Запущен focused social/support/notifications integration run #40 / `50861964119` на тестовой YDB. Его предварительные шаги успешно завершены:
+  - получение YDB CLI и IAM token;
+  - обнаружение изолированной базы;
+  - применение additive schema durable push outbox;
+  - применение password reset push preference column при необходимости;
+  - проверка синтаксиса focused integration script.
+- На момент этой записи основной шаг focused integration ещё выполняется и не вернул итоговый статус. Не считать проверку друзей, обращений и уведомлений прошедшей.
+- Расширенный Auth API E2E run был создан trigger-коммитом, но GitHub пока показывает run pending без выданного job; проверить его запуск/завершение отдельно. Старый E2E на предыдущей версии имел login 504; устранение дефекта должно быть подтверждено повторным run после deploy #8.
+- Остаются неподтверждёнными:
+  1. Live E2E Auth lifecycle + App API сценарии на текущей опубликованной версии.
+  2. Завершение direct economy/auth integrations, включая проверку уникальности баланса, индекса ledger и cleanup.
+  3. Полный экспорт, backup, перенос и сверка production данных Supabase → YDB.
+  4. Production push delivery с отдельной Push Runtime и сохранением совместимости с действующими VAPID-подписками.
+  5. Подключение существующего фронтенда к Yandex backend после прохождения E2E. Перенос фронтенд-хостинга в Yandex не входит в scope.
+
+**Фактический статус:** test backend deployed + smoke passed; полная интеграционная проверка и production migration ещё не завершены. Supabase остаётся действующим production backend.
