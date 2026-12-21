@@ -14,6 +14,8 @@ on:
     paths:
       - .github/workflows/test-yandex-auth-api-e2e.yml
       - auth-prototype/ydb-auth-api-e2e.js
+      - auth-prototype/http-handler.js
+      - deployment/yandex/api-gateway.openapi.template.yaml
 
 permissions:
   id-token: write
