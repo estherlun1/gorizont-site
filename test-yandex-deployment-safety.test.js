@@ -30,6 +30,10 @@ test("deployment uses distinct Auth/App runtime variables and a dedicated Gatewa
   assert.match(deploy, /--service-account-id "\$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"/);
   assert.match(deploy, /iam\.serviceAccounts\.user/);
   assert.match(deploy, /iam\.serviceAccounts\.tokenCreator/);
+  assert.doesNotMatch(deploy, /YDB_RUNTIME_ACL_APPROVED/);
+  assert.match(deploy, /AUTH_RUNTIME_TABLE_ACCESS_OK/);
+  assert.match(deploy, /APP_RUNTIME_POSITIVE_AND_IDENTITY_DENIAL_CHECKS_OK/);
+  assert.match(deploy, /for table in accounts auth_identity_keys password_reset_requests nickname_blocklist/);
 });
 
 test("test gateway is created once after functions and no missing resource output is referenced", () => {
