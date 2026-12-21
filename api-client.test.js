@@ -378,3 +378,34 @@ test("Yandex preview fails closed when the Gateway base URL is missing", async (
   }), /Yandex API Gateway ещё не настроен/);
   assert.equal(fetchCalls, 0, "missing Yandex Gateway must never fall back to the old website host");
 });
+
+
+test("Yandex stereogram progress and answer methods call authenticated economy routes", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-stereogram-token-123456789" });
+      }
+      if (String(url).endsWith("/economy/stereograms/progress")) {
+        return jsonResponse(200, { success: true, completed_images: [1, 3], completed_count: 2, all_completed: false });
+      }
+      return jsonResponse(200, { success: true, status: "correct", points_awarded: 10, completed_count: 3 });
+    },
+  });
+
+  const progress = await api.stereogramProgress();
+  assert.deepEqual(progress.completed_images, [1, 3]);
+  const answer = await api.submitStereogramAnswer(2, "Логотип Горизонта");
+  assert.equal(answer.status, "correct");
+
+  const requests = calls.filter(call => call.url.includes("/economy/stereograms/"));
+  assert.deepEqual(requests.map(call => call.options.method), ["GET", "POST"]);
+  assert.equal(requests[0].options.headers.has("X-CSRF-Token"), false);
+  assert.deepEqual(JSON.parse(requests[1].options.body), {
+    image_number: 2,
+    answer: "Логотип Горизонта",
+  });
+  assert.equal(requests[1].options.headers.get("X-CSRF-Token"), "csrf-stereogram-token-123456789");
+});
