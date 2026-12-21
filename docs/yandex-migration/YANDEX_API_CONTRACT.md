@@ -73,7 +73,21 @@ Auth routes частично реализованы в `auth-prototype/http-hand
 | POST | `/api/v1/admin/participants/{id}/points/award` | Начисление сотрудником с правом |
 | POST | `/api/v1/admin/participants/{id}/points/deduct` | Штраф/списание сотрудником с правом |
 
-Правила наград, даты Europe/Moscow, daily idempotency, стоимость подсказок и выбор кошелька должны быть сверены с исходными SQL до объявления этих маршрутов готовыми. Клиент не может выбрать wallet_type или сумму награды. Для map hunt и backpack сервер проверяет полный набор предметов.
+Правила наград, даты Europe/Moscow, daily idempotency, стоимость подсказок и выбор кошелька должны быть сверены с исходными SQL до объявления этих маршрутов готовыми.
+  
+### Фактически реализованные маршруты в текущей миграционной ветке
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/v1/economy/me/transactions` | Баланс по полному ledger и последние 200 операций текущего пользователя |
+| POST | `/api/v1/economy/daily-game` | Ежедневная награда с серверной проверкой game slug/score/item ids и idempotency |
+| POST | `/api/v1/economy/hint` | Серверная стоимость/списание подсказки с idempotency |
+| POST | `/api/v1/economy/achievement` | Запись разрешённого события достижения |
+| GET | `/api/v1/economy/stereograms/progress` | Прогресс четырёх стереокартинок участника |
+| POST | `/api/v1/economy/stereograms/answer` | Серверная проверка ответа, 10 баллов за новую картинку, однократный +10 за полный набор |
+
+Стереограммы используют YDB `stereogram_answers` и новый guard table `stereogram_answer_keys` с составным ключом participant/image. Завершение набора отправляет achievement event `stereogram_completed`; event key предотвращает повторное начисление/разблокировку.
+ Клиент не может выбрать wallet_type или сумму награды. Для map hunt и backpack сервер проверяет полный набор предметов.
 
 ## 6. Достижения и социальные функции
 
@@ -162,7 +176,7 @@ Auth routes частично реализованы в `auth-prototype/http-hand
 - Object Storage bucket gorizont-avatars не создан/не подтверждён; реальные avatar objects не переносились.
 - Частный Web Push Cloud Function и timer trigger не развёрнуты. VAPID private key не настроен в облаке; безопасный способ хранения в рамках обязательного free-tier ограничения ещё не согласован.
 - Полный административный workflow списка/обработки password_reset_requests не перенесён в новый UI/API.
-- Shop, stereogram и оставшиеся game/admin screens требуют отдельной миграции и end-to-end проверок.
+- Shop/orders, аватары, Web Push deployment и оставшиеся admin screens требуют отдельной миграции и end-to-end проверок. Стереограммы переведены в Yandex preview; YDB integration для них запускается отдельно.
 - Full data dry-run и production cutover не выполнялись; Supabase остаётся действующей системой.
 
 Этот документ задаёт целевую карту API, но сам по себе не означает, что любой маршрут развёрнут или что все страницы уже работают через Yandex.
