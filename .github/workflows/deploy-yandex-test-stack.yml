@@ -72,7 +72,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
           npm --prefix auth-prototype test
           npm --prefix economy-prototype test
-          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js
+          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js
           mkdir -p dist
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/auth-index.js
           "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/api-index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/app-index.js
