@@ -26,11 +26,8 @@ jobs:
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
       YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
-      AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231
-      APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs
-      AUTH_FUNCTION_ID: ${{ vars.YANDEX_AUTH_FUNCTION_ID }}
-      APP_API_FUNCTION_ID: ${{ vars.YANDEX_APP_FUNCTION_ID }}
-      API_GATEWAY_ID: ${{ vars.YANDEX_API_GATEWAY_ID }}
+      AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
+      APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
       API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
       AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
       AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
@@ -48,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$YDB_RUNTIME_ACL_APPROVED" == "true" ]] || { echo "::error::YDB_RUNTIME_ACL_APPROVED must be true only after per-table Auth/App grants and App SELECT accounts denial have been verified."; exit 1; }
-          for item in AUTH_FUNCTION_ID APP_API_FUNCTION_ID API_GATEWAY_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
+          for item in AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
             [[ -n "${!item:-}" ]] || { echo "::error::Missing repository variable: $item"; exit 1; }
           done
           [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
@@ -103,14 +100,89 @@ jobs:
           curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
           echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
 
-      - name: Grant only scoped function invocation access
+      - name: Verify the three required runtime service accounts and CI bindings
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
-          for function_id in "$AUTH_FUNCTION_ID" "$APP_API_FUNCTION_ID"; do
+          CI_ID="aje4mdjrgljil3vqn3p0"
+          check_binding() {
+            local sa_id="$1" required_role="$2" role_json="$RUNNER_TEMP/role-$sa_id-$required_role.json"
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" iam service-account get "$sa_id" --format json > "$RUNNER_TEMP/sa-$sa_id.json" || {
+              echo "::error::Runtime/invoker service account $sa_id does not exist in this folder. Create it and set the matching GitHub repository variable."
+              exit 1
+            }
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" iam service-account list-access-bindings "$sa_id" --format json > "$role_json" || {
+              echo "::error::Cannot inspect access bindings on service account $sa_id."
+              exit 1
+            }
+            if ! jq -e --arg ci "$CI_ID" --arg role "$required_role" 'any(.[]; .role_id == $role and .subject.type == "serviceAccount" and .subject.id == $ci)' "$role_json" >/dev/null; then
+              echo "::error::Grant $required_role on service account $sa_id to ci-cd-github ($CI_ID), then rerun."
+              exit 1
+            fi
+          }
+          check_binding "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
+          check_binding "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
+          check_binding "$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
+          check_binding "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.tokenCreator
+          check_binding "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.tokenCreator
+          echo "All runtime/invoker identities exist and required scoped CI bindings are present."
+      - name: Create or find the dedicated test functions and API Gateway
+        id: resources
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
+          APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
+          API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          mkdir -p "$RUNNER_TEMP/deploy"
+
+          ensure_function() {
+            local name="$1" description="$2" json="$RUNNER_TEMP/deploy/$name.json"
+            if ! yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function get --name "$name" --format json > "$json" 2>/dev/null; then
+              yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function create --name "$name" --description "$description" --format json > "$json"
+            fi
+            jq -r '.id' "$json"
+          }
+
+          AUTH_FUNCTION_ID="$(ensure_function gorizont-auth-api "Горизонт: Auth API for gorizont-test")"
+          APP_FUNCTION_ID="$(ensure_function gorizont-app-api "Горизонт: App API for gorizont-test")"
+          [[ -n "$AUTH_FUNCTION_ID" && -n "$APP_FUNCTION_ID" ]] || { echo "::error::Could not create or resolve the two test functions."; exit 1; }
+
+          export AUTH_FUNCTION_ID APP_FUNCTION_ID AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID
+          node scripts/render-yandex-api-gateway.mjs > "$RUNNER_TEMP/deploy/api-gateway.openapi.yaml"
+
+          if yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --name gorizont-test-api --format json > "$RUNNER_TEMP/deploy/gateway.json" 2>/dev/null; then
+            GATEWAY_ID="$(jq -r '.id' "$RUNNER_TEMP/deploy/gateway.json")"
+          else
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway create \
+              --name gorizont-test-api --execution-timeout 30s \
+              --spec "$RUNNER_TEMP/deploy/api-gateway.openapi.yaml" \
+              --description "Горизонт test API — gorizont-test only" \
+              --format json > "$RUNNER_TEMP/deploy/gateway.json"
+            GATEWAY_ID="$(jq -r '.id' "$RUNNER_TEMP/deploy/gateway.json")"
+          fi
+          [[ -n "$GATEWAY_ID" ]] || { echo "::error::Could not create or resolve the test API Gateway."; exit 1; }
+          {
+            echo "auth_function_id=$AUTH_FUNCTION_ID" >> "$GITHUB_OUTPUT"
+            echo "app_function_id=$APP_FUNCTION_ID" >> "$GITHUB_OUTPUT"
+            echo "gateway_id=$GATEWAY_ID" >> "$GITHUB_OUTPUT"
+          }
+      - name: Grant only scoped function invocation access
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
+          APP_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          for function_id in "$AUTH_FUNCTION_ID" "$APP_FUNCTION_ID";
             yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$function_id" --role functions.functionInvoker --subject "serviceAccount:$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
           done
 
@@ -118,6 +190,8 @@ jobs:
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
+          APP_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
           AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
           AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
         run: |
@@ -127,22 +201,37 @@ jobs:
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
           FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$FUNCTION_ENV"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_API_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$FUNCTION_ENV"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$FUNCTION_ENV"
 
-      - name: Render API Gateway OpenAPI and update the test gateway
+      - name: Render and update test API Gateway routes
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
+          APP_API_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
+          AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
+          APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
+          API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
+          GATEWAY_ID: ${{ steps.resources.outputs.gateway_id }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
           node scripts/render-yandex-api-gateway.mjs > "$RUNNER_TEMP/api-gateway.openapi.yaml"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$API_GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --id "$API_GATEWAY_ID" --format json > "$RUNNER_TEMP/gateway.json"
-          DOMAIN=$(jq -r '.domain // .endpoint // empty' "$RUNNER_TEMP/gateway.json")
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --id "$GATEWAY_ID" --format json > "$RUNNER_TEMP/gateway.json"
+          DOMAIN="$(jq -r '.domain // empty' "$RUNNER_TEMP/gateway.json")"
           [[ -n "$DOMAIN" ]] || { echo "::error::Could not determine API Gateway domain."; exit 1; }
           echo "GATEWAY_DOMAIN=$DOMAIN" >> "$GITHUB_ENV"
-          echo "Test API Gateway: https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Yandex test stack"
+            echo
+            echo "- Auth Function ID: $AUTH_FUNCTION_ID"
+            echo "- App API Function ID: $APP_FUNCTION_ID"
+            echo "- API Gateway ID: $GATEWAY_ID"
+            echo "- Domain: https://$DOMAIN"
+            echo "- Database: gorizont-test"
+            echo "- Runtime identities are distinct from the Gateway invoker."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Smoke-test Auth and App API routing
         shell: bash
