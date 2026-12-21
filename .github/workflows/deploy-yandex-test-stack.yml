@@ -164,9 +164,11 @@ jobs:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
           AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
           APP_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
+          API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
+          [[ -n "$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID" ]] || { echo "::error::Missing API Gateway invoker service account."; exit 1; }
           for function_id in "$AUTH_FUNCTION_ID" "$APP_FUNCTION_ID"; do
             yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$function_id" --role functions.functionInvoker --subject "serviceAccount:$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
           done
@@ -188,36 +190,6 @@ jobs:
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$FUNCTION_ENV"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$FUNCTION_ENV"
 
-      - name: Render and update test API Gateway routes
-        shell: bash
-        env:
-          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
-          AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
-          APP_API_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
-          AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID }}
-          APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID }}
-          API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
-          GATEWAY_ID: ${{ steps.resources.outputs.gateway_id }}
-        run: |
-          set -euo pipefail
-          echo "::add-mask::$YC_IAM_TOKEN"
-          node scripts/render-yandex-api-gateway.mjs > "$RUNNER_TEMP/api-gateway.openapi.yaml"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --id "$GATEWAY_ID" --format json > "$RUNNER_TEMP/gateway.json"
-          DOMAIN="$(jq -r '.domain // empty' "$RUNNER_TEMP/gateway.json")"
-          [[ -n "$DOMAIN" ]] || { echo "::error::Could not determine API Gateway domain."; exit 1; }
-          echo "GATEWAY_DOMAIN=$DOMAIN" >> "$GITHUB_ENV"
-          {
-            echo "## Yandex test stack"
-            echo
-            echo "- Auth Function ID: $AUTH_FUNCTION_ID"
-            echo "- App API Function ID: $APP_FUNCTION_ID"
-            echo "- API Gateway ID: $GATEWAY_ID"
-            echo "- Domain: https://$DOMAIN"
-            echo "- Database: gorizont-test"
-            echo "- Runtime identities are distinct from the Gateway invoker."
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Create or update the private test API Gateway
         shell: bash
         env:
@@ -225,7 +197,6 @@ jobs:
           AUTH_FUNCTION_ID: ${{ steps.resources.outputs.auth_function_id }}
           APP_API_FUNCTION_ID: ${{ steps.resources.outputs.app_function_id }}
           API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
-          GATEWAY_ID: ${{ steps.resources.outputs.gateway_id }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
