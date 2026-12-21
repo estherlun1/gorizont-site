@@ -265,7 +265,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deploy"
 
           ensure_function() {
-            local name="$1" description="$2" json="$RUNNER_TEMP/deploy/$name.json"
+            local name="$1"
+            local description="$2"
+            local json="$RUNNER_TEMP/deploy/$name.json"
             if ! yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function get --name "$name" --format json > "$json" 2>/dev/null; then
               yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function create --name "$name" --description "$description" --format json > "$json"
             fi
