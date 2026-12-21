@@ -18,13 +18,25 @@ test("test-stack deployment requires explicit approval and is locked to the test
   assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
 });
 
-test("deployment uses separate function identities and a dedicated Gateway invoker", () => {
-  assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231/);
-  assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs/);
-  assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID/);
+test("deployment uses distinct Auth/App runtime variables and a dedicated Gateway invoker", () => {
+  assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: \$\{\{ vars\.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID \}\}/);
   assert.match(deploy, /functions\.functionInvoker/);
   assert.match(deploy, /--service-account-id "\$AUTH_RUNTIME_SERVICE_ACCOUNT_ID"/);
   assert.match(deploy, /--service-account-id "\$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"/);
+  assert.match(deploy, /iam\.serviceAccounts\.user/);
+  assert.match(deploy, /iam\.serviceAccounts\.tokenCreator/);
+});
+
+test("test gateway is created once after functions and no missing resource output is referenced", () => {
+  assert.equal((deploy.match(/name: Create or update the private test API Gateway/g) || []).length, 1);
+  assert.ok(deploy.indexOf("name: Deploy Auth and App API function versions") <
+            deploy.indexOf("name: Create or update the private test API Gateway"));
+  assert.ok(deploy.indexOf("name: Create or update the private test API Gateway") <
+            deploy.indexOf("name: Smoke-test Auth and App API routing"));
+  assert.doesNotMatch(deploy, /steps\.resources\.outputs\.gateway_id/);
+  assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: \$\{\{ vars\.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID \}\}/);
 });
 
 test("deployment avoids paid Lockbox and uses masked GitHub secrets for HMAC keys", () => {
