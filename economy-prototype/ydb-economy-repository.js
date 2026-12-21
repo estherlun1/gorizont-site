@@ -310,7 +310,7 @@ export function createYdbEconomyRepository(sql) {
         "maze_won", "maze_all_stars", "maze_no_traps", "fires_button_clicked", "character_completed",
         "character_randomized", "avatar_saved", "letter_opened", "maze_star_collected", "maze_trap_triggered",
         "maze_potion_speed", "maze_potion_reveal", "maze_potion_teleport", "maze_potion_phase",
-        "maze_all_potions", "maze_one_life", "maze_failed", "maze_recovery"
+        "maze_all_potions", "maze_one_life", "maze_failed", "maze_recovery", "stereogram_completed"
       ]);
       if (!allowedEvents.has(input.event)) {
         const error = new Error("Invalid achievement event");
