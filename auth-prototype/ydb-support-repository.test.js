@@ -251,3 +251,42 @@ test("admin support list batches participant and reply reads instead of N+1 quer
   assert.ok(calls.some(call => call.queryText.includes("FROM participants") && call.queryText.includes(" IN ")));
   assert.ok(calls.some(call => call.queryText.includes("FROM developer_request_replies") && call.queryText.includes(" IN ")));
 });
+
+
+test("daily support-count index read runs outside the serializable write transaction", async () => {
+  const events = [];
+  let insideTransaction = false;
+  const execute = async (strings, values) => {
+    const queryText = strings.join(" $ ");
+    if (queryText.includes("SELECT id FROM developer_requests")) {
+      events.push({ queryText, insideTransaction });
+      return [[]];
+    }
+    if (queryText.includes("SELECT status FROM participants")) {
+      events.push({ queryText, insideTransaction });
+      return [[{ status: "active" }]];
+    }
+    if (queryText.includes("INSERT INTO developer_requests")) {
+      events.push({ queryText, insideTransaction });
+      return [[]];
+    }
+    throw new Error("Unexpected query: " + queryText);
+  };
+  const sql = (strings, ...values) => execute(strings, values);
+  sql.begin = async (_options, callback) => {
+    insideTransaction = true;
+    try { return await callback(sql); }
+    finally { insideTransaction = false; }
+  };
+
+  const repository = createYdbSupportRepository(sql);
+  const result = await repository.submitRequest(input, { userId: USER_ID });
+  assert.equal(result.success, true);
+
+  const dailyCount = events.find(item => item.queryText.includes("SELECT id FROM developer_requests"));
+  const participantRead = events.find(item => item.queryText.includes("SELECT status FROM participants"));
+  const insert = events.find(item => item.queryText.includes("INSERT INTO developer_requests"));
+  assert.equal(dailyCount.insideTransaction, false, "secondary-index count must not hold the write transaction open");
+  assert.equal(participantRead.insideTransaction, true);
+  assert.equal(insert.insideTransaction, true);
+});

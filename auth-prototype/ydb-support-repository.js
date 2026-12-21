@@ -135,6 +135,17 @@ export function createYdbSupportRepository(sql) {
       }
       const attachmentUrl = validateAttachment(input.attachment_url);
 
+      // Read the daily count outside the write transaction. Reading a global
+      // secondary index and then inserting into the same indexed table in one
+      // serializable transaction can stall YDB serverless under contention.
+      // The independent user-scoped rate limiter remains an additional guard.
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const count = rows(await sql`
+        SELECT id FROM developer_requests VIEW idx_developer_requests_participant_created
+        WHERE participant_id = ${participantId} AND created_at >= ${since}
+      `).length;
+      if (count >= 5) throw httpDomainError("За сутки можно отправить не больше пяти обращений. Попробуй позже.", "SUPPORT_RATE_LIMIT");
+
       // Commit the support request first. Admin notifications are delivered in
       // separate short transactions so a slow notification/outbox write cannot
       // hold the participant's request transaction open.
@@ -145,12 +156,6 @@ export function createYdbSupportRepository(sql) {
         if (!participant || participant.status !== "active") {
           throw httpDomainError("Активный аккаунт участника не найден.", "PARTICIPANT_NOT_ACTIVE");
         }
-        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const count = rows(await tx`
-          SELECT id FROM developer_requests VIEW idx_developer_requests_participant_created
-          WHERE participant_id = ${participantId} AND created_at >= ${since}
-        `).length;
-        if (count >= 5) throw httpDomainError("За сутки можно отправить не больше пяти обращений. Попробуй позже.", "SUPPORT_RATE_LIMIT");
         const id = new Uuid(randomUUID());
         const now = new Date();
         await tx`
