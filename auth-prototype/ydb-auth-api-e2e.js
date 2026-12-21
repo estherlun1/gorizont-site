@@ -116,6 +116,16 @@ async function cleanupSyntheticAccount(accountId) {
   await sql`DELETE FROM nickname_moderation_log WHERE participant_id = ${id} OR actor_id = ${id}`;
   await sql`DELETE FROM push_subscriptions WHERE user_id = ${id}`;
   await sql`DELETE FROM notification_preferences WHERE user_id = ${id}`;
+  const transactions = await sql`SELECT id FROM point_transactions VIEW idx_point_transactions_participant_created WHERE participant_id = ${id}`;
+  for (const row of transactions?.[0] ?? []) {
+    await sql`DELETE FROM point_transactions WHERE id = ${new Uuid(textValue(row.id))}`;
+  }
+
+  const idempotencyRows = await sql`SELECT scope, idempotency_key FROM operation_idempotency WHERE participant_id = ${id}`;
+  for (const row of idempotencyRows?.[0] ?? []) {
+    await sql`DELETE FROM operation_idempotency WHERE scope = ${textValue(row.scope)} AND idempotency_key = ${textValue(row.idempotency_key)}`;
+  }
+
   await sql`DELETE FROM auth_sessions WHERE user_id = ${id}`;
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${id}`;
   await sql`DELETE FROM staff_profiles WHERE user_id = ${id}`;
@@ -323,6 +333,43 @@ try {
 
   const supportAdminList = await request("/api/v1/support/admin/requests", { testSession });
   assert.equal(supportAdminList.response.status, 403, "Participant must not access the admin support queue: " + supportAdminList.raw);
+
+  // Elevate only this synthetic fixture, then verify the exact admin wallet
+  // routes used by admin-yandex.html. Cleanup removes its staff row and ledger.
+  await sql`INSERT INTO staff_profiles (user_id, display_name, role, is_active, created_at)
+    VALUES (${new Uuid(syntheticUserId)}, ${"CI E2E Synthetic Admin"}, ${"admin"}, ${true}, ${new Date()})`;
+
+  const adminParticipants = await request("/api/v1/admin/participants", { testSession });
+  assert.equal(adminParticipants.response.status, 200, "Admin participant list must open: " + adminParticipants.raw);
+  assert.ok(adminParticipants.data?.participants?.some(item => item.id === syntheticUserId));
+
+  const awardKey = "ci-e2e-award-" + username;
+  const award = await request("/api/v1/economy/admin/award", {
+    method: "POST", testSession, csrfToken,
+    body: {
+      participant_id: syntheticUserId, amount: 10,
+      reason: "CI E2E administrator award", idempotency_key: awardKey,
+    },
+  });
+  assert.equal(award.response.status, 200, "Admin award must return HTTP 200: " + award.raw);
+  assert.equal(award.data?.success, true);
+  assert.equal(award.data?.amount, 10);
+
+  const penalty = await request("/api/v1/economy/admin/penalty", {
+    method: "POST", testSession, csrfToken,
+    body: {
+      participant_id: syntheticUserId, amount: 5,
+      description: "CI E2E administrator penalty",
+      idempotency_key: "ci-e2e-penalty-" + username,
+    },
+  });
+  assert.equal(penalty.response.status, 200, "Admin penalty must return HTTP 200: " + penalty.raw);
+  assert.equal(penalty.data?.deducted, 5);
+
+  const adminBalance = await request("/api/v1/economy/me/transactions", { testSession });
+  assert.equal(adminBalance.response.status, 200, "Admin wallet history must load: " + adminBalance.raw);
+  assert.equal(adminBalance.data?.balance, 5, "Synthetic admin award/penalty should leave a balance of 5.");
+  console.log("progress: admin participant list, award and penalty routes passed");
 
   console.log("progress: App API profile, economy, notification, social and support routes passed");
 
