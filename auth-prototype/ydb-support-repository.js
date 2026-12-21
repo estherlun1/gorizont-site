@@ -137,7 +137,11 @@ export function createYdbSupportRepository(sql) {
         throw httpDomainError("Проверь тип, тему и описание обращения.", "INVALID_SUPPORT_REQUEST");
       }
       const attachmentUrl = validateAttachment(input.attachment_url);
-      return runTransaction(sql, async tx => {
+
+      // Commit the support request first. Admin notifications are delivered in
+      // separate short transactions so a slow notification/outbox write cannot
+      // hold the participant's request transaction open.
+      const request = await runTransaction(sql, async tx => {
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
         `);
@@ -158,23 +162,37 @@ export function createYdbSupportRepository(sql) {
           VALUES (${id}, ${participantId}, ${category}, ${topic}, ${description},
             ${new Optional(attachmentUrl ? new Text(attachmentUrl) : null, new TextType())}, ${"new"}, NULL, ${now}, ${now})
         `;
-        if (category === "bug") {
-          const admins = rows(await tx`
-            SELECT user_id FROM staff_profiles WHERE role = ${"admin"} AND is_active = ${true}
-          `);
-          for (const admin of admins) {
-            await createNotification(tx, {
-              userId: admin.user_id, actorId: participantId, type: "admin_bug_report",
-              title: "Новое сообщение об ошибке", body: topic, link: "./admin.html",
-            });
-          }
-        }
-        return { success: true, request: {
+        return {
           id: String(id), participant_id: String(participantId), category, topic,
           description, attachment_url: attachmentUrl, status: "new",
           admin_note: null, created_at: now, updated_at: now,
-        } };
+        };
       });
+
+      let adminNotificationsQueued = 0;
+      if (category === "bug") {
+        const admins = rows(await sql`
+          SELECT user_id FROM staff_profiles
+          WHERE role = ${"admin"} AND is_active = ${true}
+        `);
+        for (const admin of admins) {
+          await runTransaction(sql, tx => createNotification(tx, {
+            userId: admin.user_id,
+            actorId: participantId,
+            type: "admin_bug_report",
+            title: "Новое сообщение об ошибке",
+            body: topic,
+            link: "./admin-yandex.html",
+          }));
+          adminNotificationsQueued += 1;
+        }
+      }
+
+      return {
+        success: true,
+        request,
+        admin_notifications_queued: adminNotificationsQueued,
+      };
     },
 
     async listOwnRequests(_input, principal) {
