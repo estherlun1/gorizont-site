@@ -1,0 +1,131 @@
+name: Dispatch private Yandex Web Push delivery
+
+on:
+  schedule:
+    - cron: '2/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      confirm_push_delivery:
+        description: I approve one private push worker invocation on gorizont-test.
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - .github/workflows/dispatch-yandex-push-delivery.yml
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-push-delivery-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Invoke the private Yandex push worker
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_push_delivery == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-yandex-push-delivery]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      CI_SERVICE_ACCOUNT_ID: aje4mdjrgljil3vqn3p0
+      FUNCTION_NAME: gorizont-push-delivery
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Validate the existing VAPID key without exposing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          VAPID_KEY_LENGTH="$(printf %s "$WEB_PUSH_VAPID_PRIVATE_KEY" | wc -c)"
+          [[ -n "$WEB_PUSH_VAPID_PRIVATE_KEY" && "$VAPID_KEY_LENGTH" -ge 32 && "$VAPID_KEY_LENGTH" -le 1024 ]] || {
+            echo "::error::Missing or invalid WEB_PUSH_VAPID_PRIVATE_KEY GitHub Secret."
+            exit 1
+          }
+          echo "::add-mask::$WEB_PUSH_VAPID_PRIVATE_KEY"
+
+      - name: Exchange GitHub OIDC token for Yandex IAM
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve the private worker and confirm invocation permissions
+        id: function
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function get --name "$FUNCTION_NAME" --format json > "$RUNNER_TEMP/push-function.json"
+          FUNCTION_ID="$(jq -r '.id // empty' "$RUNNER_TEMP/push-function.json")"
+          [[ -n "$FUNCTION_ID" ]] || {
+            echo "::error::Private Yandex push worker is not deployed."
+            exit 1
+          }
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function list-access-bindings --id "$FUNCTION_ID" --format json > "$RUNNER_TEMP/push-bindings.json"
+          if ! jq -e --arg ci "$CI_SERVICE_ACCOUNT_ID" 'any(.[]; .role_id == "functions.functionInvoker" and .subject.id == $ci)' "$RUNNER_TEMP/push-bindings.json" >/dev/null; then
+            echo "::error::CI service account is not an explicit invoker of the push function."
+            exit 1
+          fi
+          if jq -e 'any(.[]; .role_id == "functions.functionInvoker" and (.subject.id == "allUsers" or .subject.id == "allAuthenticatedUsers"))' "$RUNNER_TEMP/push-bindings.json" >/dev/null; then
+            echo "::error::Push worker has a direct public invoker binding."
+            exit 1
+          fi
+          echo "function_id=$FUNCTION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Invoke the private worker with a transient VAPID key payload
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          FUNCTION_ID: ${{ steps.function.outputs.function_id }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          umask 077
+          PAYLOAD_FILE="$RUNNER_TEMP/push-payload.json"
+          RESPONSE_FILE="$RUNNER_TEMP/push-response.json"
+          trap 'rm -f "$PAYLOAD_FILE" "$RESPONSE_FILE"' EXIT
+          node -e 'process.stdout.write(JSON.stringify({vapid_private_key:process.env.WEB_PUSH_VAPID_PRIVATE_KEY}))' > "$PAYLOAD_FILE"
+          http_status="$(curl --silent --show-error --max-time 90 \
+            --output "$RESPONSE_FILE" --write-out '%{http_code}' \
+            -H "Authorization: Bearer $YC_IAM_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data-binary @"$PAYLOAD_FILE" \
+            "https://functions.yandexcloud.net/$FUNCTION_ID")"
+          [[ "$http_status" == "200" ]] || {
+            echo "::error::Private push worker returned HTTP $http_status. Response body was not logged."
+            exit 1
+          }
+          jq -e '(.scanned | numbers) and (.delivered | numbers) and (.failed | numbers)' "$RESPONSE_FILE" >/dev/null || {
+            echo "::error::Push worker returned an unexpected response shape. Response body was not logged."
+            exit 1
+          }
+          summary="$(jq -c '{scanned,claimed,delivered,skipped,retried,failed,sent,expired}' "$RESPONSE_FILE")"
+          echo "Push delivery batch summary: $summary"
+          {
+            echo "## Yandex Web Push delivery"
+            echo
+            echo "- Function ID: $FUNCTION_ID"
+            echo "- Result: $summary"
+            echo "- VAPID private key was passed in a transient HTTPS body and was not stored in function configuration."
+          } >> "$GITHUB_STEP_SUMMARY"
