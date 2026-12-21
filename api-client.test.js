@@ -361,3 +361,20 @@ test("Yandex wallet, game completion and hint methods use participant-scoped eco
     call.options.headers.get("X-CSRF-Token") === "csrf-economy-token-123456789"
   ));
 });
+
+
+test("Yandex preview fails closed when the Gateway base URL is missing", async () => {
+  let fetchCalls = 0;
+  const api = createApiClient({
+    baseUrl: null,
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return jsonResponse(200, {});
+    },
+  });
+  await assert.rejects(api.me(), /Yandex API Gateway ещё не настроен/);
+  await assert.rejects(api.requestPasswordReset({
+    username: "child_01", full_name: "Иван Иванов", nickname: "Ромашка",
+  }), /Yandex API Gateway ещё не настроен/);
+  assert.equal(fetchCalls, 0, "missing Yandex Gateway must never fall back to the old website host");
+});
