@@ -19,6 +19,8 @@ on:
       - auth-prototype/api-index.js
       - auth-prototype/index.js
       - auth-prototype/http-handler.test.js
+      - auth-prototype/ydb-support-repository.js
+      - auth-prototype/ydb-support-repository.test.js
       - auth-prototype/index.test.js
       - auth-prototype/api-index.test.js
       - api-client.test.js
