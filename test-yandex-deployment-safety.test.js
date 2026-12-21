@@ -104,7 +104,7 @@ test("optional Push runtime is isolated from Auth/App and limited to delivery ta
 test("private Push worker deployment is test-only, uses the dedicated runtime, and never stores VAPID in function configuration", () => {
   assert.ok(pushDeploy.includes("gorizont-test"));
   assert.ok(pushDeploy.includes("PUSH_RUNTIME_SERVICE_ACCOUNT_ID"));
-  assert.ok(pushDeploy.includes("WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(!pushDeploy.includes("WEB_PUSH_VAPID_PRIVATE_KEY"), "deployment job must not receive the VAPID secret");
   assert.ok(pushDeploy.includes("serverless function deny-unauthenticated-invoke"));
   assert.ok(pushDeploy.includes("serverless function list-access-bindings"));
   assert.ok(pushDeploy.includes("functions.functionInvoker"));
@@ -126,6 +126,8 @@ test("Push dispatcher sends the VAPID key only in a private IAM-authenticated HT
   assert.ok(pushDispatch.includes("vapid_private_key:process.env.WEB_PUSH_VAPID_PRIVATE_KEY"));
   assert.ok(pushDispatch.includes("trap 'rm -f"));
   assert.ok(pushDispatch.includes("WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(pushDispatch.includes("        env:\n          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}"), "VAPID secret must be scoped to explicit steps only");
+  assert.ok(!pushDispatch.includes("      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}"), "VAPID secret must not be inherited by every job step");
   assert.ok(pushDispatch.includes("functions.functionInvoker"));
   assert.doesNotMatch(pushDispatch, /--environment[^\n]*VAPID_PRIVATE_KEY/);
 });
