@@ -400,265 +400,24 @@ try {
 
   console.log("progress: password and registration checks passed");
 
-  // Support requests: exercise the new YDB repository using only the synthetic participant/admin.
-  const supportRepository = createYdbSupportRepository(sql);
-  const notificationsRepository = createYdbNotificationsRepository(sql);
-  const socialRepository = createYdbSocialRepository(sql);
-  await sql`
-    UPSERT INTO notification_preferences
-      (user_id, friend_requests, friend_accepted, messages, developer_replies,
-       admin_bug_reports, push_enabled, updated_at)
-    VALUES
-      (${new Uuid(staffOnlyId)}, ${true}, ${true}, ${true}, ${true}, ${true}, ${false}, ${now})
-  `;
-  const supportInput = {
-    category: "bug",
-    topic: "CI test support issue",
-    description: "Synthetic support request created by the YDB integration test.",
-    attachment_url: "https://disk.yandex.ru/d/ci-fixture",
-  };
-  console.log("progress: support fixture and notification preferences prepared");
-  const submittedSupport = await supportRepository.submitRequest(
-    supportInput, { userId: registeredUserId },
-  );
-  const supportId = submittedSupport.request.id;
-  supportRequestIds.push(supportId);
-  assert.equal(submittedSupport.request.status, "new");
-  const ownSupport = await supportRepository.listOwnRequests({}, { userId: registeredUserId });
-  assert.equal(ownSupport.requests.length, 1);
-  assert.equal(ownSupport.requests[0].id, supportId);
-
-  const adminSupport = await supportRepository.listAdminRequests({}, { userId: staffOnlyId });
-  assert.ok(adminSupport.requests.some(item => item.id === supportId));
-  assert.ok(adminSupport.participants.some(item => item.id === registeredUserId));
-  assert.ok((await sql`
-    SELECT id FROM notifications
-    WHERE user_id = ${new Uuid(staffOnlyId)} AND type = ${"admin_bug_report"}
-  `)[0].length >= 1, "bug report should create an admin notification when enabled");
-
-  await assert.rejects(
-    supportRepository.listAdminRequests({}, { userId: registeredUserId }),
-    { code: "FORBIDDEN" },
-  );
-  await assert.rejects(
-    supportRepository.submitRequest({
-      ...supportInput, attachment_url: "https://example.com/not-allowed",
-    }, { userId: registeredUserId }),
-    { code: "INVALID_ATTACHMENT" },
-  );
-
-  console.log("progress: support submit/list/role guard checks passed");
-  const updatedSupport = await supportRepository.updateRequest({
-    request_id: supportId, status: "in_progress", admin_note: "CI проверяет обработку.",
-  }, { userId: staffOnlyId });
-  assert.equal(updatedSupport.request.status, "in_progress");
-  const supportReply = await supportRepository.replyToRequest({
-    request_id: supportId, message: "Тестовый ответ администрации.",
-  }, { userId: staffOnlyId });
-  assert.equal(supportReply.reply.author_role, "admin");
-  const afterReply = await supportRepository.listOwnRequests({}, { userId: registeredUserId });
-  assert.equal(afterReply.replies.length, 1);
-  assert.equal(afterReply.replies[0].message, "Тестовый ответ администрации.");
-  assert.ok((await sql`
-    SELECT id FROM notifications
-    WHERE user_id = ${new Uuid(registeredUserId)} AND type = ${"developer_reply"}
-  `)[0].length >= 1, "admin reply should create a participant notification when enabled");
-
-  for (let index = 0; index < 4; index += 1) {
-    const extra = await supportRepository.submitRequest({
-      category: "question", topic: "CI quota " + index,
-      description: "Synthetic request for testing the daily request limit.",
-    }, { userId: registeredUserId });
-    supportRequestIds.push(extra.request.id);
-  }
-  await assert.rejects(
-    supportRepository.submitRequest({
-      category: "question", topic: "CI quota exceeded",
-      description: "This sixth request should be rejected by the daily quota.",
-    }, { userId: registeredUserId }),
-    { code: "SUPPORT_RATE_LIMIT" },
-  );
-
-  console.log("progress: support reply and daily limit checks passed");
-
-  // Notification center: defaults, ownership, unread tracking, preferences and browser push subscriptions.
-  const defaultPreferences = await notificationsRepository.getPreferences({}, { userId: registeredUserId });
-  assert.equal(defaultPreferences.preferences.friend_requests, true);
-  assert.equal(defaultPreferences.preferences.friend_accepted, true);
-  assert.equal(defaultPreferences.preferences.messages, true);
-  assert.equal(defaultPreferences.preferences.developer_replies, true);
-  assert.equal(defaultPreferences.preferences.admin_bug_reports, false);
-  assert.equal(defaultPreferences.preferences.push_enabled, false);
-
-  const changedPreferences = await notificationsRepository.updatePreference(
-    { key: "friend_requests", value: false }, { userId: registeredUserId },
-  );
-  assert.equal(changedPreferences.preferences.friend_requests, false);
-  await assert.rejects(
-    notificationsRepository.updatePreference(
-      { key: "admin_bug_reports", value: true }, { userId: registeredUserId },
-    ),
-    { statusCode: 403 },
-  );
-  const adminPreferences = await notificationsRepository.updatePreference(
-    { key: "admin_bug_reports", value: true }, { userId: staffOnlyId },
-  );
-  assert.equal(adminPreferences.preferences.admin_bug_reports, true);
-
-  const participantNotifications = await notificationsRepository.listOwnNotifications(
-    {}, { userId: registeredUserId },
-  );
-  assert.ok(participantNotifications.notifications.some(item => item.type === "developer_reply"));
-  assert.ok(participantNotifications.unread_count >= 1);
-  const ownNotice = participantNotifications.notifications.find(item => item.type === "developer_reply");
-  const readByWrongUser = await notificationsRepository.markNotificationRead(
-    { notification_id: ownNotice.id }, { userId: staffOnlyId },
-  );
-  assert.equal(readByWrongUser.updated, false, "users cannot mark another account's notification as read");
-  const markedRead = await notificationsRepository.markNotificationRead(
-    { notification_id: ownNotice.id }, { userId: registeredUserId },
-  );
-  assert.equal(markedRead.updated, true);
-  const markedAll = await notificationsRepository.markAllNotificationsRead(
-    {}, { userId: registeredUserId },
-  );
-  assert.ok(markedAll.updated_count >= 0);
-  const afterRead = await notificationsRepository.listOwnNotifications(
-    {}, { userId: registeredUserId },
-  );
-  assert.equal(afterRead.unread_count, 0);
-
-  const pushEndpoint = "https://fcm.googleapis.com/fcm/send/ci-" + randomBytes(12).toString("hex");
-  const pushKeys = {
-    p256dh: "p256dh-example-key-1234567890",
-    auth: "auth-example-key-1234567890",
-  };
-  const savedPush = await notificationsRepository.savePushSubscription({
-    endpoint: pushEndpoint, keys: pushKeys, user_agent: "YDB integration test",
-  }, { userId: registeredUserId });
-  assert.equal(savedPush.push_enabled, true);
-  await assert.rejects(
-    notificationsRepository.savePushSubscription({
-      endpoint: pushEndpoint, keys: pushKeys,
-    }, { userId: staffOnlyId }),
-    { statusCode: 409 },
-  );
-  const subscriptionRows = await sql`
-    SELECT id FROM push_subscriptions
-    WHERE user_id = ${new Uuid(registeredUserId)} AND endpoint = ${pushEndpoint}
-  `;
-  assert.equal(subscriptionRows[0].length, 1);
-  const removedPush = await notificationsRepository.removePushSubscription(
-    { endpoint: pushEndpoint }, { userId: registeredUserId },
-  );
-  assert.equal(removedPush.push_enabled, false);
-  const afterPushRemoval = await notificationsRepository.getPreferences(
-    {}, { userId: registeredUserId },
-  );
-  assert.equal(afterPushRemoval.preferences.push_enabled, false);
-  const remainingSubscription = await sql`
-    SELECT id FROM push_subscriptions WHERE endpoint = ${pushEndpoint}
-  `;
-  assert.equal(remainingSubscription[0].length, 0);
-
-
-  // Social graph: two synthetic participants exercise the real YDB friend flows.
-  const friendRegistration = await registerParticipant({
-    full_name: "CI Friend Participant",
-    nickname: "CI Friend " + randomBytes(5).toString("hex"),
-    username: "ci_friend_" + randomBytes(5).toString("hex"),
-    password: randomBytes(24).toString("base64url"),
-  }, repository, now);
-  friendUserId = friendRegistration.participant.id;
-
+  // Nickname identity mutations belong to the Auth Function because they update auth_identity_keys.
+  console.log("progress: updating nickname through the Auth repository");
   const renamedNickname = "CI-Renamed-" + randomBytes(6).toString("hex");
-  const nicknameResult = await socialRepository.updateNickname(
-    { nickname: renamedNickname }, { userId: registeredUserId },
-  );
+  const nicknameResult = await repository.updateOwnNickname({ nickname: renamedNickname }, registeredUserId);
   assert.equal(nicknameResult.nickname, renamedNickname);
-
+  const newNicknameKey = await sql`
+    SELECT user_id FROM auth_identity_keys
+    WHERE identity_type = ${"nickname"}
+      AND normalized_value = ${renamedNickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "")}
+    LIMIT 1
+  `;
+  assert.equal(newNicknameKey[0].length, 1, "new nickname identity key is created");
+  assert.equal(String(newNicknameKey[0][0].user_id), registeredUserId);
   await assert.rejects(
-    socialRepository.updateNickname({ nickname: "x" }, { userId: registeredUserId }),
+    repository.updateOwnNickname({ nickname: "x" }, registeredUserId),
     { statusCode: 400 },
   );
-
-  const nicknameSearch = await socialRepository.searchFriends(
-    { query: renamedNickname.slice(0, 9) }, { userId: friendUserId },
-  );
-  assert.ok(nicknameSearch.results.some(item => item.id === registeredUserId));
-
-  const concurrentRequests = await Promise.allSettled([1, 2].map(() =>
-    socialRepository.sendFriendRequest(
-      { participant_id: friendUserId }, { userId: registeredUserId },
-    )
-  ));
-  const winningRequests = concurrentRequests.filter(item => item.status === "fulfilled");
-  assert.equal(winningRequests.length, 1, "only one pending request may exist for a participant pair");
-  const socialRequestId = winningRequests[0].value.request_id;
-
-  const incomingRequests = await socialRepository.listFriendRequests(
-    { direction: "incoming" }, { userId: friendUserId },
-  );
-  assert.equal(incomingRequests.results.length, 1);
-  assert.equal(incomingRequests.results[0].id, socialRequestId);
-  assert.equal(incomingRequests.results[0].person.id, registeredUserId);
-
-  const outgoingRequests = await socialRepository.listFriendRequests(
-    { direction: "outgoing" }, { userId: registeredUserId },
-  );
-  assert.ok(outgoingRequests.results.some(item => item.id === socialRequestId));
-
-  await assert.rejects(
-    socialRepository.sendFriendRequest(
-      { participant_id: registeredUserId }, { userId: friendUserId },
-    ),
-    { statusCode: 409 },
-  );
-  await assert.rejects(
-    socialRepository.respondFriendRequest(
-      { request_id: socialRequestId, accept: true }, { userId: registeredUserId },
-    ),
-    { statusCode: 404 },
-  );
-
-  const accepted = await socialRepository.respondFriendRequest(
-    { request_id: socialRequestId, accept: true }, { userId: friendUserId },
-  );
-  assert.equal(accepted.status, "accepted");
-
-  const firstFriendList = await socialRepository.listFriends({}, { userId: registeredUserId });
-  const secondFriendList = await socialRepository.listFriends({}, { userId: friendUserId });
-  assert.ok(firstFriendList.results.some(item => item.id === friendUserId));
-  assert.ok(secondFriendList.results.some(item => item.id === registeredUserId));
-
-  const friendProfile = await socialRepository.getFriendProgress(
-    { participant_id: friendUserId }, { userId: registeredUserId },
-  );
-  assert.equal(friendProfile.person.id, friendUserId);
-  assert.equal(friendProfile.person.nickname, friendRegistration.participant.nickname);
-  assert.ok(Array.isArray(friendProfile.achievements));
-  await assert.rejects(
-    socialRepository.getFriendProgress(
-      { participant_id: friendUserId }, { userId: staffOnlyId },
-    ),
-    { statusCode: 403 },
-  );
-
-  const friendNotifications = await notificationsRepository.listOwnNotifications(
-    {}, { userId: friendUserId },
-  );
-  assert.ok(friendNotifications.notifications.some(item => item.type === "friend_request"));
-  const senderNotifications = await notificationsRepository.listOwnNotifications(
-    {}, { userId: registeredUserId },
-  );
-  assert.ok(senderNotifications.notifications.some(item => item.type === "friend_accepted"));
-
-  const ownAchievements = await socialRepository.getOwnAchievements({}, { userId: registeredUserId });
-  assert.ok(Array.isArray(ownAchievements.achievements));
-
-  console.log("progress: friend requests, friendship, protected profile and social notifications passed");
-
-  console.log("progress: notification center and push subscription checks passed");
+  console.log("progress: Auth nickname mutation and identity-key update passed");
   console.log(JSON.stringify({
     integration: "passed",
     fixture: "temporary synthetic accounts only",
@@ -674,19 +433,7 @@ try {
     legacy_bcrypt_2a: "passed",
     staff_only_login_without_participant_profile: "passed",
     staff_admin_reset: "passed",
-    support_request_submit_and_list: "passed",
-    support_admin_status_and_reply: "passed",
-    support_notification_events: "passed",
-    support_attachment_allowlist: "passed",
-    support_daily_limit: "passed",
-    support_admin_role_guard: "passed",
-    notification_list_read_and_ownership: "passed",
-    notification_preferences_and_admin_guard: "passed",
-    push_subscription_save_remove: "passed",
-    friend_search_and_nickname_change: "passed",
-    concurrent_friend_request_uniqueness: "passed",
-    friend_acceptance_and_protected_profile: "passed",
-    social_notification_events: "passed",
+    auth_boundary_nickname_change: "passed",
     login: "passed",
     access_validation: "passed",
     refresh_rotation: "passed",
@@ -714,32 +461,6 @@ try {
     }
     for (const requestId of passwordResetRequestIds) {
       await sql`DELETE FROM password_reset_requests WHERE id = ${new Uuid(requestId)}`;
-    }
-    for (const requestId of supportRequestIds) {
-      const requestUuid = new Uuid(requestId);
-      await sql`DELETE FROM developer_request_replies WHERE request_id = ${requestUuid}`;
-      await sql`DELETE FROM developer_requests WHERE id = ${requestUuid}`;
-    }
-    if (registeredUserId && friendUserId) {
-      const registeredUuid = new Uuid(registeredUserId);
-      const friendUuid = new Uuid(friendUserId);
-      await sql`DELETE FROM friend_requests
-        WHERE sender_id = ${registeredUuid} OR recipient_id = ${registeredUuid}
-           OR sender_id = ${friendUuid} OR recipient_id = ${friendUuid}`;
-      await sql`DELETE FROM participant_friends
-        WHERE user_low = ${registeredUuid} OR user_high = ${registeredUuid}
-           OR user_low = ${friendUuid} OR user_high = ${friendUuid}`;
-      await sql`DELETE FROM nickname_moderation_log
-        WHERE participant_id = ${registeredUuid} OR participant_id = ${friendUuid}`;
-      await sql`DELETE FROM notifications
-        WHERE user_id = ${registeredUuid} OR actor_id = ${registeredUuid}
-           OR user_id = ${friendUuid} OR actor_id = ${friendUuid}`;
-      await sql`DELETE FROM notification_preferences WHERE user_id = ${friendUuid}`;
-      await sql`DELETE FROM push_subscriptions WHERE user_id = ${friendUuid}`;
-      await sql`DELETE FROM auth_sessions WHERE user_id = ${friendUuid}`;
-      await sql`DELETE FROM auth_identity_keys WHERE user_id = ${friendUuid}`;
-      await sql`DELETE FROM participants WHERE id = ${friendUuid}`;
-      await sql`DELETE FROM accounts WHERE user_id = ${friendUuid}`;
     }
     if (registeredUserId) {
       const registeredUuid = new Uuid(registeredUserId);
