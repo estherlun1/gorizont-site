@@ -588,37 +588,53 @@ test("Yandex test mode omits third-party cookies while authenticating with tab-s
     refresh_token: "refresh-token-for-yandex-test-branch-123456789",
   };
   const calls = [];
-  const api = createApiClient({
+  const loginApi = createApiClient({
     baseUrl: "https://api.example.test/api/v1",
     testSessionMode: true,
     storage,
     fetchImpl: async (url, options) => {
-      calls.push({ url: String(url), options });
+      calls.push({ page: "login", url: String(url), options });
+      if (String(url).endsWith("/auth/login")) {
+        return jsonResponse(200, {
+          success: true, csrf_token: "csrf-login-token-123456789", test_session: session,
+        });
+      }
+      return jsonResponse(200, {});
+    },
+  });
+
+  await loginApi.login({ username: "kid", password: "secret" });
+
+  // A reload creates a fresh API client; it must recover only from tab storage.
+  const browserApi = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ page: "reloaded", url: String(url), options });
       if (String(url).endsWith("/auth/csrf")) {
         return jsonResponse(200, { success: true, csrf_token: "csrf-browser-token-123456789" });
-      }
-      if (String(url).endsWith("/auth/login")) {
-        return jsonResponse(200, { success: true, csrf_token: "csrf-login-token-123456789", test_session: session });
       }
       if (String(url).endsWith("/auth/me")) {
         return jsonResponse(200, { success: true, user: { participant: { id: "kid-1" }, staff: null } });
       }
-      return jsonResponse(200, { success: true });
+      return jsonResponse(200, { success: true, balance: 0, transactions: [] });
     },
   });
 
-  await api.login({ username: "kid", password: "secret" });
-  await api.me();
-  await api.myTransactions();
-  await api.updateNickname("НовыйНик");
+  await browserApi.me();
+  await browserApi.myTransactions();
+  await browserApi.updateNickname("НовыйНик");
 
-  assert.ok(calls.length >= 4);
+  assert.ok(calls.length >= 5);
   for (const call of calls) {
     assert.equal(call.options.credentials, "omit", "Test mode must not depend on cross-site cookies.");
   }
   const meCall = calls.find(call => call.url.endsWith("/auth/me"));
   assert.equal(meCall.options.headers.get("Authorization"), "Bearer " + session.access_token);
   assert.equal(meCall.options.headers.get("X-Gorizont-Refresh-Token"), session.refresh_token);
+  const csrfCall = calls.find(call => call.url.endsWith("/auth/csrf"));
+  assert.equal(csrfCall.options.headers.get("Authorization"), "Bearer " + session.access_token);
   const writeCall = calls.find(call => call.url.endsWith("/auth/update-nickname"));
   assert.equal(writeCall.options.headers.get("X-CSRF-Token"), "csrf-browser-token-123456789");
 });
