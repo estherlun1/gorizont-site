@@ -134,7 +134,13 @@ jobs:
             echo "=== $label ($service_account_id) ===" | tee -a "$REPORT"
             if ! token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
               --impersonate-service-account-id "$service_account_id" iam create-token 2>"$error_file")"; then
-              echo "IMPERSONATION_UNAVAILABLE: ci-cd-github cannot mint a token for this account, or the account ID is not visible." | tee -a "$REPORT"
+              echo "IMPERSONATION_UNAVAILABLE: $label ($service_account_id)" | tee -a "$REPORT"
+              if [[ -s "$error_file" ]]; then
+                echo "IMPERSONATION_ERROR_DETAIL:" | tee -a "$REPORT"
+                grep -Ei 'permission|denied|not found|not authorized|forbidden|error|failed' "$error_file" \
+                  | tail -n 6 | sed -E 's/(token|authorization)[=: ].*/\1=[REDACTED]/I' \
+                  | tee -a "$REPORT" || true
+              fi
               return 1
             fi
             if [[ -z "$token" ]]; then
@@ -186,9 +192,14 @@ jobs:
             unset IAM_TOKEN
           }
 
-          check_sa AUTH ajemq3g7s6634k97a231
-          check_sa APP ajepu2gibl0v08v4kvjs
+          CHECK_FAILED=0
+          check_sa AUTH ajemq3g7s6634k97a231 || CHECK_FAILED=1
+          check_sa APP ajepu2gibl0v08v4kvjs || CHECK_FAILED=1
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$CHECK_FAILED" -ne 0 ]]; then
+            echo "::error::Runtime identity access verification failed. See the safe error details in the job summary."
+            exit 1
+          fi
           cat "$REPORT" >> "$RUNNER_TEMP/ydb-acl/effective-permissions.txt"
       - name: Upload effective permission inventory
         if: always()
