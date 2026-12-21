@@ -85,7 +85,7 @@ test("runtime ACL workflow is separately gated and does not use broad database e
   assert.doesNotMatch(acl, /ydb\.editor|ydb\.generic\.use|ydb\.generic\.full/);
 });
 
-test("optional Push runtime uses a distinct identity and only its notification delivery tables", () => {
+test("optional Push runtime is isolated from Auth/App and limited to delivery tables", () => {
   assert.match(acl, /PUSH_RUNTIME_ID: .*PUSH_RUNTIME_SERVICE_ACCOUNT_ID/);
   assert.match(acl, /Push runtime must be a dedicated service account distinct from Auth and App/);
   assert.ok(acl.includes('grant_table "$push_subject" notifications read'));
@@ -95,8 +95,10 @@ test("optional Push runtime uses a distinct identity and only its notification d
   assert.ok(acl.includes('grant_table "$push_subject" push_delivery_attempts read write'));
   assert.ok(acl.includes("PUSH_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"));
   assert.ok(acl.includes("Push runtime can read restricted table $table."));
+  assert.ok(manifest.includes("## Push Delivery runtime"));
+  assert.ok(manifest.includes("| push_delivery_attempts | yes | yes | no |"));
+  assert.ok(manifest.includes("The Push runtime must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`."));
 });
-
 test("runtime identity impersonation is verified before ACL changes", () => {
   const preflight = acl.indexOf("Preflight runtime identities before any ACL modification");
   const apply = acl.indexOf("Apply additive table-scoped ACL grants");
@@ -119,20 +121,6 @@ test("App API remains denied from credential, reset and nickname identity tables
   assert.match(manifest, /must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`/);
   assert.match(manifest, /No `ydb\.editor`, `ydb\.generic\.use`, `ydb\.generic\.full`/);
 });
-
-test("Push delivery runtime receives only its isolated notification queue table scope", () => {
-  assert.ok(acl.includes("PUSH_RUNTIME_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}"));
-  assert.ok(acl.includes('grant_table "$push_subject" notifications read'));
-  assert.ok(acl.includes('grant_table "$push_subject" notification_preferences read write'));
-  assert.ok(acl.includes('grant_table "$push_subject" push_subscriptions read erase'));
-  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_outbox read write'));
-  assert.ok(acl.includes('grant_table "$push_subject" push_delivery_attempts read write'));
-  assert.ok(acl.includes("PUSH_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"));
-  assert.ok(manifest.includes("## Push Delivery runtime"));
-  assert.ok(manifest.includes("| push_delivery_attempts | yes | yes | no |"));
-  assert.ok(manifest.includes("The Push runtime must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`."));
-});
-
 
 test("read-only runtime ACL audit fails closed and verifies every App identity denial", async () => {
   const source = await read(".github/workflows/audit-ydb-runtime-acl-readonly.yml");
