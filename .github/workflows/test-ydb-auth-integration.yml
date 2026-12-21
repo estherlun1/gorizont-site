@@ -106,6 +106,8 @@ jobs:
           fi
           printf '%s\n' "$SCHEMA" | grep -q "password_reset_requests" || { echo "::error::Password-reset notification preference column is missing."; exit 1; }
           echo "YDB test schema contains notification_preferences.password_reset_requests."
+      - name: Check authentication integration script syntax
+        run: node --check ydb-auth-integration.js
       - name: Run YDB authentication integration tests with synthetic accounts
         shell: bash
         env:
