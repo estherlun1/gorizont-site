@@ -1,0 +1,198 @@
+name: Deploy private Yandex Web Push worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_push_worker_deployment:
+        description: I approve deploying the private push worker to gorizont-test only.
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - .github/workflows/deploy-yandex-push-worker.yml
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-push-worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy private push function to gorizont-test
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_push_worker_deployment == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-yandex-push-worker]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+      YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
+      CI_SERVICE_ACCOUNT_ID: aje4mdjrgljil3vqn3p0
+      PUSH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+      FUNCTION_NAME: gorizont-push-delivery
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Validate prerequisites without exposing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$PUSH_RUNTIME_SERVICE_ACCOUNT_ID" ]] || {
+            echo "::error::Missing repository variable PUSH_RUNTIME_SERVICE_ACCOUNT_ID."
+            exit 1
+          }
+          VAPID_KEY_LENGTH="$(printf %s "$WEB_PUSH_VAPID_PRIVATE_KEY" | wc -c)"
+          [[ -n "$WEB_PUSH_VAPID_PRIVATE_KEY" && "$VAPID_KEY_LENGTH" -ge 32 && "$VAPID_KEY_LENGTH" -le 1024 ]] || {
+            echo "::error::Missing or invalid WEB_PUSH_VAPID_PRIVATE_KEY GitHub Secret."
+            exit 1
+          }
+          echo "::add-mask::$WEB_PUSH_VAPID_PRIVATE_KEY"
+          echo "Push worker prerequisites are present. Secret value is masked."
+
+      - name: Exchange GitHub OIDC token for Yandex IAM
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found."; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+
+      - name: Verify the Push runtime identity and exact YDB scope
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          [[ "$(jq -r '.status' "$RUNNER_TEMP/ydb.json")" == "RUNNING" ]] || {
+            echo "::error::gorizont-test is not RUNNING."
+            exit 1
+          }
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" iam service-account get "$PUSH_RUNTIME_SERVICE_ACCOUNT_ID" --format json > "$RUNNER_TEMP/push-runtime.json"
+          [[ "$(jq -r '.folder_id' "$RUNNER_TEMP/push-runtime.json")" == "$YC_FOLDER_ID" ]] || {
+            echo "::error::Push runtime must belong to the gorizont project folder."
+            exit 1
+          }
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" --impersonate-service-account-id "$PUSH_RUNTIME_SERVICE_ACCOUNT_ID" iam create-token)"
+          [[ -n "$token" ]] || { echo "::error::Push runtime IAM token was not returned."; exit 1; }
+          echo "::add-mask::$token"
+          export IAM_TOKEN="$token" YDB_ACCESS_TOKEN_CREDENTIALS="$token"
+          for table in notifications notification_preferences push_subscriptions push_delivery_outbox push_delivery_attempts; do
+            ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM $table;" >/dev/null
+          done
+          for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
+            if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM $table;" >/dev/null 2>"$RUNNER_TEMP/push-denial.err"; then
+              echo "::error::Push runtime can read restricted identity table $table."
+              exit 1
+            fi
+          done
+          unset IAM_TOKEN YDB_ACCESS_TOKEN_CREDENTIALS token
+          echo "Push runtime positive table checks and identity-table denials passed."
+
+      - name: Install pinned dependencies and bundle compact function ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix push-delivery install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
+          mkdir -p "$RUNNER_TEMP/push-function" dist
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" push-delivery/index.js \
+            --bundle --platform=node --target=node22 --format=esm --packages=bundle \
+            --minify --legal-comments=none \
+            --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' \
+            --outfile="$RUNNER_TEMP/push-function/index.js"
+          printf '{"type":"module","private":true}\n' > "$RUNNER_TEMP/push-function/package.json"
+          (cd "$RUNNER_TEMP/push-function" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-push.zip" .)
+          size="$(stat -c %s dist/gorizont-push.zip)"
+          echo "gorizont-push.zip: $size bytes"
+          (( size < 3670016 )) || { echo "::error::Push function archive exceeds the 3.5 MB direct upload limit."; exit 1; }
+
+      - name: Create or find the private push function and deploy its version
+        id: function
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          if ! yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function get --name "$FUNCTION_NAME" --format json > "$RUNNER_TEMP/push-function.json" 2>/dev/null; then
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function create \
+              --name "$FUNCTION_NAME" \
+              --description "Private Web Push outbox worker for gorizont-test" \
+              --format json > "$RUNNER_TEMP/push-function.json"
+          fi
+          FUNCTION_ID="$(jq -r '.id' "$RUNNER_TEMP/push-function.json")"
+          [[ -n "$FUNCTION_ID" && "$FUNCTION_ID" != "null" ]] || {
+            echo "::error::Could not resolve push function ID."
+            exit 1
+          }
+
+          # Refuse public inherited invocation before creating/updating any function version.
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" resource-manager folder list-access-bindings "$YC_FOLDER_ID" --format json > "$RUNNER_TEMP/folder-bindings.json"
+          if jq -e 'any(.[]; (.role_id == "functions.functionInvoker") and (.subject.id == "allUsers" or .subject.id == "allAuthenticatedUsers"))' "$RUNNER_TEMP/folder-bindings.json" >/dev/null; then
+            echo "::error::Folder has a public Cloud Functions invoker binding. Remove it before deploying the private worker."
+            exit 1
+          fi
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function deny-unauthenticated-invoke --id "$FUNCTION_ID"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding \
+            --id "$FUNCTION_ID" --role functions.functionInvoker --service-account-id "$CI_SERVICE_ACCOUNT_ID"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function list-access-bindings --id "$FUNCTION_ID" --format json > "$RUNNER_TEMP/push-function-bindings.json"
+          if jq -e 'any(.[]; (.role_id == "functions.functionInvoker") and (.subject.id == "allUsers" or .subject.id == "allAuthenticatedUsers"))' "$RUNNER_TEMP/push-function-bindings.json" >/dev/null; then
+            echo "::error::Push worker has a direct public invoker binding. No function version was deployed."
+            exit 1
+          fi
+
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create \
+            --function-id "$FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler \
+            --memory 512m --execution-timeout 60s \
+            --service-account-id "$PUSH_RUNTIME_SERVICE_ACCOUNT_ID" \
+            --source-path dist/gorizont-push.zip \
+            --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING"
+
+          echo "function_id=$FUNCTION_ID" >> "$GITHUB_OUTPUT"
+          echo "PUSH_FUNCTION_ID=$FUNCTION_ID" >> "$GITHUB_ENV"
+
+      - name: Verify unauthenticated function invocation is denied
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o "$RUNNER_TEMP/unauthenticated.txt" -w '%{http_code}' "https://functions.yandexcloud.net/$PUSH_FUNCTION_ID")"
+          [[ "$status" == "401" || "$status" == "403" ]] || {
+            echo "::error::Push function must deny unauthenticated HTTPS invocation (got HTTP $status)."
+            exit 1
+          }
+          {
+            echo "## Private Yandex Web Push worker"
+            echo
+            echo "- Function: $FUNCTION_NAME"
+            echo "- Function ID: $PUSH_FUNCTION_ID"
+            echo "- Database: gorizont-test"
+            echo "- Runtime identity: dedicated Push runtime"
+            echo "- VAPID private key is not stored in function environment."
+          } >> "$GITHUB_STEP_SUMMARY"
