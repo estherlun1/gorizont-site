@@ -1,3 +1,4 @@
+import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
 (() => {
 "use strict";
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
@@ -15,9 +16,10 @@ async function getSupabase() {
 }
 async function submitDailyReward(gameSlug, score, statusElement) {
  try {
-  if (window.GorizontYandexGameRewards) {
-   const result = await window.GorizontYandexGameRewards.complete(gameSlug, score, []);
-   statusElement.textContent = window.GorizontYandexGameRewards.resultMessage(result);
+  if (isYandexPreviewSelected()) {
+   const rewards = await getYandexGameRewards();
+   const result = await rewards.complete(gameSlug, score, []);
+   statusElement.textContent = rewards.resultMessage(result);
    return;
   }
   const supabase = await getSupabase();
