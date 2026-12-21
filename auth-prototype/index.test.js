@@ -15,7 +15,7 @@ const env = {
   YDB_CONNECTION_STRING: "grpcs://ydb.example.test:2135/test-db",
   AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
   AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
-  AUTH_ALLOWED_ORIGINS: "https://gorizont.example, https://staging.gorizont.example",
+  AUTH_ALLOWED_ORIGINS: "https://gorizont.example https://staging.gorizont.example",
 };
 
 test("Auth function initializes only the password/session repository and enforces the Auth route allowlist", async () => {
