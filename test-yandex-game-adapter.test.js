@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
 const [
   index, backpackPage, memoryPage, differencePage, mazePage,
-  rewardEntry, rewardModule, backpack, memory, difference, maze,
+  rewardEntry, rewardModule, backpack, memory, difference, maze, stereograms,
 ] = await Promise.all([
   read("index.html"),
   read("backpack.html"),
@@ -18,6 +19,7 @@ const [
   read("memory-game.js"),
   read("find-difference.js"),
   read("maze.html"),
+  read("stereograms.html"),
 ]);
 
 test("main and game pages load Yandex reward adapters only through preview routers", () => {
@@ -72,3 +74,24 @@ test("Yandex adapter has a bounded contract and rejects malformed treasure-map c
   assert.match(rewardModule, /gorizont:points-updated/);
 });
 
+
+
+test("stereograms route answers and progress to Yandex API in preview while retaining lazy legacy fallback", () => {
+  assert.match(stereograms, /api\.submitStereogramAnswer\(/);
+  assert.match(stereograms, /api\.stereogramProgress\(/);
+  assert.match(stereograms, /answerYandex/);
+  assert.match(stereograms, /answerSupabase/);
+  assert.match(stereograms, /if\(yandexPreview\)await answerYandex/);
+  assert.match(stereograms, /else await answerSupabase/);
+  assert.match(stereograms, /import\("https:\/\/esm\.sh\/@supabase\/supabase-js@2"\)/);
+  assert.doesNotMatch(stereograms, /^import\s+\{\s*createClient\s*\}\s+from/m);
+  assert.match(stereograms, /notifications-entry\.js/);
+  assert.match(stereograms, /site-access-guard\.js/);
+});
+
+test("stereogram page's inline module parses as JavaScript", () => {
+  const match = stereograms.match(/<script type="module">([\s\S]*?)<\/script>/);
+  assert.ok(match, "expected the stereogram page to contain its module script");
+  const source = match[1].replace(/^import\s+\{\s*api\s*\}\s+from\s+["']\.\/api-client\.js["'];?\s*/m, "");
+  assert.doesNotThrow(() => new vm.Script(source, { filename: "stereograms-inline-module.js" }));
+});
