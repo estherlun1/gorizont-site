@@ -721,3 +721,23 @@ Gateway invoker нужно найти или создать один раз, з�
 - Push worker code и YDB integration/unit tests присутствуют в репозитории. Реальная внешняя доставка ещё не проверена: прошлый YDB integration использовал fake push sender. Для активации остаются отдельный `gorizont-push-runtime` service account, его точечные IAM bindings, `PUSH_RUNTIME_SERVICE_ACCOUNT_ID`, исходный matching VAPID private key как GitHub Secret `WEB_PUSH_VAPID_PRIVATE_KEY`, private Cloud Function и GitHub Actions dispatcher. Нельзя генерировать новый VAPID private key, пока действуют browser subscriptions на исходной паре ключей.
 
 **Текущий статус:** фронтенд Yandex preview и контрактные тесты продолжают проходить; YDB Auth/App ACL успешно применены ранее. Live Auth/App/Avatar/API Gateway deployment заблокирован тремя отсутствующими GitHub Actions настройками. Push ACL пока подготовлен, но отдельная Push identity и реальная отправка не активированы. Production остаётся на Supabase.
+---
+
+## 30. Подготовлены private Web Push deployment и пяти минутный dispatcher — 21 декабря 2026 года
+
+- `push-delivery/index.js` изменён: worker получает `vapid_private_key` только из payload аутентифицированного HTTPS invocation через `context.getPayload()`. Ключ валидируется по типу и длине, используется в памяти текущего запуска и не читается из Cloud Function environment.
+- HTTPS handler теперь возвращает Yandex-совместимый response envelope (`statusCode`, `headers`, `isBase64Encoded`, JSON string `body`); бизнес-резюме outbox обрабатывается отдельно от HTTP-контракта.
+- Unit tests дополнены проверкой transient VAPID payload, JSON body, отсутствия VAPID env и правильного HTTP response envelope. Push worker test run #23 / `50827946961` завершился **Success**.
+- Добавлен gated workflow `.github/workflows/deploy-yandex-push-worker.yml`: только `gorizont-test`, отдельный `PUSH_RUNTIME_SERVICE_ACCOUNT_ID`, live preflight на пять разрешённых таблиц и четыре закрытые identity tables, компактный Node 22 ZIP, отдельная Cloud Function `gorizont-push-delivery` с runtime identity Push. Ключ не передаётся в environment функции. Проверяется отсутствие публичного invocation на уровне папки и прямых function bindings; CI получает только `functions.functionInvoker` на эту функцию.
+- Добавлен `.github/workflows/dispatch-yandex-push-delivery.yml`: ручной подтверждаемый запуск и cron `2/5 * * * *`, то есть best-effort polling каждые пять минут после переноса workflow на default branch. Dispatcher получает короткоживущий IAM token и вызывает только private Function HTTPS endpoint; VAPID secret передаётся в теле запроса и удаляется из временного файла в cleanup.
+- Секреты не выводятся в workflow logs и summaries. Scheduler проверяет наличие CI invoker binding и отсутствие прямого публичного invoker binding перед HTTP вызовом.
+- Safety workflow расширен проверкой Push deployment/dispatcher контрактов. Safety run #50 / `50828192932` завершился **Success**.
+- Реальная функция не развёрнута и расписание не активировано: workflow файлы подготовлены, но не запускались. Не выполнялась реальная отправка web push; предыдущие YDB delivery integration tests используют fake sender.
+
+**Ручные предпосылки для активации Push:**
+- Создать отдельный сервисный аккаунт `gorizont-push-runtime` в папке `b1g8avehg39rlmpjh9gb` и сохранить его ID в GitHub Repository Variable `PUSH_RUNTIME_SERVICE_ACCOUNT_ID`.
+- Выдать CI `aje4mdjrgljil3vqn3p0` точечные `iam.serviceAccounts.user` и `iam.serviceAccounts.tokenCreator` на этот Push runtime; не на папку.
+- Повторно запустить `apply-ydb-runtime-acl.yml` после заполнения Push runtime variable: workflow добавит только перечисленные в manifest таблицы Push и проверит запрет доступа к identity tables.
+- Сохранить исходный matching VAPID private key из прежнего sender как GitHub Actions Secret `WEB_PUSH_VAPID_PRIVATE_KEY`. Не генерировать новую VAPID-пару: browser subscriptions зависят от прежнего ключа.
+
+**Текущий статус:** Push worker code, минимальный ACL manifest, deployment workflow, scheduler и safety tests готовы. Остаётся создать Push runtime и задать его bindings/variable, затем сохранить исходный VAPID key и выполнить test-only deployment. Базовый Auth/App/Avatar/API Gateway deployment всё ещё заблокирован отсутствующими `GORIZONT_TEST_ALLOWED_ORIGIN`, `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`. Production остаётся на Supabase; никакие реальные push сообщения пока не отправлялись.
