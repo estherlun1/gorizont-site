@@ -632,3 +632,19 @@ Gateway invoker нужно найти или создать один раз, з�
 - Техническая ошибка safety test #34/#35 была связана только с устаревшим/неверно экранированным тестовым regex; исправлена, итоговый safety run #36 успешен.
 
 **Текущий статус:** минимальные YDB ACL для Auth/App на тестовой базе применены и подтверждены. Cloud Functions и API Gateway по-прежнему не развёрнуты; production frontend/backend не переключены. Следующий этап — проверить GitHub variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID`, четыре CI `iam.serviceAccounts.user` binding и наличие `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`, `GORIZONT_TEST_ALLOWED_ORIGIN`, затем запускать test-only deployment.
+
+---
+
+## 23. CI получил точечный доступ к четырём runtime identities — 21 декабря 2026 года
+
+- Повторный read-only IAM audit job `156832177504` после настройки пользователя завершился **Success**.
+- GitHub Repository Variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID` прочитана workflow как `ajeqfqmak79p0788ogkf`.
+- Под CI identity `aje4mdjrgljil3vqn3p0` успешно получены metadata всех четырёх нужных сервисных аккаунтов:
+  - Auth `ajemq3g7s6634k97a231` / `gorizont-auth-runtime`;
+  - App `ajepu2gibl0v08v4kvjs` / `gorizont-api-runtime`;
+  - Avatar `aje56djkuam467nvcdjs` / `gorizont-avatar-runtime`;
+  - Gateway invoker `ajeqfqmak79p0788ogkf` / `gorizont-api-gateway-invoker`.
+- Audit предупреждал только о невозможности читать списки access bindings конкретных сервисных аккаунтов. Получение metadata всех четырёх аккаунтов прошло успешно; CI не следует выдавать административные права на просмотр/изменение чужих IAM bindings ради deployment.
+- Read-only audit также повторно подтвердил, что `gorizont-test` доступна, а настройки бакета и единственная прямая привязка `storage.uploader` Avatar runtime соответствуют утверждённой конфигурации.
+
+**Текущий статус:** YDB runtime ACL применены и проверены; CI получил доступ к metadata четырёх конкретных service accounts; Gateway variable настроена. Перед test deployment workflow должен проверить наличие `GORIZONT_TEST_ALLOWED_ORIGIN`, `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY`. Значения секретов не раскрываются в чате. Production не затрагивался.
