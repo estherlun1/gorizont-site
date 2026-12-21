@@ -169,8 +169,6 @@ jobs:
           grant_table "$app_subject" game_hint_sessions read write
           grant_table "$app_subject" game_hint_uses write
           grant_table "$app_subject" hint_attempt_state read write
-          grant_table "$app_subject" stereogram_answers read write
-          grant_table "$app_subject" stereogram_answer_keys read write
 
           echo "Additive table-level grants applied. No database IAM roles, owners, DDL, or unrelated rows were changed."
 
@@ -193,6 +191,8 @@ jobs:
               echo "AUTH_POSITIVE_READS_OK"
             else
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `participants`;' >/dev/null
+              ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `stereogram_answers`;' >/dev/null
+              ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `stereogram_answer_keys`;' >/dev/null
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
                 if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/app-denial.err"; then
                   echo "::error::App runtime can read restricted table $table."
