@@ -11,6 +11,7 @@ const required = {
   __APP_API_FUNCTION_ID__: process.env.APP_API_FUNCTION_ID,
   __AUTH_RUNTIME_SERVICE_ACCOUNT_ID__: process.env.AUTH_RUNTIME_SERVICE_ACCOUNT_ID ?? "ajemq3g7s6634k97a231",
   __APP_API_RUNTIME_SERVICE_ACCOUNT_ID__: process.env.APP_API_RUNTIME_SERVICE_ACCOUNT_ID ?? "ajepu2gibl0v08v4kvjs",
+  __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__: process.env.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID,
 };
 
 for (const [placeholder, value] of Object.entries(required)) {
