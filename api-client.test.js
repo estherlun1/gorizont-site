@@ -441,8 +441,9 @@ test("avatar upload sends raw WebP bytes with CSRF and profile config updates th
   const uploadCall = calls.find(call => call.url.endsWith("/profile/me/avatar"));
   assert.ok(uploadCall);
   assert.equal(uploadCall.options.method, "POST");
-  assert.equal(uploadCall.options.headers.get("Content-Type"), "image/webp");
-  assert.equal(uploadCall.options.headers.get("X-CSRF-Token"), "csrf-avatar-token-12345678901234567890");
+  const uploadHeaders = new Headers(uploadCall.options.headers);
+  assert.equal(uploadHeaders.get("Content-Type"), "image/webp");
+  assert.equal(uploadHeaders.get("X-CSRF-Token"), "csrf-avatar-token-12345678901234567890");
   assert.equal(uploadCall.options.body, image);
   const configCall = calls.find(call => call.url.endsWith("/profile/me/avatar-config"));
   assert.equal(configCall.options.method, "PATCH");
