@@ -1,4 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
+# Publishes the latest test/yandex-full-site frontend contract, including bearer-only tab sessions.
 
 on:
   workflow_dispatch:
