@@ -1,3 +1,4 @@
+import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
 let supabasePromise = null;
@@ -127,11 +128,10 @@ var packedItems = [];
     if (message) message.textContent = "Проверяем результат и начисляем горизонтики...";
 
     try {
-      if (window.GorizontYandexGameRewards) {
-        const result = await window.GorizontYandexGameRewards.complete(
-          "backpack", packedItems.length, packedItems.slice(),
-        );
-        if (message) message.textContent = window.GorizontYandexGameRewards.resultMessage(result);
+      if (isYandexPreviewSelected()) {
+        const rewards = await getYandexGameRewards();
+        const result = await rewards.complete("backpack", packedItems.length, packedItems.slice());
+        if (message) message.textContent = rewards.resultMessage(result);
         return;
       }
 
