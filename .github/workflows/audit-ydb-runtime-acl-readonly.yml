@@ -137,8 +137,8 @@ jobs:
               echo "IMPERSONATION_UNAVAILABLE: $label ($service_account_id)" | tee -a "$REPORT"
               if [[ -s "$error_file" ]]; then
                 echo "IMPERSONATION_ERROR_DETAIL:" | tee -a "$REPORT"
-                grep -Ei 'permission|denied|not found|not authorized|forbidden|error|failed' "$error_file" \
-                  | tail -n 6 | sed -E 's/(token|authorization)[=: ].*/\1=[REDACTED]/I' \
+                grep -Ei 'permission|denied|not found|not authorized|forbidden|error|failed|impersonat' "$error_file" \
+                  | tail -n 6 | sed -E 's/((token|authorization)[=: ]+)[^ ]+/\1[REDACTED]/Ig' \
                   | tee -a "$REPORT" || true
               fi
               return 1
