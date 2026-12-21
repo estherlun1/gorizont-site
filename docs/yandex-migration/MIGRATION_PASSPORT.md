@@ -4,6 +4,8 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
+Версия паспорта: **12**  
+Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
 
@@ -178,7 +180,7 @@ Workflow `.github/workflows/package-yandex-cloud-functions.yml` завершил
   - Auth ZIP: `343edac4dd77576b8267846bcc9bb2ea676095114ea76cd70b8d85cfa75f5b01` (8,462,733 bytes).
   - App API ZIP: `051e1588417369c73b2ca2a868c01d1b71b20dd33d30a2809136bcbf89f0f82a` (16,898,899 bytes).
 - Эти архивы содержат код и production dependencies; они не содержат runtime secrets и пока не загружены в Yandex Cloud.
-- По действующим лимитам Cloud Functions ZIP больше 3.5 MB должен загружаться через Object Storage. В текущей конфигурации `ci-cd-github` имеет `storage.configViewer`, не подтверждено право загрузки в отдельный package bucket. Бакет `gorizont-avatars` не переиспользовать для кода функций.
+- **Уточнение v12:** прежний вывод о необходимости отдельного package bucket устарел. Workflow компактной сборки `#37` создал три ZIP размером 202 371 / 234 780 / 2 162 байта — все ниже лимита прямой загрузки 3.5 MiB. `gorizont-avatars` не используется для хранения ZIP; отдельный bucket под пакеты не требуется для текущих compact bundles.
 
 ### Runtime ACL / impersonation — пока блокирующая проверка
 - Read-only inventory #4 `50683589147` завершился success: CLI получил список прямых/effective schema permissions по корню и основным таблицам.
@@ -201,3 +203,72 @@ Workflow `.github/workflows/package-yandex-cloud-functions.yml` завершил
 - Supabase production, текущий домен/фронтенд и реальные пользовательские данные не переключались.
 - YDB live counts остаются контрольным снимком из раздела 3. Их нельзя считать доказательством полного импорта; происхождение дополнительных строк против старого seed snapshot пока не установлено.
 - Любые оставшиеся действия с IAM, создание нового package bucket и deploy не выполнять до прохождения указанных проверок и соответствующих разрешений.
+
+---
+
+## 11. Актуализация v12 — 21 декабря 2026 года
+
+Этот раздел — более свежий снимок, чем исторические статусы выше. Он фиксирует только результаты, подтверждённые GitHub Actions и кодом ветки; наличие реализации в GitHub не приравнивается к облачному deployment или production-переключению.
+
+### 11.1. Что изменилось в коде после v11
+
+- В `economy-prototype/ydb-economy-repository.js` исправлена типизация двух записей стереограмм: `image_number` теперь передаётся как `Int16`, `created_at` — как `Timestamp`. Исправление соответствует типам таблиц YDB и устраняет подтверждённое интеграционным логом несовпадение `Int32/Int16` и `Datetime/Timestamp`. Коммит: `dbc34e4c91f492772c3b32c778b2dc17f8c4b2ec`.
+- Добавлена отдельная private Avatar Cloud Function. App API обращается к ней по invocation token; у функции отдельная runtime identity `gorizont-avatar-runtime`, а право вызова назначается App API runtime. В deployment smoke test предусмотрено подтверждение, что прямой unauthenticated вызов Avatar Function возвращает HTTP 403.
+- В Yandex App API добавлены загрузка WebP-аватара и обновление `avatar_config`; frontend preview умеет сохранять и восстанавливать выбранного персонажа. Проверка выполняется по серверной сессии, WebP ограничен 2 MiB; ключ объекта остаётся постоянным для участника, повторная загрузка выполняет PUT/overwrite без DELETE.
+- В `deploy-yandex-test-stack.yml` ручной тестовый deployment теперь готовит три функции: Auth, App API и Avatar. В workflow исправлены передача Avatar runtime ID в preflight и передача Avatar Function ID в smoke test.
+- В `test-yandex-deployment-safety.test.js` расширена проверка трёх runtime identities и приватного вызова Avatar Function.
+- В компактной сборке исправлены shell-ошибки оформления summary. Три entrypoint успешно собраны через esbuild, проверены `node --check` и импортом, ZIP-артефакт загружен в GitHub Actions.
+
+### 11.2. Подтверждённые CI результаты 21.12.2026
+
+| Проверка | Run | Результат | Границы |
+|---|---:|---|---|
+| Auth prototype | #255 / `50772855227` | Success | Unit-тесты Auth на миграционной ветке; не доказывает deployment |
+| YDB economy unit | #59 / `50772507444` | Success | Unit-тесты экономики |
+| YDB economy integration | #58 / `50772507401` | **In progress на последней проверке** | OIDC, discovery test DB, применение/проверка схемы `011_stereogram_answer_idempotency.yql` прошли; основной integration script ещё не завершился. Не считать интеграцию PASS |
+| Private Avatar Function tests | #2 / `50772647533` | Success | Unit/handler проверки; не реальный upload в бакет |
+| API-client tests | #48 / `50774002632` | Success | Включает бинарную WebP-загрузку с CSRF и обновление avatar config |
+| Character/avatar save-restore | #2 / `50774002617` | Success | Контракт сохранения/восстановления выбранного персонажа через Yandex App API preview |
+| Auth UI preview | #23 / `50773684810` | Success | Контрактные проверки UI, не production |
+| Admin page contract | #42 / `50773684720` | Success | Проверки интерфейса очереди; не production |
+| Support/notifications UI | #15 / `50773684792` | Success | Контрактные проверки UI, не production |
+| Game reward preview | #9 / `50773684755` | Success | Контрактные проверки preview |
+| Deployment/ACL safety gates | #21 / `50773868790` | Success | 9 проверок ручного подтверждения, раздельных runtime identities, granular ACL и deny-прав App API; реальные IAM bindings не менялись |
+| Compact function bundles | #37 / `50773483407` | Success | Три собранных ZIP, все handler modules импортированы, артефакт сохранён в GitHub Actions |
+
+### 11.3. Compact Cloud Functions artifact
+
+GitHub Actions artifact: `gorizont-yandex-cloud-functions-bundled`  
+Artifact ID: `17424129755`  
+Workflow run: [#37 — Build compact Yandex Cloud Functions bundles](https://github.com/estherlun1/gorizont-site/actions/runs/50773483407)  
+Срок хранения по GitHub: до 4 января 2027 года.
+
+| ZIP | Размер | SHA-256 |
+|---|---:|---|
+| `gorizont-auth-function-bundled.zip` | 202 371 bytes | `823d2c221a241f603baed3a7d61b510a008f63c6825287675b4a3b3e00243b51` |
+| `gorizont-app-api-function-bundled.zip` | 234 780 bytes | `e0940d004dc1595f54793db9966bdeb0cbd5c3cfd1c4b937420a2823fa8abcc0` |
+| `gorizont-avatar-function-bundled.zip` | 2 162 bytes | `6e6bb2e88c98dc14c0fb5c89675493cdb527a4b2fe8f5b265d4239d04644d5f5` |
+
+SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f31e127cd27b685588ad1b662f87b84ac7a8cef8827b49`. Все три пакета меньше лимита прямой загрузки 3.5 MiB. Архивы не содержат runtime secrets. Они пока **не загружены в Yandex Cloud**.
+
+### 11.4. Текущие облачные ограничения и запреты
+
+- YDB schema `011_stereogram_answer_idempotency.yql` применена/проверена workflow #58 на `gorizont-test`; сам integration test #58 на последней проверке оставался `in_progress`.
+- Исправления этого прохода не меняли IAM bindings YDB, не выдавали runtime `ydb.editor`, не выполняли импорт пользовательских данных и не затрагивали production Supabase.
+- Тестовый deployment workflow — только `workflow_dispatch`, с обязательным `confirm_test_deployment=true` (по умолчанию false) и блокировкой на точную тестовую базу `gorizont-test`.
+- Перед deploy workflow требует `YDB_RUNTIME_ACL_APPROVED=true`, подтверждённые ID Auth/App/Avatar runtime и Gateway invoker, доступ CI к точным service accounts и возможность impersonation Auth/App, GitHub variables `GORIZONT_TEST_ALLOWED_ORIGIN`, а также secrets `AUTH_RATE_LIMIT_HMAC_KEY` и `AUTH_CSRF_HMAC_KEY` длиной не менее 32 байт.
+- `YDB_RUNTIME_ACL_APPROVED` разрешено устанавливать только после реальных positive checks под Auth/App runtime и negative проверки, что App API не читает `accounts`, `auth_identity_keys`, `password_reset_requests` и `nickname_blocklist`.
+- Сам ручной workflow deploy в рамках текущего прохода **не запускался**. Следовательно, нельзя считать созданными/развёрнутыми три Cloud Functions или API Gateway и нельзя заявлять, что browser-to-Yandex запросы уже работают.
+- Рабочий frontend, пользовательские аккаунты, хеши паролей и данные остаются на Supabase. `?auth_backend=yandex` — только preview-режим миграционной ветки; production не переключён.
+- Web Push worker/timer в Yandex не развёрнуты; безопасный способ хранения VAPID private key остаётся отдельным блокером.
+
+### 11.5. Следующий порядок работ
+
+1. Дождаться финального статуса YDB economy integration #58. При failure открыть лог, исправить причину и повторить до PASS; synthetic fixtures должны быть очищены.
+2. Завершить фактическую проверку runtime identities и точечных YDB ACL. Не выставлять `YDB_RUNTIME_ACL_APPROVED=true` без positive/negative checks.
+3. Проверить GitHub variables/secrets, затем отдельным ручным подтверждением запустить **только test deployment**. Проверить Auth route (validation 400), App API unauthenticated route (401) и прямую Avatar Function (403).
+4. Провести end-to-end на synthetic accounts: регистрация, login/session/refresh/logout, восстановление пароля и админская очередь, обращения и ответы, друзья, уведомления, профиль и загрузка аватара в Object Storage, баланс/начисления/списания, игры и достижения.
+5. Сделать отдельный dry-run переноса данных Supabase → YDB: UUID и связи, пароли, роли, балансы и ledger, достижения, обращения, уведомления и файлы с контрольными суммами. Реальные данные не переключать до сверки и отдельного согласования.
+6. Отдельно решить VAPID secret/runtime и измерить бесплатные квоты. Только после полного end-to-end и data reconciliation планировать production cutover.
+
+**Итог v12:** кодовая и CI-подготовка Auth/App API/Avatar расширена; компактные пакеты собраны; UI preview для аватаров и character save/restore проверен. Миграция ещё не завершена: YDB economy integration #58 не имеет подтверждённого финального результата, runtime ACL не приняты, Cloud Functions/API Gateway не развёрнуты и production продолжает работать на Supabase.
