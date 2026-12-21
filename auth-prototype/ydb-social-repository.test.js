@@ -125,9 +125,15 @@ test("incoming and outgoing requests resolve the matching person's profile", asy
 });
 
 test("friend list returns the other participant for either side of the canonical pair", async () => {
+  let highSide = false;
   const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM participant_friends VIEW idx_participant_friends_user_high_created")) {
+      return highSide
+        ? result([{ user_low: FRIEND_ID, user_high: USER_ID, created_at: new Date() }])
+        : result();
+    }
     if (queryText.includes("FROM participant_friends")) {
-      return result([{ user_low: USER_ID, user_high: FRIEND_ID, created_at: new Date() }]);
+      return highSide ? result() : result([{ user_low: USER_ID, user_high: FRIEND_ID, created_at: new Date() }]);
     }
     if (queryText.includes("FROM participants")) {
       return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
@@ -135,9 +141,14 @@ test("friend list returns the other participant for either side of the canonical
     throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
-  const response = await repository.listFriends({}, { userId: USER_ID });
-  assert.equal(response.results.length, 1);
-  assert.equal(response.results[0].id, FRIEND_ID);
+  const lowSideResponse = await repository.listFriends({}, { userId: USER_ID });
+  assert.equal(lowSideResponse.results.length, 1);
+  assert.equal(lowSideResponse.results[0].id, FRIEND_ID);
+
+  highSide = true;
+  const highSideResponse = await repository.listFriends({}, { userId: USER_ID });
+  assert.equal(highSideResponse.results.length, 1);
+  assert.equal(highSideResponse.results[0].id, FRIEND_ID);
 });
 
 test("accepting a pending request adds the normalized friendship and notifies the sender", async () => {
