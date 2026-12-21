@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gorizont-test-ydb-exclusive
+  group: ${{ ((github.event_name == 'workflow_dispatch' && inputs.confirm_live_e2e == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-yandex-auth-api-e2e]'))) && 'gorizont-test-ydb-exclusive' || format('gorizont-test-ydb-e2e-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
