@@ -1,0 +1,37 @@
+name: Test Yandex character avatar flow
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "character/index.html"
+      - "api-client.js"
+      - "api-client.test.js"
+      - "auth-prototype/avatar-function-client.js"
+      - "test-yandex-character-avatar.test.js"
+      - ".github/workflows/test-yandex-character-avatar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify character save, restore and API proxy contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test Yandex character avatar integration
+        run: |
+          set -euo pipefail
+          node --test test-yandex-character-avatar.test.js
+          node --test api-client.test.js
+          node --test auth-prototype/avatar-function-client.test.js
