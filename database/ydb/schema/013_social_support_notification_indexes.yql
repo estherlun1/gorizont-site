@@ -1,0 +1,45 @@
+-- Additive covering indexes for support, notification and social API read paths.
+-- Apply only after confirming the target is the isolated gorizont-test database.
+-- Existing rows are preserved; indexes are synchronously populated before use.
+
+ALTER TABLE developer_requests
+    ADD INDEX idx_developer_requests_participant_created
+    GLOBAL SYNC
+    ON (participant_id, created_at)
+    COVER (category, topic, description, attachment_url, status, admin_note, updated_at);
+
+ALTER TABLE developer_requests
+    ADD INDEX idx_developer_requests_created
+    GLOBAL SYNC
+    ON (created_at)
+    COVER (participant_id, category, topic, description, attachment_url, status, admin_note, updated_at);
+
+ALTER TABLE developer_request_replies
+    ADD INDEX idx_developer_request_replies_request_created
+    GLOBAL SYNC
+    ON (request_id, created_at)
+    COVER (author_id, author_role, message);
+
+ALTER TABLE notifications
+    ADD INDEX idx_notifications_user_created
+    GLOBAL SYNC
+    ON (user_id, created_at)
+    COVER (actor_id, type, title, body, link, read_at);
+
+ALTER TABLE friend_requests
+    ADD INDEX idx_friend_requests_sender_status_created
+    GLOBAL SYNC
+    ON (sender_id, status, created_at)
+    COVER (recipient_id);
+
+ALTER TABLE friend_requests
+    ADD INDEX idx_friend_requests_recipient_status_created
+    GLOBAL SYNC
+    ON (recipient_id, status, created_at)
+    COVER (sender_id);
+
+ALTER TABLE participant_friends
+    ADD INDEX idx_participant_friends_user_high_created
+    GLOBAL SYNC
+    ON (user_high, created_at)
+    COVER (user_low);
