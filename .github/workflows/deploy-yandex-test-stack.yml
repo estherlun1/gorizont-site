@@ -324,8 +324,8 @@ jobs:
           AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY"
           APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID"
           AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$APP_FUNCTION_ENV"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$APP_FUNCTION_ENV"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AVATAR_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 256m --execution-timeout 30s --service-account-id "$AVATAR_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-avatar.zip --environment "$AVATAR_FUNCTION_ENV"
 
       - name: Create or update the private test API Gateway
@@ -341,13 +341,13 @@ jobs:
           echo "::add-mask::$YC_IAM_TOKEN"
           node scripts/render-yandex-api-gateway.mjs > "$RUNNER_TEMP/api-gateway.openapi.yaml"
           if [[ -n "${GATEWAY_ID:-}" ]]; then
-            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 60s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
           else
             if yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --name gorizont-test-api --format json > "$RUNNER_TEMP/gateway-existing.json" 2>/dev/null; then
               GATEWAY_ID="$(jq -r '.id' "$RUNNER_TEMP/gateway-existing.json")"
-              yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
+              yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$GATEWAY_ID" --execution-timeout 60s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
             else
-              yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway create --name gorizont-test-api --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml" --description "Горизонт test API — gorizont-test only" --format json > "$RUNNER_TEMP/gateway-created.json"
+              yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway create --name gorizont-test-api --execution-timeout 60s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml" --description "Горизонт test API — gorizont-test only" --format json > "$RUNNER_TEMP/gateway-created.json"
               GATEWAY_ID="$(jq -r '.id' "$RUNNER_TEMP/gateway-created.json")"
             fi
           fi
