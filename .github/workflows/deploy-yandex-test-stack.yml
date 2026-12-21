@@ -7,7 +7,11 @@ on:
         description: I confirm this deploy targets only gorizont-test.
         type: boolean
         required: true
-        default: false
+        default: false  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - .github/workflows/deploy-yandex-test-stack.yml
 
 permissions:
   id-token: write
@@ -20,7 +24,9 @@ concurrency:
 jobs:
   deploy:
     name: Deploy test-only Cloud Functions and API Gateway
-    if: inputs.confirm_test_deployment == true
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_test_deployment == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-yandex-test-stack]'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
