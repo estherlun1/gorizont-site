@@ -92,4 +92,9 @@ YDB prints service-account principals in schema ACL output as `<service_account_
 
 ## Required preflight
 
-Before any grant is applied, the GitHub Actions CI identity `ci-cd-github` (`aje4mdjrgljil3vqn3p0`) must be granted `iam.serviceAccounts.tokenCreator` **on each exact target service account**: Auth (`ajemq3g7s6634k97a231`) and App (`ajepu2gibl0v08v4kvjs`). Do not grant this role at folder/project scope. This is separate from `iam.serviceAccounts.user`, which the deploy workflow needs to attach runtime identities to Cloud Functions. If token creation is unavailable, the ACL workflow stops before changing YDB permissions. After the grants, the workflow impersonates Auth and App to verify positive SELECT and the App denial on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`.
+Before any grant is applied, the GitHub Actions CI identity `ci-cd-github` (`aje4mdjrgljil3vqn3p0`) must be granted `iam.serviceAccounts.tokenCreator` on each exact runtime identity being configured:
+- Auth (`ajemq3g7s6634k97a231`);
+- App (`ajepu2gibl0v08v4kvjs`);
+- Push (`PUSH_RUNTIME_SERVICE_ACCOUNT_ID`, when the optional repository variable is set).
+
+Do not grant this role at folder/project scope. This is separate from `iam.serviceAccounts.user`, which the deploy workflow needs to attach runtime identities to Cloud Functions. When Push is configured, CI must also be able to read/use that exact account. If token creation is unavailable, the ACL workflow stops before changing YDB permissions. Before applying grants, it verifies that App and the optional Push identity are denied SELECT on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`. After the grants, it impersonates Auth and App (and Push, when configured) to verify each identity’s positive table access and sensitive-table denials.
