@@ -13,7 +13,6 @@ import {
 } from "./password-reset-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
 import { buildOwnProfilePatch } from "./profile-core.js";
-import { uploadAvatarToObjectStorage } from "./avatar-storage.js";
 import { createRateLimiter, trustedClientIp } from "./rate-limit-core.js";
 import {
   refreshSession,
@@ -96,9 +95,8 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
 ]);
 
 // Avatar upload remains deferred until the dedicated Object Storage Function is deployed.
-const DEFERRED_APP_ROUTES = new Set([
-  "/profile/me/avatar",
-]);
+// Avatar upload is proxied to a private Avatar Function after the App API validates the user session and CSRF token.
+const DEFERRED_APP_ROUTES = new Set([]);
 
 export const APP_ROUTE_ALLOWLIST = Object.freeze(
   [...ROUTE_METHODS.keys()].filter(path =>
@@ -375,10 +373,11 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
       if (path === "/profile/me/avatar") {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
-        const bucket = options.avatarStorageBucket;
-        const publicBaseUrl = options.avatarPublicBaseUrl;
-        const uploaded = await uploadAvatarToObjectStorage({
-          event, context, userId: identity.user_id, bucket, publicBaseUrl,
+        if (typeof options.avatarUploader !== "function") {
+          throw httpError("Сервис аватаров временно недоступен.", 503);
+        }
+        const uploaded = await options.avatarUploader({
+          event, context, userId: identity.user_id,
         });
         const profile = await repository.updateOwnAvatarUrl(identity.user_id, uploaded.avatar_url);
         if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
