@@ -79,7 +79,7 @@ jobs:
             export YDB_ACCESS_TOKEN_CREDENTIALS="$token"
             if [[ "$service_account" == "$APP_RUNTIME_ID" ]]; then
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
-                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM `$table`;" >/dev/null 2>"$RUNNER_TEMP/negative.err"; then
+                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/negative.err"; then
                   echo "::error::App runtime can already read restricted table $table. Stop and investigate inherited permissions before granting anything."
                   exit 1
                 fi
@@ -190,7 +190,7 @@ jobs:
             else
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `participants`;' >/dev/null
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
-                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM `$table`;" >/dev/null 2>"$RUNNER_TEMP/app-denial.err"; then
+                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/app-denial.err"; then
                   echo "::error::App runtime can read restricted table $table."
                   exit 1
                 fi
