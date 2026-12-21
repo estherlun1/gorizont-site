@@ -53,6 +53,42 @@ jobs:
         with:
           yc-sa-id: aje4mdjrgljil3vqn3p0
 
+      - name: Ensure participant ledger index exists in isolated YDB
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI executable was not found."; exit 1; }
+          ENDPOINT="grpcs://ydb.serverless.yandexcloud.net:2135"
+          DB_PATH="/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp"
+          INDEX_NAME="idx_point_transactions_participant_created"
+          SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+          if ! printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME"; then
+            if ! "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \\
+              table query execute --type scheme \\
+              --file ../database/ydb/schema/012_point_transactions_participant_index.yql; then
+              SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+              printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
+                echo "::error::Could not create or verify participant ledger index."
+                exit 1
+              }
+            fi
+          fi
+          SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
+          printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
+            echo "::error::Participant ledger index is missing after schema step."
+            exit 1
+          }
+          echo "YDB participant ledger index is ready."
+
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
