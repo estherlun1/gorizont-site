@@ -19,9 +19,9 @@ test("test-stack deployment requires explicit approval and is locked to the test
 });
 
 test("deployment uses distinct Auth/App runtime variables and a dedicated Gateway invoker", () => {
-  assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_AUTH_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
-  assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_APP_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
-  assert.match(deploy, /AVATAR_RUNTIME_SERVICE_ACCOUNT_ID: \$\{\{ vars\.YANDEX_AVATAR_RUNTIME_SERVICE_ACCOUNT_ID \}\}/);
+  assert.match(deploy, /AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231/);
+  assert.match(deploy, /APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs/);
+  assert.match(deploy, /AVATAR_RUNTIME_SERVICE_ACCOUNT_ID: aje56djkuam467nvcdjs/);
   assert.match(deploy, /Verify service-account use and runtime impersonation[\s\S]*?AVATAR_RUNTIME_SERVICE_ACCOUNT_ID:/);
   assert.match(deploy, /--service-account-id "\$AVATAR_RUNTIME_SERVICE_ACCOUNT_ID"/);
   assert.match(deploy, /API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: \$\{\{ vars\.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID \}\}/);
