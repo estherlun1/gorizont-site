@@ -694,3 +694,16 @@ Gateway invoker нужно найти или создать один раз, з�
 - Admin contract workflow run #48 / `50823256530` завершился **Success** (после исправления только тестового regex/string matching).
 
 **Текущий статус:** Yandex preview охватывает главную, профиль/социальные функции, уведомления, обращения, игры/награды/подсказки, стереокартинки, редактор персонажа, ограничение доступа и административную панель. Production paths сохраняют Supabase fallback/default. Live Yandex Cloud deploy всё ещё ждёт GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`; функции/API Gateway пока не развёрнуты.
+---
+
+## 28. Закрыты оставшиеся прямые подключения уведомлений и подтверждена маршрутизация — 21 декабря 2026 года
+
+- Полный просмотр активных HTML entry points выявил, что `album.html` и `legends-new.html` подключали напрямую legacy `notifications.js`, минуя `notifications-entry.js`.
+- Оба файла переведены на `notifications-entry.js`; он выбирает Yandex notification adapter только в Yandex preview, иначе сохраняет production Supabase module.
+- `yandex-app-ui.test.js` теперь проверяет маршруты уведомлений не только на главной, но и на фотоальбоме и странице «Легенды». Workflow `test-yandex-app-ui.yml` дополнен триггерами на эти две страницы.
+- Yandex support/notifications UI run #19 / `50823924830` завершился **Success** после обновления тестового условия.
+- Admin contract run #49 / `50824149295` завершился **Success**: ранний redirect из `admin.html` выполняется только при URL flag или tab-scoped Yandex preview; обычный сценарий не перенаправляется. Contract test исполняет скрипт с тремя состояниями.
+- Повторная проверка `character/index.html` подтверждает: редактор получает `api` из Yandex adapter, а достижения загружаются через `achievement-tracker-entry.js`, не напрямую через legacy tracker.
+- Проверены страницы с активными Yandex-путями: главная, album, legends, backpack, find-difference, memory-game, maze, character editor, stereograms, admin. Legacy Supabase остаётся для default/production-пути; архивный `index-v9-backup.html` не является текущей точкой входа.
+
+**Текущий статус:** проверки frontend routing для игр, наград, подсказок, уведомлений, обращений, режима доступа и admin preview проходят. Следующий крупный этап остаётся live deployment Cloud Functions/API Gateway; он заблокирован отсутствующими GitHub Actions variable `GORIZONT_TEST_ALLOWED_ORIGIN` и secrets `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`. Production не переключён.
