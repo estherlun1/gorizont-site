@@ -441,7 +441,9 @@ test("Cloud Function entrypoint accepts the VAPID key only from the authenticate
       getPayload: () => ({ vapid_private_key: "test-private-vapid-key" }),
     },
   );
-  assert.equal(result.scanned, 0);
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.headers["Content-Type"], "application/json; charset=utf-8");
+  assert.equal(JSON.parse(result.body).scanned, 0);
   assert.equal(calls.driverCreated, 1);
   assert.equal(calls.ready, 1);
   assert.equal(calls.closed, 1);
@@ -468,7 +470,8 @@ test("Cloud Function entrypoint supports an HTTPS JSON body and never needs a VA
     { body: JSON.stringify({ vapid_private_key: "test-private-vapid-key" }) },
     { token: { access_token: "invocation-iam-token" } },
   );
-  assert.equal(result.scanned, 0);
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).scanned, 0);
   assert.equal(calls.driverCreated, 1);
 });
 
