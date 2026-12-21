@@ -35,6 +35,7 @@ jobs:
       YDB_NAME: gorizont-test
       AUTH_RUNTIME_ID: ajemq3g7s6634k97a231
       APP_RUNTIME_ID: ajepu2gibl0v08v4kvjs
+      PUSH_RUNTIME_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}
     steps:
       - name: Checkout migration branch
         uses: actions/checkout@v4
@@ -74,7 +75,8 @@ jobs:
           echo "endpoint=$ENDPOINT" >> "$GITHUB_OUTPUT"
           echo "db_path=$DB_PATH" >> "$GITHUB_OUTPUT"
 
-          for service_account in "$AUTH_RUNTIME_ID" "$APP_RUNTIME_ID"; do
+          for service_account in "$AUTH_RUNTIME_ID" "$APP_RUNTIME_ID" "${PUSH_RUNTIME_ID:-}"; do
+            [[ -n "$service_account" ]] || continue
             echo "Checking temporary token access for $service_account"
             if ! token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" --impersonate-service-account-id "$service_account" iam create-token 2>"$RUNNER_TEMP/impersonation.err")"; then
               echo "::error::CI cannot impersonate $service_account. Grant iam.serviceAccounts.tokenCreator on that exact service account to ci-cd-github, then rerun. No YDB ACLs have been modified."
@@ -84,7 +86,7 @@ jobs:
             echo "::add-mask::$token"
             export IAM_TOKEN="$token"
             export YDB_ACCESS_TOKEN_CREDENTIALS="$token"
-            if [[ "$service_account" == "$APP_RUNTIME_ID" ]]; then
+            if [[ "$service_account" == "$APP_RUNTIME_ID" || "$service_account" == "$PUSH_RUNTIME_ID" ]]; then
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
                 if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/negative.err"; then
                   echo "::error::App runtime can already read restricted table $table. Stop and investigate inherited permissions before granting anything."
@@ -108,6 +110,8 @@ jobs:
           export IAM_TOKEN="$YC_IAM_TOKEN"
           auth_subject="${AUTH_RUNTIME_ID}@as"
           app_subject="${APP_RUNTIME_ID}@as"
+          push_subject=""
+          if [[ -n "${PUSH_RUNTIME_ID:-}" ]]; then push_subject="${PUSH_RUNTIME_ID}@as"; fi
 
           grant_root() {
             local subject="$1"
@@ -131,6 +135,7 @@ jobs:
 
           grant_root "$auth_subject"
           grant_root "$app_subject"
+          if [[ -n "$push_subject" ]]; then grant_root "$push_subject"; fi
 
           # Auth: credentials, identity keys, sessions, rate limits and reset workflow.
           grant_table "$auth_subject" accounts read write
@@ -177,18 +182,29 @@ jobs:
           grant_table "$app_subject" game_hint_uses write
           grant_table "$app_subject" hint_attempt_state read write
 
+          # Push delivery: only the queue, notification payload, preferences and browser endpoints.
+          if [[ -n "$push_subject" ]]; then
+            grant_table "$push_subject" notifications read
+            grant_table "$push_subject" notification_preferences read write
+            grant_table "$push_subject" push_subscriptions read erase
+            grant_table "$push_subject" push_delivery_outbox read write
+            grant_table "$push_subject" push_delivery_attempts read write
+          fi
+
           echo "Additive table-level grants applied. No database IAM roles, owners, DDL, or unrelated rows were changed."
 
-      - name: Verify least-privilege access under both runtime identities
+      - name: Verify least-privilege access under all configured runtime identities
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
           ENDPOINT: ${{ steps.preflight.outputs.endpoint }}
           DB_PATH: ${{ steps.preflight.outputs.db_path }}
+          PUSH_RUNTIME_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
-          for service_account in "$AUTH_RUNTIME_ID" "$APP_RUNTIME_ID"; do
+          for service_account in "$AUTH_RUNTIME_ID" "$APP_RUNTIME_ID" "${PUSH_RUNTIME_ID:-}"; do
+            [[ -n "$service_account" ]] || continue
             token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" --impersonate-service-account-id "$service_account" iam create-token)"
             echo "::add-mask::$token"
             export IAM_TOKEN="$token" YDB_ACCESS_TOKEN_CREDENTIALS="$token"
@@ -196,7 +212,7 @@ jobs:
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `accounts`;' >/dev/null
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `password_reset_requests`;' >/dev/null
               echo "AUTH_POSITIVE_READS_OK"
-            else
+            elif [[ "$service_account" == "$APP_RUNTIME_ID" ]]; then
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `participants`;' >/dev/null
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `stereogram_answers`;' >/dev/null
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM `stereogram_answer_keys`;' >/dev/null
@@ -207,8 +223,22 @@ jobs:
                 fi
               done
               echo "APP_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"
+            else
+              for table in notifications notification_preferences push_subscriptions push_delivery_outbox push_delivery_attempts; do
+                ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null
+              done
+              for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
+                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/push-denial.err"; then
+                  echo "::error::Push runtime can read restricted table $table."
+                  exit 1
+                fi
+              done
+              echo "PUSH_POSITIVE_READS_AND_IDENTITY_DENIALS_OK"
             fi
             unset IAM_TOKEN YDB_ACCESS_TOKEN_CREDENTIALS
           done
           echo "## Runtime ACL verification" >> "$GITHUB_STEP_SUMMARY"
           echo "Auth and App identities were impersonated. App SELECT on accounts, auth_identity_keys, password_reset_requests and nickname_blocklist was denied." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "${PUSH_RUNTIME_ID:-}" ]]; then
+            echo "Push runtime positive table checks passed; SELECT on accounts, auth_identity_keys, password_reset_requests and nickname_blocklist was denied." >> "$GITHUB_STEP_SUMMARY"
+          fi
