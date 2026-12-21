@@ -41,3 +41,19 @@ jobs:
           node --check index.test.js
       - name: Run push delivery tests
         run: npm test
+      - name: Bundle the Node.js 22 function and verify the direct upload limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
+          mkdir -p "$RUNNER_TEMP/push-function"
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" index.js \
+            --bundle --platform=node --target=node22 --format=esm --packages=bundle \
+            --minify --legal-comments=none \
+            --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' \
+            --outfile="$RUNNER_TEMP/push-function/index.js"
+          printf '{"type":"module","private":true}\\n' > "$RUNNER_TEMP/push-function/package.json"
+          (cd "$RUNNER_TEMP/push-function" && zip -9qr "$RUNNER_TEMP/gorizont-push.zip" .)
+          size="$(stat -c %s "$RUNNER_TEMP/gorizont-push.zip")"
+          echo "Push function ZIP: $size bytes"
+          (( size < 3670016 )) || { echo "::error::Push function archive exceeds the 3.5 MB direct upload limit."; exit 1; }
