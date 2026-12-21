@@ -226,14 +226,96 @@ import { api } from "./api-client.js";
     }
 
     void loadOwnWallet();
-
-    const nicknameDetails = $("profileNicknameDetails");
-    if (nicknameDetails) nicknameDetails.hidden = true;
+    ensurePasswordChangePanel();
     profile.querySelector(".auth-avatar-edit")?.setAttribute("hidden", "");
     localStorage.setItem("gorizont-participant", JSON.stringify(participant || staff));
     window.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
       detail: { participant: participant || null, staff: staff || null, backend: "yandex" },
     }));
+  }
+
+  function ensurePasswordChangePanel() {
+    const balancePanel = profile.querySelector('[data-profile-panel="balance"]');
+    if (!balancePanel || $("yandexPasswordChange")) return;
+
+    const details = document.createElement("details");
+    details.id = "yandexPasswordChange";
+    details.style.cssText = "margin-top:16px;padding:13px;border:1px solid #e4c99f;border-radius:13px;background:#fffaf0";
+    const summary = document.createElement("summary");
+    summary.textContent = "Изменить пароль";
+    summary.style.cssText = "font-weight:800;cursor:pointer;color:#315846";
+    const form = document.createElement("form");
+    form.className = "auth-form";
+    form.style.cssText = "margin-top:12px;max-width:none";
+    const fields = [
+      ["current_password", "Текущий пароль", "current-password"],
+      ["new_password", "Новый пароль", "new-password"],
+      ["confirm_password", "Повтори новый пароль", "new-password"],
+    ];
+    for (const [name, label, autocomplete] of fields) {
+      const field = document.createElement("label");
+      field.textContent = label;
+      const input = document.createElement("input");
+      input.type = "password";
+      input.name = name;
+      input.autocomplete = autocomplete;
+      input.required = true;
+      input.maxLength = 72;
+      if (name !== "current_password") input.minLength = 10;
+      input.style.cssText = "display:block;width:100%;margin-top:5px;padding:11px;border:1px solid #d8e0d7;border-radius:10px";
+      field.append(input);
+      form.append(field);
+    }
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "auth-submit";
+    submit.textContent = "Сохранить новый пароль";
+    const hint = document.createElement("p");
+    hint.className = "auth-legal";
+    hint.textContent = "Новый пароль должен содержать от 10 до 72 символов. После смены нужно войти заново.";
+    const formStatus = document.createElement("p");
+    formStatus.setAttribute("role", "status");
+    formStatus.style.cssText = "min-height:18px;font-size:13px;color:#a33d2b";
+    form.append(hint, submit, formStatus);
+    details.append(summary, form);
+    balancePanel.append(details);
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !form.reportValidity()) return;
+      const values = new FormData(form);
+      const current = String(values.get("current_password") || "");
+      const next = String(values.get("new_password") || "");
+      const confirm = String(values.get("confirm_password") || "");
+      if (next.length < 10 || next.length > 72) {
+        formStatus.textContent = "Новый пароль должен содержать от 10 до 72 символов.";
+        return;
+      }
+      if (next !== confirm) {
+        formStatus.textContent = "Новые пароли не совпадают.";
+        return;
+      }
+      if (current === next) {
+        formStatus.textContent = "Новый пароль должен отличаться от текущего.";
+        return;
+      }
+
+      setBusy(true);
+      formStatus.textContent = "Меняем пароль…";
+      try {
+        await api.changePassword({ current_password: current, new_password: next });
+        api.clearLocalAuthState();
+        currentUser = null;
+        localStorage.removeItem("gorizont-participant");
+        profile.hidden = true;
+        showLogin();
+        setStatus("Пароль изменён. Войди с новым паролем.");
+      } catch (error) {
+        formStatus.textContent = error.message || "Не удалось изменить пароль.";
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   function showTemporaryPasswordChange(username, temporaryPassword) {
