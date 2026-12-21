@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Ранее описанные планы и аудиты ниже являются историей; актуальный статус определяют последние разделы паспорта и связанные workflow runs.  
-Версия паспорта: **22**  
+Версия паспорта: **23**  
 Снимок исходного кода на выпуск: `bfc7ba3513179699d0cb14b6f71746395e0bc988` (актуальный HEAD рабочей ветки на 21 декабря 2026 года; включает исправление CSRF-маршрута, оптимизацию Auth repository и обновления deployment/test workflows).ger). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -955,3 +955,25 @@ Gateway invoker нужно найти или создать один раз, з�
   5. Подключение существующего фронтенда к Yandex backend после прохождения E2E. Перенос фронтенд-хостинга в Yandex не входит в scope.
 
 **Фактический статус:** test backend deployed + smoke passed; полная интеграционная проверка и production migration ещё не завершены. Supabase остаётся действующим production backend.
+
+
+---
+
+## 39. Оптимизация admin support list после integration timeout — 21 декабря 2026 года
+
+- Focused integration #40 / `50861964119` завершился Failure из-за общего 600-секундного лимита шага (exit 124). До остановки успешно прошли:
+  - создание трёх синтетических participants и admin fixture;
+  - конкурентные friend requests, принятие, обратные списки, чтение friend progress и проверка запрета доступа постороннему;
+  - запись уведомлений и durable push outbox для friend_request/friend_accepted;
+  - создание bug report, отправка admin notices (7 адресатов в тестовой фикстуре);
+  - создание question без attachment;
+  - список обращений участника.
+- Запуск остановился на `support.listAdminRequests` после проверки роли администратора; до завершения остальных assertion и cleanup он не дошёл. Не считать весь social/support run успешным.
+- Установленная причина высокой стоимости: прежний admin-list выполнял последовательный SELECT participant для каждого обращения, затем SELECT replies для каждого request (N+1 round trips).
+- В `auth-prototype/ydb-support-repository.js` исправлено:
+  - `fetchReplies` теперь выбирает ответы одним запросом по `request_id IN (...)`;
+  - список участников для admin support list загружается одним запросом по `participant.id IN (...)`;
+  - проверка `requireActiveAdmin` выполняется до загрузки обращений и сохранена без ослабления.
+- В `auth-prototype/ydb-support-repository.test.js` добавлен регрессионный тест на пакетные обращения, количество запросов и корректность возвращаемых данных.
+- Требуется дождаться Auth unit workflow после этих изменений и повторить focused social/support integration с тем же cleanup guard; не объявлять этот участок зелёным до полного результата.
+- Schema outbox уже существует в `gorizont-test`; workflow сообщает, что `push_delivery_outbox` присутствовала при повторном CREATE (YDB вернула code 4/path exists), но этот шаг не остановил прогон. `notification_preferences.password_reset_requests` также уже присутствует.
