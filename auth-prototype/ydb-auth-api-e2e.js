@@ -168,6 +168,16 @@ try {
   assert.equal(me.data?.user?.participant?.username, username);
   console.log("progress: authenticated profile lookup passed");
 
+  // A browser reload loses the in-memory CSRF token. Verify that the client can
+  // retrieve a fresh one through the public Auth allowlist and Gateway route.
+  const csrf = await request("/api/v1/auth/csrf", { cookie });
+  assert.equal(csrf.response.status, 200, "CSRF token endpoint must return HTTP 200: " + csrf.raw);
+  assert.equal(csrf.data?.success, true);
+  assert.equal(typeof csrf.data?.csrf_token, "string");
+  assert.ok(csrf.data.csrf_token.length >= 16);
+  csrfToken = csrf.data.csrf_token;
+  console.log("progress: CSRF token restore after page reload passed");
+
   const appProfile = await request("/api/v1/profile/me", { cookie });
   assert.equal(appProfile.response.status, 200, "App API profile must return HTTP 200: " + appProfile.raw);
   assert.equal(appProfile.data?.success, true);
@@ -297,6 +307,8 @@ try {
     registration: "passed",
     login_and_secure_cookies: "passed",
     authenticated_profile: "passed",
+    csrf_restore: "passed",
+    app_api_economy_notifications_social_support: "passed",
     refresh_rotation: "passed",
     logout_revocation: "passed",
     production_data_touched: false,
