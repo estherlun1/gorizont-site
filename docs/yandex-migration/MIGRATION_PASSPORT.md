@@ -910,3 +910,5 @@ Gateway invoker нужно найти или создать один раз, з�
 5. Отдельно завершить Push Runtime с исходным VAPID key, затем подключить фронтенд через Yandex preview и пройти пользовательские сценарии. Production переключать только после прохождения перечисленных проверок; Supabase держать до подтверждённого cutover.
 
 **Статус на конец этой записи: частичный backend migration в test environment; production cutover и реальный data migration не выполнены. Не объявлять перенос завершённым.**
+
+- Deploy #8 / `50861621153`: **Success**. Тестовые Auth/App/Avatar функции опубликованы (Auth/App timeout увеличен до 60s; Avatar 30s), Gateway `gorizont-test-api` обновлён с `execution_timeout: 60s`; встроенный smoke-test подтвердил Auth 400, App 401 без токена и Avatar прямой вызов 403. Новая версия Auth включена, теперь требуется расширенный live E2E.
