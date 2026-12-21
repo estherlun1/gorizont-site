@@ -930,3 +930,5 @@ Gateway invoker нужно найти или создать один раз, з�
 - Прямые Auth YDB integration #85 и Economy #61 по состоянию на момент записи ещё не вернули итоговых результатов.
 
 - Для запуска контрольного расширенного E2E после deploy #8 создана отдельная ветка `test-yandex-e2e-after-deploy`; она пока не изменяет production и не меняет основную ветку. В workflow E2E используется `workflow_dispatch` с обязательным boolean `confirm_live_e2e`; автоматический push-trigger не срабатывал на commit паспорта, поэтому прогон нужно запускать вручную после отдельного коммита с `[test-yandex-auth-api-e2e]` либо dispatch с явным confirm.
+
+- Trigger commit for post-deploy live test: only passport adds this marker; E2E workflow will use it to start against the already-published test stack. No frontend or production resources are changed.
