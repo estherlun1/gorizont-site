@@ -122,7 +122,7 @@ jobs:
           AUTH_TEST_PID=$!
           npm --prefix economy-prototype test > "$RUNNER_TEMP/install-logs/economy-test.log" 2>&1 &
           ECONOMY_TEST_PID=$!
-          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
+          node --test api-client.test.js auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
           UI_TEST_PID=$!
           AUTH_TEST_STATUS=0; ECONOMY_TEST_STATUS=0; UI_TEST_STATUS=0
           wait "$AUTH_TEST_PID" || AUTH_TEST_STATUS=$?
