@@ -4,7 +4,7 @@
 Рабочая ветка: `feat/yandex-serverless-migration`  
 Репозиторий: `estherlun1/gorizont-site`  
 Назначение документа: единая контрольная точка фактического состояния миграции. Более ранние планы и аудиты ниже не считаются доказательством развёртывания.
-Версия паспорта: **13**  
+Версия паспорта: **14**  
 Снимок исходного кода на выпуск: `cac1f28bf1caf8074398fd90359224f8b4b22029` (ветка `feat/yandex-serverless-migration`). После изменения паспорта в GitHub появится отдельный documentation-only commit.
 
 ## 1. Цель и неизменяемые ограничения
@@ -466,3 +466,30 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 - Run #8 и IAM audit #12 не изменяли YDB permissions, пользовательские данные или production. Cloud Functions/API Gateway по-прежнему не развёрнуты; production продолжает работать через Supabase.
 
 **Итог раздела 16:** причина блокировки установлена точно — CI service account не имеет права выпускать токены от имени Auth/App runtime. Следующий необходимый шаг — две точечные IAM-привязки; после этого можно повторно проверить фактический runtime-доступ и продолжить test deployment.
+
+
+---
+
+## 17. CI tokenCreator bindings added — 21 декабря 2026 года
+
+Пользователь выполнил additive IAM-привязки в Yandex Cloud через PowerShell и прислал снимок вывода команд.
+
+Подтверждено выводом `list-access-bindings` для обоих целевых ресурсов:
+
+| Ресурс | Субъект | Роль |
+|---|---|---|
+| Auth runtime `ajemq3g7s6634k97a231` | CI service account `aje4mdjrgljil3vqn3p0` | `iam.serviceAccounts.tokenCreator` |
+| App runtime `ajepu2gibl0v08v4kvjs` | CI service account `aje4mdjrgljil3vqn3p0` | `iam.serviceAccounts.tokenCreator` |
+
+Обе команды `list-access-bindings` вернули требуемую роль и правильный subject ID. Это снимает подтверждённый IAM-блокер выдачи impersonated token на уровне привязок.
+
+**Важно:** наличие IAM-привязки ещё не доказывает, что GitHub OIDC/YC CLI теперь успешно получает оба runtime token или что YDB table ACL настроены правильно. Следующий шаг — повторный workflow `Audit YDB runtime ACL (read-only)` на ветке `feat/yandex-serverless-migration`.
+
+Ожидаемые критерии успешного аудита:
+- Auth runtime может выполнить обязательные SELECT-проверки на auth tables;
+- App runtime может читать только необходимые прикладные таблицы;
+- App runtime получает отказ SELECT на `accounts`, `auth_identity_keys`, `password_reset_requests` и `nickname_blocklist`.
+
+До успешного аудита не запускать workflow применения table ACL и deployment. В этом шаге пользователь изменил только две IAM access bindings; YDB table permissions, пользовательские данные и production не менялись.
+
+**Текущий статус:** обе точечные IAM-привязки отображаются в Yandex Cloud; повторная проверка runtime impersonation и effective table access ожидает запуска.
