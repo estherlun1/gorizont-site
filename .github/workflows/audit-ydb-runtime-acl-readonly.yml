@@ -135,11 +135,11 @@ jobs:
             if ! token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
               --impersonate-service-account-id "$service_account_id" iam create-token 2>"$error_file")"; then
               echo "IMPERSONATION_UNAVAILABLE: ci-cd-github cannot mint a token for this account, or the account ID is not visible." | tee -a "$REPORT"
-              return 0
+              return 1
             fi
             if [[ -z "$token" ]]; then
               echo "IMPERSONATION_UNAVAILABLE: no token returned." | tee -a "$REPORT"
-              return 0
+              return 1
             fi
             echo "::add-mask::$token"
             export IAM_TOKEN="$token"
