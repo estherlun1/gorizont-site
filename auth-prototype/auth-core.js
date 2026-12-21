@@ -36,9 +36,13 @@ export async function registerParticipant(input, repository, now = new Date()) {
   const data = validateRegistration(input);
   const blocked = await repository.findBlockedNicknameTerms();
   const normalized = normalizeNickname(data.nickname);
-  const existingLogin = await repository.findAccountByUsername(data.username);
-  const existingNickname = await repository.findParticipantByNormalizedNickname(normalized);
-  if (existingLogin || existingNickname) {
+  const existing = typeof repository.findRegistrationConflicts === "function"
+    ? await repository.findRegistrationConflicts(data.username, normalized)
+    : {
+        login: await repository.findAccountByUsername(data.username),
+        nickname: await repository.findParticipantByNormalizedNickname(normalized),
+      };
+  if (existing.login || existing.nickname) {
     throw Object.assign(new Error("Логин или никнейм уже заняты."), { statusCode: 409 });
   }
   if (blocked.some(term => normalized.includes(normalizeNickname(term)))) {
