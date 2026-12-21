@@ -62,8 +62,6 @@ Database: `gorizont-test` (`etnofu6o1378vhl61amp`, `ru-central1`)
 | hint_attempt_state | yes | yes | no |
 | stereogram_answers | yes | yes | no |
 | stereogram_answer_keys | yes | yes | no |
-| stereogram_answers | yes | yes | no |
-| stereogram_answer_keys | yes | yes | no |
 
 ## Important scope notes
 
