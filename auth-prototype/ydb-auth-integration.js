@@ -221,6 +221,7 @@ try {
   // Exercise registration, password change, admin reset and one-time temporary password
   // with synthetic identities only. No existing participant rows are modified.
   const registrationPassword = randomBytes(24).toString("base64url");
+  console.log("progress: registering synthetic participant for password-change and reset tests");
   const registration = await registerParticipant({
     full_name: "CI Registration Participant",
     nickname: "CI " + randomBytes(4).toString("hex"),
@@ -228,10 +229,12 @@ try {
     password: registrationPassword,
   }, repository, now);
   registeredUserId = registration.participant.id;
+  console.log("progress: synthetic participant registration passed");
   const initialPassword = (await sql`SELECT password_hash FROM accounts WHERE user_id = ${new Uuid(registeredUserId)}`)[0][0].password_hash;
   assert.ok(initialPassword);
 
   // A normal participant must never be able to invoke the admin reset path.
+  console.log("progress: checking participant cannot access admin reset");
   await assert.rejects(
     adminResetParticipantPassword({ username: registration.participant.username }, repository, registeredUserId, now),
     { statusCode: 403 },
@@ -239,6 +242,7 @@ try {
 
   // Concurrent duplicate login registration: exactly one transaction may reserve the key.
   const duplicateUsername = "ci_dup_" + randomBytes(5).toString("hex");
+  console.log("progress: starting concurrent duplicate username registration test");
   const duplicateAttempts = await Promise.allSettled([1, 2].map(index => registerParticipant({
     full_name: "CI Duplicate " + index,
     nickname: "CI Duplicate " + randomBytes(4).toString("hex"),
@@ -248,26 +252,31 @@ try {
   const duplicateWinners = duplicateAttempts.filter(item => item.status === "fulfilled");
   assert.equal(duplicateWinners.length, 1, "concurrent duplicate username registration must have exactly one winner");
   const duplicateUserId = duplicateWinners[0].value.participant.id;
+  console.log("progress: concurrent duplicate registration completed");
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(duplicateUserId)}`;
   await sql`DELETE FROM participants WHERE id = ${new Uuid(duplicateUserId)}`;
   await sql`DELETE FROM accounts WHERE user_id = ${new Uuid(duplicateUserId)}`;
 
   const changedPassword = randomBytes(24).toString("base64url");
   // The registration password is generated explicitly to verify a real password transition.
+  console.log("progress: changing participant password");
   const changeResult = await changeParticipantPassword({
     current_password: registrationPassword,
     new_password: changedPassword,
   }, repository, registeredUserId, now);
   assert.equal(changeResult.success, true);
 
+  console.log("progress: checking login with changed password");
   const afterChangeLogin = await loginWithLegacyBcrypt({
     username: registration.participant.username, password: changedPassword,
   }, repository, now);
   assert.equal(afterChangeLogin.success, true);
 
+  console.log("progress: administrator issuing temporary password");
   const reset = await adminResetParticipantPassword({
     username: registration.participant.username,
   }, repository, staffOnlyId, now);
+  console.log("progress: checking login with temporary password");
   const temporaryLogin = await loginWithLegacyBcrypt({
     username: registration.participant.username, password: reset.temporary_password,
   }, repository, now);
@@ -275,6 +284,7 @@ try {
   assert.equal("session" in temporaryLogin, false);
 
   const finalPassword = randomBytes(24).toString("base64url");
+  console.log("progress: consuming temporary password");
   const temporaryChange = await changeTemporaryPassword({
     username: registration.participant.username,
     temporary_password: reset.temporary_password,
@@ -291,12 +301,13 @@ try {
   }, repository, now);
   assert.equal(finalLogin.success, true);
 
+  console.log("progress: preparing admin notification preferences for password-reset push");
   await sql`
     INSERT INTO notification_preferences
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
-       admin_bug_reports, push_enabled, updated_at)
+       admin_bug_reports, password_reset_requests, push_enabled, updated_at)
     VALUES
-      (${new Uuid(staffOnlyId)}, ${true}, ${true}, ${true}, ${true}, ${true}, ${true}, ${now})
+      (${new Uuid(staffOnlyId)}, ${true}, ${true}, ${true}, ${true}, ${true}, ${true}, ${true}, ${now})
   `;
   // Password-reset requests use an exact synthetic identity match and expose
   // the same public response for matching and non-matching data.
@@ -305,12 +316,16 @@ try {
     full_name: registration.participant.full_name,
     nickname: registration.participant.nickname,
   };
+  console.log("progress: submitting non-matching password reset request");
   const resetMiss = await requestParticipantPasswordReset({
     ...resetInput, username: "missing_" + randomBytes(5).toString("hex"),
   }, repository, now);
+  console.log("progress: submitting matching password reset request");
   const resetCreated = await requestParticipantPasswordReset(resetInput, repository, now);
+  console.log("progress: matching password reset request submitted");
   assert.equal(resetCreated.success, true);
   assert.equal(resetCreated.message, resetMiss.message);
+  console.log("progress: checking duplicate password reset request suppression");
   const resetDuplicate = await requestParticipantPasswordReset(resetInput, repository, now);
   assert.equal(resetDuplicate.message, resetCreated.message);
   const resetRows = await sql`
@@ -329,12 +344,15 @@ try {
   `;
   assert.equal(resetAdminNotice[0].length, 1, "new password reset request notifies the active administrator");
   const resetNotificationId = String(resetAdminNotice[0][0].id);
-  passwordResetNotificationIds.push(resetNotificationId);  const resetOutbox = await sql`
+  passwordResetNotificationIds.push(resetNotificationId);
+  console.log("progress: password reset admin notification persisted");
+  const resetOutbox = await sql`
     SELECT notification_id, status FROM push_delivery_outbox
     WHERE notification_id = ${new Uuid(resetNotificationId)}
   `;
   assert.equal(resetOutbox[0].length, 1, "push-enabled administrator receives a durable push outbox event");
 
+  console.log("progress: loading admin password reset request queue");
   const resetQueue = await listParticipantPasswordResetRequests(repository, staffOnlyId);
   assert.ok(resetQueue.requests.some(item => item.id === passwordResetRequestId));
   await assert.rejects(
@@ -342,6 +360,7 @@ try {
     error => error?.statusCode === 403 || error?.cause?.statusCode === 403,
   );
 
+  console.log("progress: marking password reset request in progress");
   const markedReset = await processParticipantPasswordResetRequest({
     request_id: passwordResetRequestId,
     action: "mark_in_progress",
@@ -349,6 +368,7 @@ try {
   }, repository, staffOnlyId, now);
   assert.equal(markedReset.status, "in_progress");
 
+  console.log("progress: issuing temporary password from reset queue");
   const issuedReset = await processParticipantPasswordResetRequest({
     request_id: passwordResetRequestId,
     action: "issue_temporary_password",
@@ -391,6 +411,7 @@ try {
   assert.equal(rejectRows[0].length, 1);
   const rejectedRequestId = String(rejectRows[0][0].id);
   passwordResetRequestIds.push(rejectedRequestId);
+  console.log("progress: rejecting separate password reset request");
   const rejectedReset = await processParticipantPasswordResetRequest({
     request_id: rejectedRequestId, action: "reject", admin_note: "CI отклоняет синтетический запрос.",
   }, repository, staffOnlyId, rejectedRequestAt);
