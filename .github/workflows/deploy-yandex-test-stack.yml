@@ -100,35 +100,53 @@ jobs:
           curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
           echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
 
-      - name: Verify the three required runtime service accounts and CI bindings
+      - name: Verify service-account use and runtime impersonation
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
-          CI_ID="aje4mdjrgljil3vqn3p0"
-          check_binding() {
-            local sa_id="$1" required_role="$2" role_json="$RUNNER_TEMP/role-$sa_id-$required_role.json"
-            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" iam service-account get "$sa_id" --format json > "$RUNNER_TEMP/sa-$sa_id.json" || {
-              echo "::error::Runtime/invoker service account $sa_id does not exist in this folder. Create it and set the matching GitHub repository variable."
-              exit 1
-            }
-            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" iam service-account list-access-bindings "$sa_id" --format json > "$role_json" || {
-              echo "::error::Cannot inspect access bindings on service account $sa_id."
-              exit 1
-            }
-            if ! jq -e --arg ci "$CI_ID" --arg role "$required_role" 'any(.[]; .role_id == $role and .subject.type == "serviceAccount" and .subject.id == $ci)' "$role_json" >/dev/null; then
-              echo "::error::Grant $required_role on service account $sa_id to ci-cd-github ($CI_ID), then rerun."
+
+          check_sa_exists_and_usable() {
+            local sa_id="$1" label="$2"
+            local metadata="$RUNNER_TEMP/sa-$sa_id.json"
+            if ! yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
+              iam service-account get "$sa_id" --format json > "$metadata"; then
+              echo "::error::$label service account $sa_id is not visible to ci-cd-github. Grant iam.serviceAccounts.user on this exact service account."
               exit 1
             fi
+            local actual_folder
+            actual_folder="$(jq -r '.folder_id // empty' "$metadata")"
+            [[ "$actual_folder" == "$YC_FOLDER_ID" ]] || {
+              echo "::error::$label service account is not in the expected project folder."
+              exit 1
+            }
           }
-          check_binding "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
-          check_binding "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
-          check_binding "$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID" iam.serviceAccounts.user
-          check_binding "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.tokenCreator
-          check_binding "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" iam.serviceAccounts.tokenCreator
-          echo "All runtime/invoker identities exist and required scoped CI bindings are present."
+
+          check_runtime_impersonation() {
+            local sa_id="$1" label="$2" token=""
+            local error_file="$RUNNER_TEMP/impersonate-$sa_id.err"
+            if ! token="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" \
+              --impersonate-service-account-id "$sa_id" iam create-token 2>"$error_file")"; then
+              echo "::error::ci-cd-github cannot impersonate $label ($sa_id). Grant iam.serviceAccounts.tokenCreator on this exact service account after reviewing the runtime ACL manifest."
+              exit 1
+            fi
+            [[ -n "$token" ]] || { echo "::error::No IAM token returned for $label."; exit 1; }
+            echo "::add-mask::$token"
+            unset token
+          }
+
+          check_sa_exists_and_usable "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" "Auth runtime"
+          check_sa_exists_and_usable "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" "App API runtime"
+          check_sa_exists_and_usable "$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID" "API Gateway invoker"
+
+          # The ACL approval flag is set only after the Auth/App token-creator
+          # grants have been used to verify positive and negative YDB access.
+          # Recheck that this narrow permission is still present before deploy.
+          check_runtime_impersonation "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" "Auth runtime"
+          check_runtime_impersonation "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" "App API runtime"
+          echo "Service accounts are usable; Auth/App runtime impersonation works. No IAM bindings were changed."
       - name: Create or find the dedicated test functions and API Gateway
         id: resources
         shell: bash
