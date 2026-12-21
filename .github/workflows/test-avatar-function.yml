@@ -1,0 +1,40 @@
+name: Test private Avatar Function
+
+on:
+  push:
+    branches:
+      - feat/yandex-serverless-migration
+    paths:
+      - "avatar-function/**"
+      - "auth-prototype/avatar-storage.js"
+      - "auth-prototype/avatar-function-client.js"
+      - "auth-prototype/avatar-function-client.test.js"
+      - "auth-prototype/ydb-app-session-repository.js"
+      - "auth-prototype/ydb-app-session-repository.test.js"
+      - ".github/workflows/test-avatar-function.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Verify WebP upload boundaries and private function invocation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run avatar and App function tests
+        run: |
+          set -euo pipefail
+          node --test auth-prototype/avatar-storage.test.js
+          node --test auth-prototype/avatar-function-client.test.js
+          node --test avatar-function/index.test.js
+          node --check auth-prototype/api-index.js
+          node --check auth-prototype/http-handler.js
