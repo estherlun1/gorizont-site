@@ -104,6 +104,25 @@ export function createYdbAuthRepository(sql) {
       );
     },
 
+    async findRegistrationConflicts(username, normalizedNickname) {
+      // Both uniqueness checks are key lookups and can share one database round trip.
+      const [loginResult, nicknameResult] = await Promise.all([
+        sql`
+          SELECT user_id FROM auth_identity_keys
+          WHERE identity_type = ${"username"} AND normalized_value = ${username}
+          LIMIT 1
+        `,
+        sql`
+          SELECT user_id FROM auth_identity_keys
+          WHERE identity_type = ${"nickname"} AND normalized_value = ${normalizedNickname}
+          LIMIT 1
+        `,
+      ]);
+      return {
+        login: firstRow(loginResult),
+        nickname: firstRow(nicknameResult),
+      };
+    },
     async findAccountByUsername(username) {
       // Resolve identity and account in one YDB round trip.
       const row = firstRow(await sql`
