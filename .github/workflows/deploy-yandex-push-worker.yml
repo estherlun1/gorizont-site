@@ -36,7 +36,6 @@ jobs:
       YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
       CI_SERVICE_ACCOUNT_ID: aje4mdjrgljil3vqn3p0
       PUSH_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.PUSH_RUNTIME_SERVICE_ACCOUNT_ID }}
-      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
       FUNCTION_NAME: gorizont-push-delivery
     steps:
       - name: Checkout migration branch
@@ -44,7 +43,7 @@ jobs:
         with:
           ref: feat/yandex-serverless-migration
 
-      - name: Validate prerequisites without exposing secrets
+      - name: Validate Push runtime identity input
         shell: bash
         run: |
           set -euo pipefail
@@ -52,13 +51,7 @@ jobs:
             echo "::error::Missing repository variable PUSH_RUNTIME_SERVICE_ACCOUNT_ID."
             exit 1
           }
-          VAPID_KEY_LENGTH="$(printf %s "$WEB_PUSH_VAPID_PRIVATE_KEY" | wc -c)"
-          [[ -n "$WEB_PUSH_VAPID_PRIVATE_KEY" && "$VAPID_KEY_LENGTH" -ge 32 && "$VAPID_KEY_LENGTH" -le 1024 ]] || {
-            echo "::error::Missing or invalid WEB_PUSH_VAPID_PRIVATE_KEY GitHub Secret."
-            exit 1
-          }
-          echo "::add-mask::$WEB_PUSH_VAPID_PRIVATE_KEY"
-          echo "Push worker prerequisites are present. Secret value is masked."
+          echo "Dedicated Push runtime identity is configured."
 
       - name: Exchange GitHub OIDC token for Yandex IAM
         id: yandex-iam
