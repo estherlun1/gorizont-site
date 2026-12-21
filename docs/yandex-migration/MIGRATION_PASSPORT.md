@@ -311,3 +311,39 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 - Ни один из двух ручных workflow (применение ACL и deployment) в этом проходе не запускался. Production Supabase и пользовательские данные не изменялись.
 
 **Итог раздела 12:** усилены проверки безопасности до реального тестового развёртывания; автоматические CI safety tests #22 и #23 прошли. Два read-only облачных аудита запущены и ожидают финального результата. Cloud Functions/API Gateway пока не развёрнуты.
+
+
+---
+
+## 13. Результаты облачных read-only аудитов — 21 декабря 2026 года
+
+Снимок после коммита `79eb7689116e98fa5d239f493523749d2a1006e2` (ветка `feat/yandex-serverless-migration`).
+
+### 13.1. Подтверждённые результаты
+
+- Deployment/ACL safety gates #24 / `50781572838` завершились **Success**.
+- YDB runtime ACL audit #5 / `50781513522` завершился **Success**, но его скрипт на тот момент ещё не завершал ошибкой недоступность impersonation. Поэтому этот Success подтверждает инвентаризацию effective schema permissions под CI, но **не** доступ Auth/App runtime.
+- YDB runtime ACL audit #6 / `50781529616` завершился **Failure** на шаге impersonation. CI не смог получить временный токен Auth runtime (`ajemq3g7s6634k97a231`); скрипт завершился до проверки App runtime. Это реальный блокер, а не подтверждение корректных runtime ACL.
+- Yandex IAM/Object Storage read-only audit `50781630773` завершился **Success**:
+  - целевая база `gorizont-test` существует и имеет статус `RUNNING`;
+  - на уровне базы видны только две прямые привязки `ydb.auditor` для Auth/App runtime; row-level permissions ещё не подтверждены;
+  - Cloud Functions в целевой папке пока отсутствуют;
+  - bucket `gorizont-avatars` существует, лимит 1 GiB, класс STANDARD; anonymous read включён, list/config read выключены, versioning выключен, ACL/policy отсутствуют;
+  - у Avatar runtime на bucket ровно одна прямая привязка `storage.uploader`;
+  - IAM metadata/list для сервисных аккаунтов под CI не читаются: список вернулся пустым, get вернул `not found`. Это не доказывает отсутствие аккаунтов, но не позволяет подтвердить их метаданные или impersonation.
+- Folder-level bindings для CI identity включают `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin`. Ничего из этого аудита не меняло.
+
+### 13.2. Исправление диагностики
+
+- Коммит `79eb7689116e98fa5d239f493523749d2a1006e2` изменяет read-only YDB audit: при невозможности impersonation workflow теперь выводит безопасные диагностические строки ошибки, не печатая токены.
+- Auth и App runtime проверки запускаются независимо: отказ Auth больше не скрывает результат проверки App.
+- Новый push запускает повторный read-only аудит автоматически. До получения его результатов нельзя считать проверенными положительные и отрицательные права runtime identities.
+
+### 13.3. Текущие блокеры
+
+1. Подтвердить точные Auth/App runtime service-account IDs и возможность CI получать токены от их имени; не выдавать общий IAM admin и не менять IAM вслепую.
+2. Назначить/проверить row-level YDB permissions по `YDB_RUNTIME_ACL_MANIFEST.md`, включая запрет App API читать четыре identity-таблицы.
+3. После подтверждения ACL — отдельно вручную запустить gated workflow применения ACL и затем gated test deployment.
+4. На текущем снимке Cloud Functions и API Gateway не развёрнуты; браузерный тест сайта с Yandex backend не начинался. Supabase остаётся production backend, пользовательские данные не переключались.
+
+**Итог раздела 13:** bucket и avatar upload binding проверены; IAM audit прошёл в ограниченных границах. Runtime identity impersonation и row-level ACL пока не подтверждены. Следующий шаг — получить точную причину отказа impersonation через обновлённый read-only audit; до этого не запускать deployment.
