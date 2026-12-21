@@ -6,6 +6,8 @@ on:
       - feat/yandex-serverless-migration
     paths:
       - "api-client.js"
+      - "yandex-api-config.js"
+      - "yandex-api-config.test.js"
       - "api-client.test.js"
       - "notifications-yandex.js"
       - "notifications-yandex.test.js"
@@ -32,4 +34,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run adapter tests
-        run: node --test api-client.test.js notifications-yandex.test.js yandex-social.test.js && node --check notifications-yandex.js && node --check social-yandex.js && node --check achievement-tracker-yandex.js
+        run: node --test api-client.test.js yandex-api-config.test.js notifications-yandex.test.js yandex-social.test.js && node --check notifications-yandex.js && node --check social-yandex.js && node --check achievement-tracker-yandex.js
