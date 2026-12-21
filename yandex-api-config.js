@@ -11,7 +11,7 @@ export function normalizeYandexApiBase(value, pageOrigin) {
   } catch {
     throw new TypeError("Проверь адрес Yandex API Gateway.");
   }
-  const path = url.pathname.replace(/\\/+$/, "");
+  const path = url.pathname.replace(/\/+$/, "");
   if (url.username || url.password || url.search || url.hash || path !== "/api/v1") {
     throw new TypeError("API base должен указывать только на /api/v1 без параметров.");
   }
