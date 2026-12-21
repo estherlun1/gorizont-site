@@ -54,12 +54,19 @@ async function request(path, {
   }
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
-  const response = await fetch(gatewayBaseUrl + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    redirect: "error",
-  });
+  let response;
+  try {
+    response = await fetch(gatewayBaseUrl + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "error",
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch (error) {
+    throw new Error("Yandex API request " + method + " " + path +
+      " failed before response: " + String(error?.message || error));
+  }
   const raw = await response.text();
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { /* retain raw response for diagnostics */ }
