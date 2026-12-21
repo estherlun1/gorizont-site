@@ -8,11 +8,6 @@ on:
         type: boolean
         required: true
         default: false
-      approve_lockbox_cost:
-        description: I approve PAYG charges for the Yandex Lockbox secret.
-        type: boolean
-        required: true
-        default: false
 
 permissions:
   id-token: write
@@ -25,7 +20,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy test-only Cloud Functions and API Gateway
-    if: inputs.confirm_test_deployment == true && inputs.approve_lockbox_cost == true
+    if: inputs.confirm_test_deployment == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -37,7 +32,8 @@ jobs:
       APP_API_FUNCTION_ID: ${{ vars.YANDEX_APP_FUNCTION_ID }}
       API_GATEWAY_ID: ${{ vars.YANDEX_API_GATEWAY_ID }}
       API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
-      AUTH_LOCKBOX_SECRET_ID: ${{ vars.YANDEX_AUTH_LOCKBOX_SECRET_ID }}
+      AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
+      AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
       AUTH_ALLOWED_ORIGINS: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }}
     steps:
       - name: Checkout migration branch
@@ -52,11 +48,14 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$YDB_RUNTIME_ACL_APPROVED" == "true" ]] || { echo "::error::YDB_RUNTIME_ACL_APPROVED must be true only after per-table Auth/App grants and App SELECT accounts denial have been verified."; exit 1; }
-          for item in AUTH_FUNCTION_ID APP_API_FUNCTION_ID API_GATEWAY_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_LOCKBOX_SECRET_ID AUTH_ALLOWED_ORIGINS; do
+          for item in AUTH_FUNCTION_ID APP_API_FUNCTION_ID API_GATEWAY_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
             [[ -n "${!item:-}" ]] || { echo "::error::Missing repository variable: $item"; exit 1; }
           done
           [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
           [[ "$AUTH_ALLOWED_ORIGINS" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "::error::GORIZONT_TEST_ALLOWED_ORIGIN must be one HTTPS origin without a path."; exit 1; }
+          [[ ${#AUTH_RATE_LIMIT_HMAC_KEY} -ge 32 && ${#AUTH_CSRF_HMAC_KEY} -ge 32 ]] || { echo "::error::Both HMAC GitHub secrets must be at least 32 bytes."; exit 1; }
+          echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
+          echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
           echo "Target confirmed: isolated gorizont-test database."
 
       - name: Set up Node.js 22
@@ -104,7 +103,7 @@ jobs:
           curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
           echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
 
-      - name: Grant only scoped invocation and secret-read access
+      - name: Grant only scoped function invocation access
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
@@ -114,19 +113,21 @@ jobs:
           for function_id in "$AUTH_FUNCTION_ID" "$APP_API_FUNCTION_ID"; do
             yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$function_id" --role functions.functionInvoker --subject "serviceAccount:$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
           done
-          for runtime_id in "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"; do
-            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" lockbox secret add-access-binding --id "$AUTH_LOCKBOX_SECRET_ID" --role lockbox.payloadViewer --service-account-id "$runtime_id"
-          done
 
       - name: Deploy Auth and App API function versions
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
+          AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_RATE_LIMIT_HMAC_KEY,environment-variable=AUTH_RATE_LIMIT_HMAC_KEY" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_CSRF_HMAC_KEY,environment-variable=AUTH_CSRF_HMAC_KEY"
-          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_API_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_RATE_LIMIT_HMAC_KEY,environment-variable=AUTH_RATE_LIMIT_HMAC_KEY" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_CSRF_HMAC_KEY,environment-variable=AUTH_CSRF_HMAC_KEY"
+          echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
+          echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
+          FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$FUNCTION_ENV"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_API_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$FUNCTION_ENV"
 
       - name: Render API Gateway OpenAPI and update the test gateway
         shell: bash
