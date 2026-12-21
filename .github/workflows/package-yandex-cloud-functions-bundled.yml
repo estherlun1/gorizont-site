@@ -90,7 +90,7 @@ jobs:
           sha256sum dist-bundled/*.zip | tee dist-bundled/SHA256SUMS.txt
           echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
           echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
-          echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)"
+          echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)""
           {
             echo "## Compact Yandex Cloud Functions bundles"
             echo
@@ -103,6 +103,7 @@ jobs:
             echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
             echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
             echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)"
+            echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)""
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload compact bundles
