@@ -1,3 +1,4 @@
+import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
 // Координаты отличий указаны в процентах относительно каждой картинки.
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
@@ -14,9 +15,10 @@ async function getSupabase() {
 }
 async function submitDailyReward(gameSlug, score, statusElement) {
  try {
-  if (window.GorizontYandexGameRewards) {
-   const result = await window.GorizontYandexGameRewards.complete(gameSlug, score, []);
-   statusElement.textContent = window.GorizontYandexGameRewards.resultMessage(result);
+  if (isYandexPreviewSelected()) {
+   const rewards = await getYandexGameRewards();
+   const result = await rewards.complete(gameSlug, score, []);
+   statusElement.textContent = rewards.resultMessage(result);
    return;
   }
   const supabase = await getSupabase();
@@ -229,7 +231,8 @@ async function showNextHint() {
   const cost = nextHintCost();
 
   if (cost > 0) {
-    if (window.GorizontYandexGameRewards) {
+    if (isYandexPreviewSelected()) {
+      const rewards = await getYandexGameRewards();
       if (!pendingHintRequest) {
         pendingHintRequest = {
           idempotency_key: makeHintId(),
@@ -239,7 +242,7 @@ async function showNextHint() {
       const button = $("#hint-btn");
       button.disabled = true;
       try {
-        const result = await window.GorizontYandexGameRewards.hint(
+        const result = await rewards.hint(
           "find_difference", hintAttemptId, pendingHintRequest.hint_number,
           pendingHintRequest.idempotency_key,
         );
