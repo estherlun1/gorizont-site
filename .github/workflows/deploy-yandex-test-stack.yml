@@ -1,0 +1,154 @@
+name: Deploy Yandex test Auth and App API
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_test_deployment:
+        description: I confirm this deploy targets only gorizont-test.
+        type: boolean
+        required: true
+        default: false
+      approve_lockbox_cost:
+        description: I approve PAYG charges for the Yandex Lockbox secret.
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-stack-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy test-only Cloud Functions and API Gateway
+    if: inputs.confirm_test_deployment == true && inputs.approve_lockbox_cost == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
+      AUTH_RUNTIME_SERVICE_ACCOUNT_ID: ajemq3g7s6634k97a231
+      APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs
+      AUTH_FUNCTION_ID: ${{ vars.YANDEX_AUTH_FUNCTION_ID }}
+      APP_API_FUNCTION_ID: ${{ vars.YANDEX_APP_FUNCTION_ID }}
+      API_GATEWAY_ID: ${{ vars.YANDEX_API_GATEWAY_ID }}
+      API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
+      AUTH_LOCKBOX_SECRET_ID: ${{ vars.YANDEX_AUTH_LOCKBOX_SECRET_ID }}
+      AUTH_ALLOWED_ORIGINS: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }}
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/yandex-serverless-migration
+
+      - name: Validate deployment approvals and prerequisites
+        shell: bash
+        env:
+          YDB_RUNTIME_ACL_APPROVED: ${{ vars.YDB_RUNTIME_ACL_APPROVED }}
+        run: |
+          set -euo pipefail
+          [[ "$YDB_RUNTIME_ACL_APPROVED" == "true" ]] || { echo "::error::YDB_RUNTIME_ACL_APPROVED must be true only after per-table Auth/App grants and App SELECT accounts denial have been verified."; exit 1; }
+          for item in AUTH_FUNCTION_ID APP_API_FUNCTION_ID API_GATEWAY_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_LOCKBOX_SECRET_ID AUTH_ALLOWED_ORIGINS; do
+            [[ -n "${!item:-}" ]] || { echo "::error::Missing repository variable: $item"; exit 1; }
+          done
+          [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
+          [[ "$AUTH_ALLOWED_ORIGINS" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "::error::GORIZONT_TEST_ALLOWED_ORIGIN must be one HTTPS origin without a path."; exit 1; }
+          echo "Target confirmed: isolated gorizont-test database."
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and build compact function ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix auth-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm --prefix economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
+          npm --prefix auth-prototype test
+          npm --prefix economy-prototype test
+          node --test auth-ui-yandex.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js
+          mkdir -p dist
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/auth-index.js
+          "$RUNNER_TEMP/esbuild/node_modules/.bin/esbuild" auth-prototype/api-index.js --bundle --platform=node --target=node22 --format=esm --packages=bundle --minify --legal-comments=none --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile=dist/app-index.js
+          printf '{"type":"module","private":true}\n' > dist/package.json
+          mkdir -p "$RUNNER_TEMP/auth-fn" "$RUNNER_TEMP/app-fn"
+          cp dist/auth-index.js "$RUNNER_TEMP/auth-fn/index.js"
+          cp dist/app-index.js "$RUNNER_TEMP/app-fn/index.js"
+          cp dist/package.json "$RUNNER_TEMP/auth-fn/package.json"
+          cp dist/package.json "$RUNNER_TEMP/app-fn/package.json"
+          (cd "$RUNNER_TEMP/auth-fn" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-auth.zip" .)
+          (cd "$RUNNER_TEMP/app-fn" && zip -9qr "$GITHUB_WORKSPACE/dist/gorizont-app.zip" .)
+          for file in dist/gorizont-*.zip; do
+            size=$(stat -c %s "$file")
+            echo "$(basename "$file"): $size bytes"
+            (( size < 3670016 )) || { echo "::error::Archive exceeds the 3.5 MB direct upload limit."; exit 1; }
+          done
+
+      - name: Exchange GitHub OIDC token for Yandex IAM
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+
+      - name: Grant only scoped invocation and secret-read access
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          for function_id in "$AUTH_FUNCTION_ID" "$APP_API_FUNCTION_ID"; do
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function add-access-binding --id "$function_id" --role functions.functionInvoker --subject "serviceAccount:$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
+          done
+          for runtime_id in "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID"; do
+            yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" lockbox secret add-access-binding --id "$AUTH_LOCKBOX_SECRET_ID" --role lockbox.payloadViewer --service-account-id "$runtime_id"
+          done
+
+      - name: Deploy Auth and App API function versions
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_RATE_LIMIT_HMAC_KEY,environment-variable=AUTH_RATE_LIMIT_HMAC_KEY" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_CSRF_HMAC_KEY,environment-variable=AUTH_CSRF_HMAC_KEY"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_API_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 30s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_RATE_LIMIT_HMAC_KEY,environment-variable=AUTH_RATE_LIMIT_HMAC_KEY" --secret "id=$AUTH_LOCKBOX_SECRET_ID,key=AUTH_CSRF_HMAC_KEY,environment-variable=AUTH_CSRF_HMAC_KEY"
+
+      - name: Render API Gateway OpenAPI and update the test gateway
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          node scripts/render-yandex-api-gateway.mjs > "$RUNNER_TEMP/api-gateway.openapi.yaml"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway update --id "$API_GATEWAY_ID" --execution-timeout 30s --spec "$RUNNER_TEMP/api-gateway.openapi.yaml"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless api-gateway get --id "$API_GATEWAY_ID" --format json > "$RUNNER_TEMP/gateway.json"
+          DOMAIN=$(jq -r '.domain // .endpoint // empty' "$RUNNER_TEMP/gateway.json")
+          [[ -n "$DOMAIN" ]] || { echo "::error::Could not determine API Gateway domain."; exit 1; }
+          echo "GATEWAY_DOMAIN=$DOMAIN" >> "$GITHUB_ENV"
+          echo "Test API Gateway: https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke-test Auth and App API routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -H 'Content-Type: application/json' -X POST "https://$GATEWAY_DOMAIN/api/v1/auth/password-reset-requests" --data '{}')
+          [[ "$auth_status" == "400" ]] || { echo "::error::Expected Auth validation 400, got $auth_status"; cat "$RUNNER_TEMP/auth-response.json"; exit 1; }
+          app_status=$(curl -sS -o "$RUNNER_TEMP/app-response.json" -w '%{http_code}' "https://$GATEWAY_DOMAIN/api/v1/notifications")
+          [[ "$app_status" == "401" ]] || { echo "::error::Expected App API unauthenticated 401, got $app_status"; cat "$RUNNER_TEMP/app-response.json"; exit 1; }
+          echo "Auth and App API Gateway routes returned expected validation/authentication statuses." >> "$GITHUB_STEP_SUMMARY"
