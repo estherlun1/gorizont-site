@@ -36,8 +36,8 @@ test("main and game pages load Yandex reward adapters only through preview route
   assert.match(rewardEntry, /gorizont-auth-backend-preview/);
   assert.match(rewardEntry, /game-rewards-yandex\.js/);
   assert.match(rewardEntry, /GorizontYandexGameRewardsReady/);
-  assert.match(characterPage, /achievement-tracker-entry\\.js/);
-  assert.doesNotMatch(characterPage, /achievement-tracker\\.js\\?v=20261125-achievements-fixed/);
+  assert.match(characterPage, /achievement-tracker-entry\.js/);
+  assert.doesNotMatch(characterPage, /achievement-tracker\.js\?v=20261125-achievements-fixed/);
 });
 
 test("Yandex preview fails closed in backpack, memory and find-differences when the adapter is unavailable", () => {
