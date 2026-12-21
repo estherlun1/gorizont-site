@@ -162,7 +162,10 @@ export function createApiClient({
       csrfToken = null;
       const payload = await rawRequest("/auth/login", { method: "POST", body: credentials, retryAuth: false });
       csrfToken = payload.csrf_token ?? null;
-      notifyAuthChange(payload.user ?? payload.participant ?? payload.staff ?? null);
+      const authenticatedUser = payload.user ?? (payload.csrf_token
+        ? { participant: payload.participant ?? null, staff: payload.staff ?? null }
+        : null);
+      notifyAuthChange(authenticatedUser);
       return payload;
     },
 
