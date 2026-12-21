@@ -7,6 +7,7 @@ import { createYdbSupportRepository } from "./ydb-support-repository.js";
 import { createYdbNotificationsRepository } from "./ydb-notifications-repository.js";
 import { createYdbSocialRepository } from "./ydb-social-repository.js";
 import { createYdbEconomyRepository } from "../economy-prototype/ydb-economy-repository.js";
+import { createAvatarFunctionClient } from "./avatar-function-client.js";
 
 function jsonResponse(statusCode, message) {
   return {
@@ -44,6 +45,8 @@ export function createAppApiCloudFunctionHandler({
   notificationsRepositoryFactory = createYdbNotificationsRepository,
   socialRepositoryFactory = createYdbSocialRepository,
   httpHandlerFactory = createAuthHttpHandler,
+  avatarUploaderFactory = createAvatarFunctionClient,
+  fetchImpl = globalThis.fetch,
   env = process.env,
 } = {}) {
   return async function appApiCloudFunctionHandler(event, context) {
@@ -72,12 +75,17 @@ export function createAppApiCloudFunctionHandler({
       const supportRepository = supportRepositoryFactory(sql);
       const notificationsRepository = notificationsRepositoryFactory(sql);
       const socialRepository = socialRepositoryFactory(sql);
+      const avatarUploader = avatarUploaderFactory({
+        functionId: env.AVATAR_STORAGE_FUNCTION_ID,
+        fetchImpl,
+      });
       const httpHandler = httpHandlerFactory(repository, {
         allowedRoutes: APP_ROUTE_ALLOWLIST,
         economyRepository,
         supportRepository,
         notificationsRepository,
         socialRepository,
+        avatarUploader,
         allowedOrigins,
         rateLimitSecret,
         csrfSecret,
