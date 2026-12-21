@@ -44,7 +44,7 @@ jobs:
       API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
       AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
       AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
-      AUTH_ALLOWED_ORIGINS: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }},https://estherlun1.github.io
+      AUTH_ALLOWED_ORIGINS: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }} https://estherlun1.github.io
     steps:
       - name: Checkout migration branch
         uses: actions/checkout@v4
@@ -71,7 +71,7 @@ jobs:
             exit 1
           }
           [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
-          [[ "$AUTH_ALLOWED_ORIGINS" =~ ^https://[A-Za-z0-9.-]+(,https://[A-Za-z0-9.-]+)*$ ]] || { echo "::error::Allowed origins must be comma-separated HTTPS origins without paths."; exit 1; }
+          [[ "$AUTH_ALLOWED_ORIGINS" =~ ^https://[A-Za-z0-9.-]+(\ https://[A-Za-z0-9.-]+)*$ ]] || { echo "::error::Allowed origins must be space-separated HTTPS origins without paths."; exit 1; }
           [[ ${#AUTH_RATE_LIMIT_HMAC_KEY} -ge 32 && ${#AUTH_CSRF_HMAC_KEY} -ge 32 ]] || { echo "::error::Both HMAC GitHub secrets must be at least 32 bytes."; exit 1; }
           echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
@@ -399,7 +399,7 @@ jobs:
           AVATAR_FUNCTION_ID: ${{ steps.resources.outputs.avatar_function_id }}
         run: |
           set -euo pipefail
-          AUTH_SMOKE_ORIGIN="${AUTH_ALLOWED_ORIGINS%%,*}"
+          AUTH_SMOKE_ORIGIN="${AUTH_ALLOWED_ORIGINS%% *}"
           auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -H "Origin: $AUTH_SMOKE_ORIGIN" -H 'Content-Type: application/json' -X POST "https://$GATEWAY_DOMAIN/api/v1/auth/password-reset-requests" --data '{}')
           [[ "$auth_status" == "400" ]] || { echo "::error::Expected Auth validation 400, got $auth_status"; cat "$RUNNER_TEMP/auth-response.json"; exit 1; }
           app_status=$(curl -sS -o "$RUNNER_TEMP/app-response.json" -w '%{http_code}' -H "Origin: $AUTH_SMOKE_ORIGIN" "https://$GATEWAY_DOMAIN/api/v1/notifications")
