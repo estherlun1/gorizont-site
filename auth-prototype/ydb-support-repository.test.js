@@ -201,3 +201,53 @@ test("bug report persists before admin notification and push outbox in separate 
   assert.equal(events.filter(item => item === "transaction_begin").length, 2);
   assert.equal(events.filter(item => item === "transaction_commit").length, 2);
 });
+
+
+test("admin support list batches participant and reply reads instead of N+1 queries", async () => {
+  const requestIds = [
+    "00000000-0000-4000-8000-000000000011",
+    "00000000-0000-4000-8000-000000000012",
+  ];
+  const participantIds = [
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000022",
+  ];
+  const calls = [];
+  const execute = async (strings, values) => {
+    const queryText = strings.join(" $ ");
+    calls.push({ queryText, values });
+    if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
+      return [[{ role: "admin", is_active: true }]];
+    }
+    if (queryText.includes("FROM developer_requests ORDER BY created_at DESC LIMIT 200")) {
+      return [[
+        { id: new Uuid(requestIds[0]), participant_id: new Uuid(participantIds[0]), category: "bug", topic: "Bug one", description: "Description one", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
+        { id: new Uuid(requestIds[1]), participant_id: new Uuid(participantIds[1]), category: "question", topic: "Question two", description: "Description two", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
+      ]];
+    }
+    if (queryText.includes("FROM participants") && queryText.includes(" IN ")) {
+      return [[
+        { id: new Uuid(participantIds[0]), full_name: "Test One", nickname: "one", username: "test-one" },
+        { id: new Uuid(participantIds[1]), full_name: "Test Two", nickname: "two", username: "test-two" },
+      ]];
+    }
+    if (queryText.includes("FROM developer_request_replies") && queryText.includes(" IN ")) {
+      return [[
+        { id: new Uuid("00000000-0000-4000-8000-000000000031"), request_id: new Uuid(requestIds[0]), author_id: new Uuid(USER_ID), author_role: "admin", message: "Reply", created_at: new Date() },
+      ]];
+    }
+    throw new Error("Unexpected query: " + queryText);
+  };
+  const sql = (strings, ...values) => execute(strings, values);
+  sql.begin = async (_options, callback) => callback(sql);
+  const repository = createYdbSupportRepository(sql);
+  const result = await repository.listAdminRequests({}, { userId: USER_ID });
+
+  assert.equal(result.requests.length, 2);
+  assert.equal(result.participants.length, 2);
+  assert.equal(result.replies.length, 1);
+  assert.equal(calls.filter(call => call.queryText.includes("FROM participants")).length, 1);
+  assert.equal(calls.filter(call => call.queryText.includes("FROM developer_request_replies")).length, 1);
+  assert.ok(calls.some(call => call.queryText.includes("FROM participants") && call.queryText.includes(" IN ")));
+  assert.ok(calls.some(call => call.queryText.includes("FROM developer_request_replies") && call.queryText.includes(" IN ")));
+});
