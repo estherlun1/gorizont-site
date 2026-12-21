@@ -21,6 +21,7 @@ const participantId = randomUUID();
 const gameId = randomUUID();
 const mapGameId = randomUUID();
 const achievementId = randomUUID();
+const stereogramAchievementId = randomUUID();
 const adminId = randomUUID();
 const suffix = randomBytes(8).toString("hex");
 const username = "ci_economy_" + suffix;
@@ -68,6 +69,15 @@ try {
       (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
     VALUES
       (${new Uuid(achievementId)}, ${"ci_two_level"}, ${"CI Two Level"}, ${"Synthetic achievement"}, ${3}, ${true}, ${"test"}, NULL, ${false}, NULL, ${1}, ${JSON.stringify({ event: "avatar_saved", thresholds: [1, 2], rewards: [3, 7] })})
+  `;
+  await sql`
+    INSERT INTO achievements
+      (id, code, name, description, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria)
+    VALUES
+      (${new Uuid(stereogramAchievementId)}, ${"ci_stereogram_depth"}, ${"Тайна глубины"},
+       ${"Синтетическое достижение для проверки стереокартинок."}, ${10}, ${true},
+       ${"games"}, NULL, ${false}, NULL, ${2},
+       ${JSON.stringify({ event: "stereogram_completed", thresholds: [1], rewards: [10] })})
   `;
   await sql`
     INSERT INTO point_transactions
@@ -184,6 +194,51 @@ try {
   assert.equal(hintThree.cost, 5);
   const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
   assert.equal(hintDuplicate.duplicate, true);
+  // Stereogram answers: server-side validation, uniqueness, one-time per-image reward and full-set bonus.
+  const wrongStereogram = await repository.submitStereogramAnswer({ image_number: 1, answer: "Медведь" }, { userId: participantId });
+  assert.equal(wrongStereogram.status, "incorrect");
+  const stereoAnswers = [
+    [1, "Логотип Горизонта"],
+    [2, "Логотип Горизонта"],
+    [3, "Медведь"],
+    [4, "Волк"],
+  ];
+  for (let index = 0; index < stereoAnswers.length; index += 1) {
+    const [imageNumber, answer] = stereoAnswers[index];
+    const result = await repository.submitStereogramAnswer({ image_number: imageNumber, answer }, { userId: participantId });
+    assert.equal(result.status, "correct");
+    assert.equal(result.points_awarded, 10);
+    assert.equal(result.all_completed, index === 3);
+    if (index === 3) {
+      assert.equal(result.completion_bonus_awarded, true);
+      assert.ok(result.unlocked.some(item => item.code === "ci_stereogram_depth"));
+    }
+  }
+  const duplicateStereo = await repository.submitStereogramAnswer({ image_number: 4, answer: "Волк" }, { userId: participantId });
+  assert.equal(duplicateStereo.status, "already_answered");
+  assert.equal(duplicateStereo.completion_bonus_awarded, false);
+  const stereoProgress = await repository.stereogramProgress({}, { userId: participantId });
+  assert.deepEqual(stereoProgress.completed_images, [1, 2, 3, 4]);
+  assert.equal(stereoProgress.all_completed, true);
+  const stereoRows = await sql`
+    SELECT image_number FROM stereogram_answers WHERE participant_id = ${new Uuid(participantId)}
+  `;
+  assert.equal(stereoRows[0].length, 4);
+  const stereoKeyRows = await sql`
+    SELECT image_number FROM stereogram_answer_keys WHERE participant_id = ${new Uuid(participantId)}
+  `;
+  assert.equal(stereoKeyRows[0].length, 4);
+  const [stereoLedger] = await sql`
+    SELECT SUM(amount) AS total FROM point_transactions
+    WHERE participant_id = ${new Uuid(participantId)} AND transaction_type IN (${ "stereogram_reward" }, ${"stereogram_completion_bonus"})
+  `;
+  assert.equal(Number(stereoLedger?.[0]?.total), 50, "four per-image rewards and one completion bonus are awarded exactly once");
+  const [stereoAchievementRows] = await sql`
+    SELECT id FROM participant_achievements
+    WHERE participant_id = ${new Uuid(participantId)} AND achievement_id = ${new Uuid(stereogramAchievementId)}
+  `;
+  assert.equal(stereoAchievementRows.length, 1, "the completion event unlocks the configured achievement");
+  console.log("progress: stereogram validation, four rewards, completion bonus and achievement passed");
   const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
   const achievementFirst = await repository.recordAchievementEvent(achievementInput, { userId: participantId });
   const firstFixtureLevel = achievementFirst.unlocked.find(item => item.code === "ci_two_level");
@@ -207,13 +262,14 @@ try {
     FROM point_transactions
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
-  assert.equal(Number(balanceRows?.[0]?.balance), 65 + fixtureAchievementRewards);
+  assert.equal(Number(balanceRows?.[0]?.balance), 115 + fixtureAchievementRewards, "stereogram awards include 4×10 plus the +10 completion bonus");
 
   console.log(JSON.stringify({
     integration: "passed",
     fixture: "synthetic participant and game only",
     concurrent_penalties: "one accepted, one rejected; no overspend",
     repeated_game_request: "no duplicate result or reward",
+    stereogram_answers_and_rewards: "four validated answers, one +10 completion bonus and one configured achievement",
     second_same_day_completion: "result accepted, reward not duplicated",
     map_hunt_daily_limit: "first completion awards 20; second same-day completion awards 0",
     regular_wallet_balance: 65 + fixtureAchievementRewards,
@@ -223,6 +279,8 @@ try {
   try {
     const sql = query(driver);
     const participant = new Uuid(participantId);
+    await sql`DELETE FROM stereogram_answer_keys WHERE participant_id = ${participant}`;
+    await sql`DELETE FROM stereogram_answers WHERE participant_id = ${participant}`;
     await sql`DELETE FROM operation_idempotency WHERE participant_id = ${participant}`;
     await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${participant}`;
     await sql`DELETE FROM hint_attempt_state WHERE participant_id = ${participant}`;
@@ -232,6 +290,7 @@ try {
     await sql`DELETE FROM participant_achievements WHERE participant_id = ${participant}`;
     await sql`DELETE FROM achievement_events WHERE participant_id = ${participant}`;
     await sql`DELETE FROM achievements WHERE id = ${new Uuid(achievementId)}`;
+    await sql`DELETE FROM achievements WHERE id = ${new Uuid(stereogramAchievementId)}`;
     await sql`DELETE FROM daily_reward_claims WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`;
     await sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`;
