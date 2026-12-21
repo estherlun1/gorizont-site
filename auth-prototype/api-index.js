@@ -1,5 +1,5 @@
 import { Driver } from "@ydbjs/core";
-import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
+import { getYdbRuntimeClient } from "./ydb-runtime-client.js";
 import { query } from "@ydbjs/query";
 import { createAuthHttpHandler, APP_ROUTE_ALLOWLIST } from "./http-handler.js";
 import { createYdbAppSessionRepository } from "./ydb-app-session-repository.js";
@@ -38,7 +38,6 @@ function allowedOriginsFrom(env) {
 export function createAppApiCloudFunctionHandler({
   DriverClass = Driver,
   queryFactory = query,
-  AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
   sessionRepositoryFactory = createYdbAppSessionRepository,
   economyRepositoryFactory = createYdbEconomyRepository,
   supportRepositoryFactory = createYdbSupportRepository,
@@ -63,13 +62,10 @@ export function createAppApiCloudFunctionHandler({
       return jsonResponse(503, "Сервис сайта временно недоступен.");
     }
 
-    let driver;
     try {
-      const credentialsProvider = new AccessTokenCredentialsProviderClass({ token: iamToken });
-      driver = new DriverClass(connectionString, { credentialsProvider });
-      await driver.ready();
-
-      const sql = queryFactory(driver);
+      const { sql } = await getYdbRuntimeClient({
+        connectionString, accessToken: iamToken, DriverClass, queryFactory,
+      });
       const repository = sessionRepositoryFactory(sql);
       const economyRepository = economyRepositoryFactory(sql);
       const supportRepository = supportRepositoryFactory(sql);
@@ -96,12 +92,6 @@ export function createAppApiCloudFunctionHandler({
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис сайта временно недоступен.");
-    } finally {
-      try {
-        driver?.close();
-      } catch {
-        // Cleanup failures must not expose internal connection details.
-      }
     }
   };
 }

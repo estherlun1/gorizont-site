@@ -1,5 +1,5 @@
 import { Driver } from "@ydbjs/core";
-import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
+import { getYdbRuntimeClient } from "./ydb-runtime-client.js";
 import { query } from "@ydbjs/query";
 import { createAuthHttpHandler, AUTH_ROUTE_ALLOWLIST } from "./http-handler.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
@@ -33,7 +33,6 @@ function allowedOriginsFrom(env) {
 export function createAuthCloudFunctionHandler({
   DriverClass = Driver,
   queryFactory = query,
-  AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
   repositoryFactory = createYdbAuthRepository,
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
@@ -52,13 +51,10 @@ export function createAuthCloudFunctionHandler({
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
     }
 
-    let driver;
     try {
-      const credentialsProvider = new AccessTokenCredentialsProviderClass({ token: iamToken });
-      driver = new DriverClass(connectionString, { credentialsProvider });
-      await driver.ready();
-
-      const sql = queryFactory(driver);
+      const { sql } = await getYdbRuntimeClient({
+        connectionString, accessToken: iamToken, DriverClass, queryFactory,
+      });
       const repository = repositoryFactory(sql);
       const httpHandler = httpHandlerFactory(repository, {
         allowedRoutes: AUTH_ROUTE_ALLOWLIST,
@@ -72,12 +68,6 @@ export function createAuthCloudFunctionHandler({
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
-    } finally {
-      try {
-        driver?.close();
-      } catch {
-        // Cleanup failures must not expose internal connection details.
-      }
     }
   };
 }

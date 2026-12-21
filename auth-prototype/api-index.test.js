@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { CredentialsProvider } from "@ydbjs/auth";
 import { createAppApiCloudFunctionHandler } from "./api-index.js";
 import { APP_ROUTE_ALLOWLIST } from "./http-handler.js";
+import { closeYdbRuntimeClientPool } from "./ydb-runtime-client.js";
 
 const event = {
   version: "1.0",
@@ -20,19 +22,17 @@ const env = {
 
 test("App API initializes only the restricted session repository plus business repositories", async () => {
   const calls = [];
-  class FakeCredentialsProvider {
-    constructor(options) { calls.push(["credentials", options.token]); }
-  }
+  let credentialsProvider = null;
   class FakeDriver {
     constructor(connectionString, options) {
-      calls.push(["driver", connectionString, options.credentialsProvider instanceof FakeCredentialsProvider]);
+      credentialsProvider = options.credentialsProvider;
+      calls.push(["driver", connectionString, options.credentialsProvider instanceof CredentialsProvider]);
     }
     async ready() { calls.push(["ready"]); }
     close() { calls.push(["close"]); }
   }
   const run = createAppApiCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     sessionRepositoryFactory(sql) { calls.push(["sessionRepository", sql]); return { marker: "session" }; },
     economyRepositoryFactory(sql) { calls.push(["economyRepository", sql]); return { marker: "economy" }; },
@@ -56,7 +56,6 @@ test("App API initializes only the restricted session repository plus business r
   const result = await run(event, { token: { access_token: "invocation-iam-token", expires_in: 3600 } });
   assert.equal(result.statusCode, 200);
   assert.deepEqual(calls, [
-    ["credentials", "invocation-iam-token"],
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
     ["ready"],
     ["query", true],
@@ -67,8 +66,9 @@ test("App API initializes only the restricted session repository plus business r
     ["socialRepository", "sql-client"],
     ["avatarUploaderFactory", undefined],
     ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function", ["https://gorizont.example", "https://estherlun1.github.io"]],
-    ["close"],
   ]);
+  assert.equal(await credentialsProvider.getToken(), "invocation-iam-token");
+  closeYdbRuntimeClientPool(FakeDriver);
 });
 
 test("App API does not create a driver when connection settings or IAM token are missing", async () => {
@@ -88,7 +88,6 @@ test("App API does not create a driver when connection settings or IAM token are
 
 test("App API hides YDB connection errors and still closes the driver", async () => {
   let closed = false;
-  class FakeCredentialsProvider {}
   class FakeDriver {
     constructor() {}
     async ready() { throw new Error("sensitive database endpoint and credentials"); }
@@ -96,7 +95,6 @@ test("App API hides YDB connection errors and still closes the driver", async ()
   }
   const run = createAppApiCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
     env,
   });
   const result = await run(event, { token: { access_token: "token" } });
@@ -109,10 +107,8 @@ test("App API hides YDB connection errors and still closes the driver", async ()
 test("App API enables bearer sessions only when the isolated test flag is explicit", async () => {
   let receivedOptions = null;
   class FakeDriver { async ready() {} close() {} }
-  class FakeCredentialsProvider {}
   const run = createAppApiCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
     queryFactory() { return "sql"; },
     sessionRepositoryFactory() { return {}; },
     economyRepositoryFactory() { return {}; },
@@ -129,4 +125,40 @@ test("App API enables bearer sessions only when the isolated test flag is explic
   const result = await run(event, { token: { access_token: "iam-token" } });
   assert.equal(result.statusCode, 200);
   assert.equal(receivedOptions.allowBearerTestSessions, true);
+});
+
+
+test("App API reuses a warm YDB Driver and refreshes the IAM token between invocations", async () => {
+  const calls = [];
+  let provider;
+  class FakeDriver {
+    constructor(connectionString, options) {
+      provider = options.credentialsProvider;
+      calls.push(["driver", connectionString]);
+    }
+    async ready() { calls.push(["ready"]); }
+    close() { calls.push(["close"]); }
+  }
+  const run = createAppApiCloudFunctionHandler({
+    DriverClass: FakeDriver,
+    queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "warm-sql"; },
+    sessionRepositoryFactory(sql) { calls.push(["session", sql]); return {}; },
+    economyRepositoryFactory(sql) { calls.push(["economy", sql]); return {}; },
+    supportRepositoryFactory(sql) { calls.push(["support", sql]); return {}; },
+    notificationsRepositoryFactory(sql) { calls.push(["notifications", sql]); return {}; },
+    socialRepositoryFactory(sql) { calls.push(["social", sql]); return {}; },
+    avatarUploaderFactory() { return async () => ({}); },
+    httpHandlerFactory() { return async () => ({ statusCode: 200, body: "{}" }); },
+    env,
+  });
+
+  await run(event, { token: { access_token: "first-invocation-iam-token-123456789" } });
+  await run(event, { token: { access_token: "second-invocation-iam-token-123456789" } });
+
+  assert.equal(calls.filter(item => item[0] === "driver").length, 1);
+  assert.equal(calls.filter(item => item[0] === "ready").length, 1);
+  assert.equal(calls.filter(item => item[0] === "query").length, 1);
+  assert.equal(calls.filter(item => item[0] === "close").length, 0);
+  assert.equal(await provider.getToken(), "second-invocation-iam-token-123456789");
+  closeYdbRuntimeClientPool(FakeDriver);
 });
