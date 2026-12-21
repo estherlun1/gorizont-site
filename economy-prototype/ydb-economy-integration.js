@@ -109,7 +109,7 @@ try {
   console.log("Concurrent penalty loser:", penaltyFailure?.code ?? "no-code", penaltyFailure?.message ?? String(penaltyFailure));
   const [penaltyBalanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
-    FROM point_transactions
+    FROM point_transactions VIEW idx_point_transactions_participant_created
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
   assert.equal(Number(penaltyBalanceRows?.[0]?.balance), 20, "concurrent penalties must not overspend");
@@ -229,7 +229,7 @@ try {
   `;
   assert.equal(stereoKeyRows[0].length, 4);
   const [stereoLedger] = await sql`
-    SELECT SUM(amount) AS total FROM point_transactions
+    SELECT SUM(amount) AS total FROM point_transactions VIEW idx_point_transactions_participant_created
     WHERE participant_id = ${new Uuid(participantId)} AND transaction_type IN (${ "stereogram_reward" }, ${"stereogram_completion_bonus"})
   `;
   assert.equal(Number(stereoLedger?.[0]?.total), 50, "four per-image rewards and one completion bonus are awarded exactly once");
@@ -259,7 +259,7 @@ try {
   ].reduce((sum, item) => sum + Number(item.reward_points ?? 0), 0);
   const [balanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
-    FROM point_transactions
+    FROM point_transactions VIEW idx_point_transactions_participant_created
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
   `;
   assert.equal(Number(balanceRows?.[0]?.balance), 115 + fixtureAchievementRewards, "stereogram awards include 4×10 plus the +10 completion bonus");
@@ -293,7 +293,13 @@ try {
     await sql`DELETE FROM achievements WHERE id = ${new Uuid(stereogramAchievementId)}`;
     await sql`DELETE FROM daily_reward_claims WHERE participant_id = ${participant}`;
     await sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`;
+    const ledgerRows = await sql`
+      SELECT id FROM point_transactions VIEW idx_point_transactions_participant_created
+      WHERE participant_id = ${participant}
+    `;
+    for (const row of ledgerRows?.[0] ?? []) {
+      await sql`DELETE FROM point_transactions WHERE id = ${row.id}`;
+    }
     await sql`DELETE FROM game_results WHERE participant_id = ${participant}`;
     await sql`DELETE FROM games WHERE id = ${new Uuid(mapGameId)}`;
     await sql`DELETE FROM games WHERE id = ${new Uuid(gameId)}`;
