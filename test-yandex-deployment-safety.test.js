@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
-const [deploy, acl, manifest] = await Promise.all([
+const [deploy, acl, manifest, pushDeploy, pushDispatch] = await Promise.all([
   read(".github/workflows/deploy-yandex-test-stack.yml"),
   read(".github/workflows/apply-ydb-runtime-acl.yml"),
   read("docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"),
+  read(".github/workflows/deploy-yandex-push-worker.yml"),
+  read(".github/workflows/dispatch-yandex-push-delivery.yml"),
 ]);
 
 test("test-stack deployment requires explicit approval and is locked to the test database", () => {
@@ -99,6 +101,33 @@ test("optional Push runtime is isolated from Auth/App and limited to delivery ta
   assert.ok(manifest.includes("| push_delivery_attempts | yes | yes | no |"));
   assert.ok(manifest.includes("The Push runtime must fail `SELECT` on `accounts`, `auth_identity_keys`, `password_reset_requests`, and `nickname_blocklist`."));
 });
+test("private Push worker deployment is test-only, uses the dedicated runtime, and never stores VAPID in function configuration", () => {
+  assert.ok(pushDeploy.includes("gorizont-test"));
+  assert.ok(pushDeploy.includes("PUSH_RUNTIME_SERVICE_ACCOUNT_ID"));
+  assert.ok(pushDeploy.includes("WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(pushDeploy.includes("serverless function deny-unauthenticated-invoke"));
+  assert.ok(pushDeploy.includes("serverless function list-access-bindings"));
+  assert.ok(pushDeploy.includes("functions.functionInvoker"));
+  assert.ok(pushDeploy.includes("--service-account-id \"$PUSH_RUNTIME_SERVICE_ACCOUNT_ID\""));
+  assert.ok(pushDeploy.includes('--environment "YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING"'));
+  assert.ok(!pushDeploy.includes("VAPID_PRIVATE_KEY=$WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(pushDeploy.includes("3670016"));
+  assert.ok(pushDeploy.includes("[deploy-yandex-push-worker]"));
+});
+
+test("Push dispatcher sends the VAPID key only in a private IAM-authenticated HTTPS body", () => {
+  assert.ok(pushDispatch.includes("cron: '2/5 * * * *'"));
+  assert.ok(pushDispatch.includes("[run-yandex-push-delivery]"));
+  assert.ok(pushDispatch.includes("inputs.confirm_push_delivery == true"));
+  assert.ok(pushDispatch.includes("Authorization: Bearer $YC_IAM_TOKEN"));
+  assert.ok(pushDispatch.includes("https://functions.yandexcloud.net/$FUNCTION_ID"));
+  assert.ok(pushDispatch.includes("vapid_private_key:process.env.WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(pushDispatch.includes("trap 'rm -f"));
+  assert.ok(pushDispatch.includes("WEB_PUSH_VAPID_PRIVATE_KEY"));
+  assert.ok(pushDispatch.includes("functions.functionInvoker"));
+  assert.doesNotMatch(pushDispatch, /--environment[^\n]*VAPID_PRIVATE_KEY/);
+});
+
 test("runtime identity impersonation is verified before ACL changes", () => {
   const preflight = acl.indexOf("Preflight runtime identities before any ACL modification");
   const apply = acl.indexOf("Apply additive table-scoped ACL grants");
