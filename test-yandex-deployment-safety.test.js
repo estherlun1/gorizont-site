@@ -116,6 +116,8 @@ test("private Push worker deployment is test-only, uses the dedicated runtime, a
 });
 
 test("Push dispatcher sends the VAPID key only in a private IAM-authenticated HTTPS body", () => {
+  assert.ok(pushDispatch.includes("vars.PUSH_DELIVERY_ENABLED == 'true'"));
+  assert.ok(pushDispatch.includes('node-version: "22"'));
   assert.ok(pushDispatch.includes("cron: '2/5 * * * *'"));
   assert.ok(pushDispatch.includes("[run-yandex-push-delivery]"));
   assert.ok(pushDispatch.includes("inputs.confirm_push_delivery == true"));
