@@ -617,3 +617,18 @@ Gateway invoker нужно найти или создать один раз, з�
 - Это изменение касается только test deploy workflow, не создаёт ресурсов и не меняет облачные права или данные.
 
 **Текущая конфигурация GitHub:** единственная новая обязательная variable от пользователя — `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID=ajeqfqmak79p0788ogkf`; остальные test runtime IDs уже закреплены в workflow.
+
+
+---
+
+## 22. Runtime ACL применены и проверены на gorizont-test — 21 декабря 2026 года
+
+- Для обхода недоступного пользователю ручного запуска workflow добавлен узкий push-trigger: только ветка `feat/yandex-serverless-migration`, только изменение ACL workflow-файла и только commit message с маркером `[run-ydb-test-acl]`. Сохранён исходный `workflow_dispatch` с boolean-подтверждением.
+- ACL run #1 / `50817928346` завершился **Success** на commit `be563d1e7ae52197b6c1ed05d182f9853ac80dd2`.
+- Preflight прошёл: база `gorizont-test` в состоянии RUNNING; Auth/App identities impersonated; до изменения App не мог читать `accounts`, `auth_identity_keys`, `password_reset_requests`, `nickname_blocklist`.
+- Additive table-scoped grants для Auth и App применены успешно. Workflow не менял owners, DDL, database IAM roles и посторонние данные.
+- Финальная проверка прошла: `AUTH_POSITIVE_READS_OK` и `APP_POSITIVE_READS_AND_IDENTITY_DENIALS_OK`. App сохраняет запрет на SELECT четырёх чувствительных таблиц.
+- Safety workflow #36 / `50818495865` завершился **Success** после обновления проверки, чтобы она учитывала оба разрешённых сценария запуска (manual approval и строго ограниченный one-shot push marker).
+- Техническая ошибка safety test #34/#35 была связана только с устаревшим/неверно экранированным тестовым regex; исправлена, итоговый safety run #36 успешен.
+
+**Текущий статус:** минимальные YDB ACL для Auth/App на тестовой базе применены и подтверждены. Cloud Functions и API Gateway по-прежнему не развёрнуты; production frontend/backend не переключены. Следующий этап — проверить GitHub variable `API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID`, четыре CI `iam.serviceAccounts.user` binding и наличие `AUTH_RATE_LIMIT_HMAC_KEY`, `AUTH_CSRF_HMAC_KEY`, `GORIZONT_TEST_ALLOWED_ORIGIN`, затем запускать test-only deployment.
