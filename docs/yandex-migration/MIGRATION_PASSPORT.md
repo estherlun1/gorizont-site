@@ -347,3 +347,43 @@ SHA-256 самого загруженного artifact ZIP: `34a866bb56b1988ba4f
 4. На текущем снимке Cloud Functions и API Gateway не развёрнуты; браузерный тест сайта с Yandex backend не начинался. Supabase остаётся production backend, пользовательские данные не переключались.
 
 **Итог раздела 13:** bucket и avatar upload binding проверены; IAM audit прошёл в ограниченных границах. Runtime identity impersonation и row-level ACL пока не подтверждены. Следующий шаг — получить точную причину отказа impersonation через обновлённый read-only audit; до этого не запускать deployment.
+
+
+---
+
+## 14. Уточнение блокера impersonation и следующий шаг — 21 декабря 2026 года
+
+Снимок после коммитов `6ef5ab6d4b1eec0bb625afbfbfdb7c1669f3baa0` и `31435c7eaaf7dbbdfc35a323459b3ffa07f5f51b`.
+
+### 14.1. Результат повторного read-only аудита
+
+- YDB runtime ACL audit #7 / `50785893897` завершился **Failure**.
+- Чтение effective schema permissions прошло успешно; сбой произошёл только на шаге impersonation.
+- CI identity попыталась получить токены от имени обоих runtime:
+  - Auth: `ajemq3g7s6634k97a231`;
+  - App: `ajepu2gibl0v08v4kvjs`.
+- Для обоих YC CLI вернул ошибку инициализации SDK на операции получения impersonated token. В прежнем выводе фильтр диагностики скрывал полезную часть stderr; коммит `6ef5ab6d4b1eec0bb625afbfbfdb7c1669f3baa0` сужает маскирование, чтобы следующий запуск показал безопасную причину, не раскрывая токен.
+- CI service account, указанный в OIDC workflow: `aje4mdjrgljil3vqn3p0`. Read-only IAM inventory подтвердил на уровне папки роли `storage.configViewer`, `ydb.editor`, `resource-manager.auditor`, `functions.admin`; привязка `iam.serviceAccounts.tokenCreator` на Auth/App runtime в доступном inventory не подтверждена.
+- Наиболее вероятный недостающий доступ — `iam.serviceAccounts.tokenCreator` на каждом конкретном Auth/App service account. Это пока гипотеза, а не подтверждённая причина: точное сообщение YC CLI должно быть получено повторным аудитом после исправления фильтра.
+
+### 14.2. Исправлена документация прав CI
+
+Коммит `31435c7eaaf7dbbdfc35a323459b3ffa07f5f51b` уточняет в `YDB_RUNTIME_ACL_MANIFEST.md`:
+- выдать CI identity `aje4mdjrgljil3vqn3p0` роль `iam.serviceAccounts.tokenCreator` только на двух точных service accounts Auth и App;
+- не выдавать tokenCreator на всю папку/проект;
+- отдельно учитывать `iam.serviceAccounts.user`, необходимую deployment workflow для назначения runtime identity функциям;
+- после impersonation проверить положительные чтения и запрет App SELECT на всех четырёх identity-таблицах.
+
+### 14.3. Что сейчас требуется
+
+Нужна точечная IAM-привязка в Yandex Cloud Console от владельца/администратора облака:
+- субъект: сервисный аккаунт CI `aje4mdjrgljil3vqn3p0`;
+- роль: `iam.serviceAccounts.tokenCreator`;
+- ресурс: Auth runtime `ajemq3g7s6634k97a231`;
+- повторить ту же точечную привязку на App runtime `ajepu2gibl0v08v4kvjs`.
+
+Это не меняет YDB ACL и не даёт CI права читать пользовательские данные от имени App без последующего отдельного ACL grant. Не выдавать роль на папку и не выдавать `admin`.
+
+После добавления привязок следующий read-only audit должен подтвердить impersonation и фактические таблицы. Только после успешной проверки можно запускать gated workflow применения ACL, затем отдельный gated deploy test stack.
+
+**Текущий статус:** YDB схема и её effective permissions читаются; Auth/App impersonation не работает; table ACL не применялись; Cloud Functions/API Gateway не развёрнуты; production и пользовательские данные не затронуты.
