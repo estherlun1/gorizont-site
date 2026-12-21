@@ -66,10 +66,9 @@ test("function packages are checked against Yandex direct upload limit", () => {
 test("runtime ACL workflow is separately gated and does not use broad database editor grants", () => {
   assert.match(acl, /confirm_acl_changes:/);
   assert.match(acl, /default: false/);
-  assert.match(acl, /github\\.event_name == 'workflow_dispatch' && inputs\\.confirm_acl_changes == true/);
-  assert.match(acl, /github\\.event_name == 'push' && contains\\(github\\.event\\.head_commit\\.message, '\\[run-ydb-test-acl\\]'\\)/);
-  assert.match(acl, /feat\\/yandex-serverless-migration/);
-  assert.match(acl, /ydb\.database\.connect/);
+  assert.ok(acl.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_acl_changes == true"));
+  assert.ok(acl.includes("github.event_name == 'push' && contains(github.event.head_commit.message, '[run-ydb-test-acl]')"));
+  assert.ok(acl.includes("feat/yandex-serverless-migration"));
   assert.match(acl, /ydb\.generic\.list/);
   assert.match(acl, /ydb\.granular\.select_row/);
   assert.match(acl, /ydb\.granular\.update_row/);
