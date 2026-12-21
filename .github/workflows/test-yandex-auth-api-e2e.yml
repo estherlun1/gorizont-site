@@ -71,19 +71,19 @@ jobs:
           DB_PATH="/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp"
           INDEX_NAME="idx_point_transactions_participant_created"
           SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-          if ! printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME"; then
-            if ! "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \\
-              table query execute --type scheme \\
+          if ! printf '%s\n' "$SCHEMA" | grep -Fq "$INDEX_NAME"; then
+            if ! "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \
+              table query execute --type scheme \
               --file ../database/ydb/schema/012_point_transactions_participant_index.yql; then
               SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-              printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
+              printf '%s\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
                 echo "::error::Could not create or verify participant ledger index."
                 exit 1
               }
             fi
           fi
           SCHEMA="$("$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" scheme describe "$DB_PATH/point_transactions")"
-          printf '%s\\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
+          printf '%s\n' "$SCHEMA" | grep -Fq "$INDEX_NAME" || {
             echo "::error::Participant ledger index is missing after schema step."
             exit 1
           }
