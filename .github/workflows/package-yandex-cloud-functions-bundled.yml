@@ -52,7 +52,7 @@ jobs:
       - name: Install pinned esbuild
         run: npm install --prefix "$RUNNER_TEMP/esbuild" --ignore-scripts --no-audit --no-fund esbuild@0.25.12
 
-      - name: Bundle Auth and App API entrypoints
+      - name: Bundle Auth, App API and Avatar entrypoints
         shell: bash
         run: |
           set -euo pipefail
@@ -90,18 +90,19 @@ jobs:
           sha256sum dist-bundled/*.zip | tee dist-bundled/SHA256SUMS.txt
           echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
           echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
-          echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)
+          echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)"
           {
             echo "## Compact Yandex Cloud Functions bundles"
             echo
             echo "These archives contain a bundled Node.js 22 entrypoint and a minimal package.json."
             echo "No credentials or runtime secrets are included."
-            echo "Both handler modules were imported successfully before packaging."
+            echo "All three handler modules were imported successfully before packaging."
             echo
             cat dist-bundled/SHA256SUMS.txt
             echo
             echo "Auth ZIP bytes: $(stat -c %s dist-bundled/gorizont-auth-function-bundled.zip)"
             echo "App API ZIP bytes: $(stat -c %s dist-bundled/gorizont-app-api-function-bundled.zip)"
+            echo "Avatar ZIP bytes: $(stat -c %s dist-bundled/gorizont-avatar-function-bundled.zip)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload compact bundles
