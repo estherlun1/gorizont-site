@@ -302,7 +302,7 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
-    async recordAchievementEvent(input, principal) {
+    async recordAchievementEvent(input, principal, { suppressReward = false } = {}) {
       requireKey(input.eventKey);
       const allowedEvents = new Set([
         "backpack_completed", "backpack_forbidden_attempt", "map_item_found", "map_run_completed",
@@ -378,7 +378,8 @@ export function createYdbEconomyRepository(sql) {
             `);
             const earnedId = new Uuid(String(existing?.id ?? randomUUID()));
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
-              const amount = Number(rewards[level - 1] ?? achievementRewardPoints);
+              const configuredAmount = Number(rewards[level - 1] ?? achievementRewardPoints);
+              const amount = suppressReward ? 0 : configuredAmount;
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
               if (amount > 0) {
                 await tx`
@@ -651,6 +652,143 @@ export function createYdbEconomyRepository(sql) {
       return { success: true, balance, winter_test_balance, transactions };
     },
 
+    async stereogramProgress(_input = {}, principal) {
+      const participantId = requirePrincipal(principal);
+      return runSerializable(sql, async tx => {
+        await getParticipantAccess(tx, participantId);
+        const result = await tx`
+          SELECT image_number FROM stereogram_answer_keys
+          WHERE participant_id = ${participantId}
+          ORDER BY image_number
+        `;
+        const completedImages = (result?.[0] ?? []).map(row => Number(row.image_number));
+        return {
+          success: true,
+          completed_images: completedImages,
+          completed_count: completedImages.length,
+          all_completed: completedImages.length === 4,
+        };
+      });
+    },
+
+    async submitStereogramAnswer(input, principal) {
+      const participantId = requirePrincipal(principal);
+      const imageNumber = Number(input?.image_number);
+      const answer = typeof input?.answer === "string" ? input.answer.trim() : "";
+      const correctAnswers = {
+        1: "Логотип Горизонта",
+        2: "Логотип Горизонта",
+        3: "Медведь",
+        4: "Волк",
+      };
+      const allowedAnswers = ["Логотип Горизонта", "Медведь", "Волк", "Костёр"];
+      if (!Number.isInteger(imageNumber) || imageNumber < 1 || imageNumber > 4 ||
+          !allowedAnswers.includes(answer)) {
+        const error = new Error("Проверь номер картинки и выбранный ответ.");
+        error.code = "INVALID_STEREOGRAM_ANSWER";
+        throw error;
+      }
+      const expected = correctAnswers[imageNumber];
+      const now = new Date();
+      const outcome = await runSerializable(sql, async tx => {
+        const access = await getParticipantAccess(tx, participantId);
+        const previous = firstRow(await tx`
+          SELECT answer_id FROM stereogram_answer_keys
+          WHERE participant_id = ${participantId} AND image_number = ${imageNumber}
+          LIMIT 1
+        `);
+        const currentRows = await tx`
+          SELECT image_number FROM stereogram_answer_keys
+          WHERE participant_id = ${participantId}
+        `;
+        const completedImages = (currentRows?.[0] ?? []).map(row => Number(row.image_number));
+        if (previous) {
+          return {
+            status: "already_answered",
+            correct_answer: expected,
+            completed_count: completedImages.length,
+            all_completed: completedImages.length === 4,
+            completion_bonus_awarded: false,
+          };
+        }
+        if (answer !== expected) {
+          return {
+            status: "incorrect",
+            completed_count: completedImages.length,
+            all_completed: completedImages.length === 4,
+          };
+        }
+
+        const answerId = new Uuid(randomUUID());
+        await tx`
+          INSERT INTO stereogram_answers (id, participant_id, image_number, answer, created_at)
+          VALUES (${answerId}, ${participantId}, ${imageNumber}, ${answer}, ${now})
+        `;
+        await tx`
+          INSERT INTO stereogram_answer_keys (participant_id, image_number, answer_id, created_at)
+          VALUES (${participantId}, ${imageNumber}, ${answerId}, ${now})
+        `;
+        await tx`
+          INSERT INTO point_transactions
+            (id, participant_id, amount, transaction_type, description, idempotency_key, created_by, created_at, wallet_type)
+          VALUES
+            (${new Uuid(randomUUID())}, ${participantId}, ${10}, ${"stereogram_reward"},
+             ${"Награда за стереокартинку №" + imageNumber},
+             ${"stereogram:" + String(participantId) + ":" + imageNumber}, NULL, ${now}, ${access.walletType})
+        `;
+
+        const afterRows = await tx`
+          SELECT image_number FROM stereogram_answer_keys
+          WHERE participant_id = ${participantId}
+        `;
+        const afterImages = (afterRows?.[0] ?? []).map(row => Number(row.image_number));
+        const allCompleted = afterImages.length === 4;
+        let completionBonusAwarded = false;
+        if (allCompleted) {
+          const completionKey = String(participantId);
+          const previousBonus = firstRow(await tx`
+            SELECT idempotency_key FROM operation_idempotency
+            WHERE scope = ${"stereogram_completion"} AND idempotency_key = ${completionKey}
+            LIMIT 1
+          `);
+          if (!previousBonus) {
+            await tx`
+              INSERT INTO point_transactions
+                (id, participant_id, amount, transaction_type, description, idempotency_key, created_by, created_at, wallet_type)
+              VALUES
+                (${new Uuid(randomUUID())}, ${participantId}, ${10}, ${"stereogram_completion_bonus"},
+                 ${"Бонус за все четыре разгаданные стереокартинки"},
+                 ${"stereogram-completion:" + completionKey}, NULL, ${now}, ${access.walletType})
+            `;
+            await tx`
+              INSERT INTO operation_idempotency
+                (scope, idempotency_key, participant_id, operation_type, result_payload, created_at)
+              VALUES
+                (${"stereogram_completion"}, ${completionKey}, ${participantId},
+                 ${"stereogram_completion_bonus"}, ${JSON.stringify({ points_awarded: 10 })}, ${now})
+            `;
+            completionBonusAwarded = true;
+          }
+        }
+        return {
+          status: "correct",
+          correct_answer: expected,
+          completed_count: afterImages.length,
+          all_completed: allCompleted,
+          points_awarded: 10,
+          completion_bonus_awarded: completionBonusAwarded,
+        };
+      });
+
+      if (outcome.all_completed) {
+        const achievement = await this.recordAchievementEvent({
+          event: "stereogram_completed",
+          eventKey: "stereogram-completed:" + String(participantId),
+        }, principal, { suppressReward: true });
+        outcome.unlocked = achievement.unlocked ?? [];
+      }
+      return outcome;
+    },
     async listOwnTransactions(_input = {}, principal) {
       const participantId = requirePrincipal(principal);
       const participant = firstRow(await sql`
