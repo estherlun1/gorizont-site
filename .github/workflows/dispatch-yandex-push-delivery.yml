@@ -28,9 +28,12 @@ jobs:
   dispatch:
     name: Invoke the private Yandex push worker
     if: >-
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.confirm_push_delivery == true) ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-yandex-push-delivery]'))
+      vars.PUSH_DELIVERY_ENABLED == 'true' &&
+      (
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_push_delivery == true) ||
+        (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-yandex-push-delivery]'))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -54,6 +57,11 @@ jobs:
             exit 1
           }
           echo "::add-mask::$WEB_PUSH_VAPID_PRIVATE_KEY"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Exchange GitHub OIDC token for Yandex IAM
         id: yandex-iam
