@@ -90,7 +90,7 @@ test("Auth function hides YDB connection errors and still closes the driver", as
     DriverClass: FakeDriver,
     env,
   });
-  const result = await run(event, { token: { access_token: "token" } });
+  const result = await run(event, { token: { access_token: "invocation-iam-token-for-error-test-123456789" } });
   assert.equal(result.statusCode, 503);
   assert.equal(closed, true);
   assert.equal(result.body.includes("sensitive"), false);
@@ -110,7 +110,7 @@ test("Auth function enables bearer sessions only when the isolated test flag is 
     },
     env: { ...env, AUTH_ALLOW_BEARER_TEST_SESSIONS: "true" },
   });
-  const result = await run(event, { token: { access_token: "iam-token" } });
+  const result = await run(event, { token: { access_token: "iam-token-for-test-123456789" } });
   assert.equal(result.statusCode, 200);
   assert.equal(receivedOptions.allowBearerTestSessions, true);
 });

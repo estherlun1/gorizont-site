@@ -54,19 +54,22 @@ export async function getYdbRuntimeClient({
     const credentialsProvider = new InvocationTokenCredentialsProvider();
     credentialsProvider.setToken(accessToken);
     const driver = new DriverClass(connectionString, { credentialsProvider });
-    try {
-      const sql = queryFactory(driver);
-      state = {
-        driver,
-        credentialsProvider,
-        sql,
-        ready: Promise.resolve().then(() => driver.ready()),
-      };
-      pool.set(connectionString, state);
-    } catch (error) {
-      try { driver.close?.(); } catch { /* Best-effort constructor cleanup. */ }
+    state = {
+      driver,
+      credentialsProvider,
+      sql: null,
+      ready: null,
+    };
+    state.ready = Promise.resolve().then(async () => {
+      await driver.ready();
+      state.sql = queryFactory(driver);
+      return state;
+    }).catch(error => {
+      if (pool.get(connectionString) === state) pool.delete(connectionString);
+      try { driver.close?.(); } catch { /* Best-effort broken-driver cleanup. */ }
       throw error;
-    }
+    });
+    pool.set(connectionString, state);
   }
 
   // All invocations of a given function use the same runtime service account.
