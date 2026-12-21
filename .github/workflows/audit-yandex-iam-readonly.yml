@@ -24,6 +24,7 @@ jobs:
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
       GITHUB_SERVICE_ACCOUNT_ID: aje4mdjrgljil3vqn3p0
+      API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
     steps:
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
@@ -62,11 +63,19 @@ jobs:
             echo "::warning::Could not list service accounts with the current IAM permissions."
           fi
 
-          echo "=== Runtime service-account metadata and who may attach/use them (read-only) ==="
-          for SERVICE_ACCOUNT_ID in \
-            ajemq3g7s6634k97a231 \
-            ajepu2gibl0v08v4kvjs \
-            aje56djkuam467nvcdjs; do
+          echo "=== Runtime and API Gateway invoker service-account metadata/use (read-only) ==="
+          SERVICE_ACCOUNT_IDS=(
+            ajemq3g7s6634k97a231
+            ajepu2gibl0v08v4kvjs
+            aje56djkuam467nvcdjs
+          )
+          if [[ -n "${API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID:-}" ]]; then
+            echo "Configured API Gateway invoker: $API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID"
+            SERVICE_ACCOUNT_IDS+=("$API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID")
+          else
+            echo "::warning::GitHub variable API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID is empty."
+          fi
+          for SERVICE_ACCOUNT_ID in "${SERVICE_ACCOUNT_IDS[@]}"; do
             echo "--- Service account $SERVICE_ACCOUNT_ID ---"
             if "${YC[@]}" iam service-account get "$SERVICE_ACCOUNT_ID" --format json \
               | jq '{id, name, description, folder_id}'; then
