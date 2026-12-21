@@ -53,9 +53,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for item in AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID AVATAR_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID AUTH_ALLOWED_ORIGINS AUTH_RATE_LIMIT_HMAC_KEY AUTH_CSRF_HMAC_KEY; do
-            [[ -n "${!item:-}" ]] || { echo "::error::Missing repository variable: $item"; exit 1; }
+          for item in AUTH_RUNTIME_SERVICE_ACCOUNT_ID APP_API_RUNTIME_SERVICE_ACCOUNT_ID AVATAR_RUNTIME_SERVICE_ACCOUNT_ID API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID; do
+            [[ -n "${!item:-}" ]] || { echo "::error::Missing deployment identity setting: $item"; exit 1; }
           done
+          [[ -n "$AUTH_ALLOWED_ORIGINS" ]] || {
+            echo "::error::Missing GitHub Actions Repository Variable: GORIZONT_TEST_ALLOWED_ORIGIN."
+            exit 1
+          }
+          [[ -n "$AUTH_RATE_LIMIT_HMAC_KEY" ]] || {
+            echo "::error::Missing GitHub Actions Repository Secret: AUTH_RATE_LIMIT_HMAC_KEY."
+            exit 1
+          }
+          [[ -n "$AUTH_CSRF_HMAC_KEY" ]] || {
+            echo "::error::Missing GitHub Actions Repository Secret: AUTH_CSRF_HMAC_KEY."
+            exit 1
+          }
           [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp"* ]] || exit 1
           [[ "$AUTH_ALLOWED_ORIGINS" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "::error::GORIZONT_TEST_ALLOWED_ORIGIN must be one HTTPS origin without a path."; exit 1; }
           [[ ${#AUTH_RATE_LIMIT_HMAC_KEY} -ge 32 && ${#AUTH_CSRF_HMAC_KEY} -ge 32 ]] || { echo "::error::Both HMAC GitHub secrets must be at least 32 bytes."; exit 1; }
