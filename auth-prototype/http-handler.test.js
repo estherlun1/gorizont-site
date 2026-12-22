@@ -138,6 +138,8 @@ test("login sets two HttpOnly cookies and never returns raw session tokens", asy
   assert.equal(result.statusCode, 200);
   assert.equal(payload.success, true);
   assert.equal(payload.participant.id, USER_ID);
+  assert.equal(payload.session_id, undefined);
+  assert.equal(payload.user_id, undefined);
   assert.ok(payload.csrf_token);
   assert.equal(payload.session, undefined);
   assert.equal(payload.access_token, undefined);
