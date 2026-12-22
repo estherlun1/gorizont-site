@@ -63,6 +63,7 @@ export function createAuthCloudFunctionHandler({
       const httpHandler = httpHandlerFactory(repository, {
         allowedRoutes: AUTH_ROUTE_ALLOWLIST,
         allowedOrigins,
+        allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
         rateLimitSecret,
         csrfSecret,
       });
