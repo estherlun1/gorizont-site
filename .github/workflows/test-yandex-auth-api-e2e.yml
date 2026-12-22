@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Push runs are restricted above to this E2E workflow and its synthetic test script. [test-yandex-auth-api-e2e]
+  # Repeat live bearer-session, achievement-index and wallet verification on the just-published test stack. [test-yandex-auth-api-e2e]
   e2e:
     name: Register, login, refresh and logout through live Yandex API
     if: >-
