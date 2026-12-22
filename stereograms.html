@@ -93,15 +93,18 @@ function isRetryableStereogramError(error){
  const status=Number(error?.status||0);
  return error?.code==="API_TIMEOUT"||!status||status===408||status===429||status>=500;
 }
-async function submitStereogramAnswerWithRetry(imageNumber,selected){
+async function withStereogramRetry(action){
  const delays=[450,1200,2500];
  for(let attempt=0;;attempt++){
-  try{return await api.submitStereogramAnswer(imageNumber,selected);}
+  try{return await action();}
   catch(error){
    if(!isRetryableStereogramError(error)||attempt>=delays.length)throw error;
    await new Promise(resolve=>window.setTimeout(resolve,delays[attempt]));
   }
  }
+}
+async function submitStereogramAnswerWithRetry(imageNumber,selected){
+ return withStereogramRetry(()=>api.submitStereogramAnswer(imageNumber,selected));
 }
 
 function renderCompleted(tile,imageNumber,message="Уже отгадано! Награда за эту картинку получена."){
@@ -114,10 +117,10 @@ function renderCompleted(tile,imageNumber,message="Уже отгадано! На
 
 async function answerYandex(tile,button,imageNumber,selected){
  let user;
- try{user=await api.me();}
+ try{user=await withStereogramRetry(()=>api.me());}
  catch(error){
   tile.querySelectorAll(".answer").forEach(b=>b.disabled=false);
-  setStatus(tile,"Чтобы отвечать и получать горизонтики, сначала войди в аккаунт на главной странице.","error");
+  setStatus(tile,Number(error?.status)===401?"Сессия завершилась. Войди в аккаунт на главной странице и повтори ответ.":"Сервер временно не ответил. Ответ не потерян — повтори попытку чуть позже.","error");
   return;
  }
  if(!user?.participant){
@@ -135,7 +138,7 @@ async function answerYandex(tile,button,imageNumber,selected){
  async function secretAchievementIsUnlocked(result){
   if((result.unlocked||[]).some(item=>item.code==="stereograms_master"))return true;
   try{
-   const state=await api.myAchievements();
+   const state=await withStereogramRetry(()=>api.myAchievements());
    return (state.achievements||[]).some(item=>item.name==="Тайна глубины"&&item.unlocked===true);
   }catch(error){
    console.warn("Could not verify the secret stereogram achievement:",error);
@@ -187,9 +190,9 @@ document.querySelectorAll(".tile").forEach(tile=>{
 
 async function restoreProgress(){
  try{
-  const user=await api.me();
+  const user=await withStereogramRetry(()=>api.me());
   if(!user?.participant)return;
-  const progress=await api.stereogramProgress();
+  const progress=await withStereogramRetry(()=>api.stereogramProgress());
   for(const imageNumber of progress.completed_images||[]){
    const tile=document.querySelector('.tile[data-image="'+imageNumber+'"]');
    if(tile)renderCompleted(tile,imageNumber,progress.all_completed?
