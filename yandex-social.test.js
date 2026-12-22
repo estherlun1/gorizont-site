@@ -61,12 +61,14 @@ test("friends are loaded only when the friends tab is opened", async () => {
   assert.doesNotMatch(source, /Promise\.all\(\[loadAchievements\(\),\s*loadFriends\(\)\]\)/);
 });
 
-test("achievement event tracker retries only transient failures with the same key", async () => {
+test("achievement event tracker retries transient failures and preserves a durable account-scoped queue", async () => {
   const source = await readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8");
   assert.match(source, /function isRetryable\(error\)/);
-  assert.match(source, /const delays = \[350, 900\]/);
+  assert.match(source, /const RETRY_DELAYS = \[350, 900, 1800, 3500, 7000\]/);
   assert.match(source, /api\.recordAchievementEvent\(job\.event, job\.key\)/);
-  assert.match(source, /Reuse the same event key/);
+  assert.match(source, /stable event key makes every retry safe/);
+  assert.match(source, /gorizont-yandex-achievement-queue-v1/);
+  assert.match(source, /Never send a queued achievement under a different account/);
 });
 
 
