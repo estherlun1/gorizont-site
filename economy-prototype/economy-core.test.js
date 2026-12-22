@@ -58,7 +58,9 @@ test("regular and winter wallets are never mixed", () => {
 test("penalty cannot exceed policy maximum or available balance", () => {
   assert.deepEqual(validatePenalty(25, 30), { valid: true, balanceAfter: 5 });
   assert.deepEqual(validatePenalty(31, 30), { valid: false, reason: "INSUFFICIENT_FUNDS" });
-  assert.deepEqual(validatePenalty(101, 1000), { valid: false, reason: "INVALID_AMOUNT" });
+  assert.deepEqual(validatePenalty(150, 200), { valid: true, balanceAfter: 50 });
+  assert.deepEqual(validatePenalty(1000, 1200), { valid: true, balanceAfter: 200 });
+  assert.deepEqual(validatePenalty(1001, 2000), { valid: false, reason: "INVALID_AMOUNT" });
 });
 
 test("achievement progress can cross multiple configured levels once", () => {
