@@ -13,8 +13,8 @@ const [html, legacyAdminHtml, apiClient, handler, authRepository, economyReposit
 ]);
 
 test("legacy admin URL redirects to the Yandex-only test admin", () => {
-  assert.match(legacyAdminHtml, /http-equiv="refresh"[^>]*admin-yandex\\.html/);
-  assert.match(legacyAdminHtml, /location\\.replace\\(new URL\\("\.\\/admin-yandex\\.html"/);
+  assert.ok(legacyAdminHtml.includes('http-equiv="refresh" content="0;url=./admin-yandex.html"'));
+  assert.ok(legacyAdminHtml.includes('location.replace(new URL("./admin-yandex.html", location.href).toString());'));
   assert.doesNotMatch(legacyAdminHtml, /createClient|SUPABASE_URL|supabase/i);
 });
 
