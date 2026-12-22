@@ -119,3 +119,37 @@ test("achievement event reads progress and earned achievements in batches", asyn
     call.queryText.includes("FROM achievement_progress") &&
     call.queryText.includes("achievement_id =")).length, 0);
 });
+
+
+test("own wallet balance and recent history are fetched concurrently", async () => {
+  let active = 0;
+  let peak = 0;
+  const calls = [];
+  const sql = async (strings) => {
+    const queryText = strings.join(" ");
+    calls.push(queryText);
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    active -= 1;
+    if (queryText.includes("FROM participants")) return result([{ status: "active" }]);
+    if (queryText.includes("GROUP BY wallet_type")) {
+      return result([{ wallet_type: "regular", balance: 120 }, { wallet_type: "winter_test", balance: 5 }]);
+    }
+    if (queryText.includes("LIMIT 200")) {
+      return result([{ id: "00000000-0000-4000-8000-000000000003", amount: 20,
+        wallet_type: "regular", transaction_type: "game_reward",
+        description: "Награда", created_at: new Date() }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  };
+  sql.begin = async (_options, callback) => callback(sql);
+  const repository = createYdbEconomyRepository(sql);
+  const response = await repository.listOwnTransactions({}, { userId: PARTICIPANT_ID });
+
+  assert.equal(response.balance, 120);
+  assert.equal(response.winter_test_balance, 5);
+  assert.equal(response.transactions.length, 1);
+  assert.equal(calls.length, 3);
+  assert.equal(peak, 3);
+});
