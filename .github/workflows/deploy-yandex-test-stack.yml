@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Republishes the isolated gorizont-test stack with the explicit browser bearer-session contract [deploy-yandex-test-stack].
+# Refresh isolated gorizont-test stack with participant-scoped achievement indexes [deploy-yandex-test-stack].
 
 on:
   workflow_dispatch:
