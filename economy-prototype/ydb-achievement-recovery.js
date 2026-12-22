@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Driver } from "@ydbjs/core";
 import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
