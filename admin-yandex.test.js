@@ -65,7 +65,7 @@ test("admin participant and history response fields match repository output", ()
     assert.ok(economyRepository.includes(field), "economy repository provides " + field);
     assert.ok(html.includes(field), "admin page consumes " + field);
   }
-  assert.match(html, /p\.balance==null\?"Баланс: открой историю"/);
+  assert.match(html, /Нажми «История» для просмотра баланса/);
   assert.match(html, /\["admin","creator"\]\.includes\(currentStaff\?\.role\)/);
   assert.match(economyRepository, /balance: null, winter_test_balance: null/);
   for (const field of ["transactions", "created_at", "transaction_type", "description", "wallet_type"]) {
@@ -110,11 +110,11 @@ test("admin actions can adjust staff accounts and manually correct participant n
   const scriptStart = html.indexOf('<script type="module">');
   const scriptEnd = html.indexOf("</script>", scriptStart);
   const source = html.slice(scriptStart, scriptEnd);
-  assert.doesNotMatch(source, /if\\(!p\\.is_admin\\)\\{actions\\.append/);
-  assert.match(source, /actions\\.append\\(actionForm\\(p,"award","Начислить"\\),actionForm\\(p,"penalty","Списать"\\),nicknameEditor\\(p\\)\\)/);
-  assert.match(source, /amount\\.max="1000"/);
-  assert.match(source, /function nicknameEditor\\(p\\)/);
-  assert.match(source, /api\\.adminUpdateParticipantNickname\\(/);
+  assert.doesNotMatch(source, /if\s*\(\s*!p\.is_admin/);
+  assert.match(source, /actions\.append\(actionForm\(p,"award","Начислить"\),actionForm\(p,"penalty","Списать"\),nicknameEditor\(p\)\)/);
+  assert.match(source, /amount\.max="1000"/);
+  assert.match(source, /function nicknameEditor\(p\)/);
+  assert.match(source, /api\.adminUpdateParticipantNickname\(/);
   assert.match(source, /Исправление некорректного ника/);
 });
 
