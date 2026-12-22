@@ -24,3 +24,10 @@ test("game reward message understands legacy snake_case response and duplicate d
     /сегодня ты уже получил/,
   );
 });
+
+test("game reward and hint paths retry transient failures without replacing the idempotency key", () => {
+  assert.match(source, /function retryWithSameKey\(action\)/);
+  assert.match(source, /api\.completeDailyGame\(gameSlug, score, itemIds, idempotencyKey\)/);
+  assert.match(source, /api\.useGameHint\(gameSlug, attemptId, hintNumber, idempotencyKey\)/);
+  assert.match(source, /const delays = \[450, 1200\]/);
+});
