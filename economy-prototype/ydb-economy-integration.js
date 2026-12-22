@@ -298,7 +298,7 @@ try {
       WHERE participant_id = ${participant}
     `;
     for (const row of ledgerRows?.[0] ?? []) {
-      await sql`DELETE FROM point_transactions WHERE id = ${row.id}`;
+      await sql`DELETE FROM point_transactions WHERE id = ${new Uuid(String(row.id))}`;
     }
     await sql`DELETE FROM game_results WHERE participant_id = ${participant}`;
     await sql`DELETE FROM games WHERE id = ${new Uuid(mapGameId)}`;
