@@ -14,6 +14,7 @@ function achievementDiagnosticsEnabled() {
 async function measureAchievementStage(stage, callback) {
   if (!achievementDiagnosticsEnabled()) return callback();
   const startedAt = Date.now();
+  process.stdout.write("[ACH_DIAG] stage=" + stage + " state=start\\n");
   try {
     const result = await callback();
     process.stdout.write("[ACH_DIAG] stage=" + stage + " status=ok elapsed_ms=" +
