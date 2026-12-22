@@ -34,8 +34,10 @@ test("Yandex achievement tracker keeps game events and does not load Supabase", 
   assert.doesNotMatch(source, /supabase|createClient\s*\(|SUPABASE_KEY/i);
   assert.ok(source.includes('track("map_run_completed")'));
   assert.ok(source.includes('track("fires_button_clicked")'));
+  assert.match(source, /gorizont:map-hunt-completed/);
+  assert.match(source, /camp-hotspot-fire/);
   assert.ok(source.includes('api.recordAchievementEvent(job.event, job.key)'));
-  assert.ok(source.includes("window.GorizontAchievements = { track }"));
+  assert.ok(source.includes("window.GorizontAchievements = Object.freeze({ track })"));
 });
 
 test("own achievements use a stable two-column card grid", async () => {
@@ -125,7 +127,7 @@ test("Yandex achievement tracker persists event keys and retries transient serve
   assert.match(tracker, /gorizont-yandex-achievement-queue-v1/);
   assert.match(tracker, /window\.localStorage/);
   assert.match(tracker, /RETRY_DELAYS = \[350, 900, 1800, 3500, 7000\]/);
-  assert.match(tracker, /same idempotency key makes every retry safe/);
+  assert.match(tracker, /stable event key makes every retry safe/);
   assert.match(tracker, /Never send a queued achievement under a different account/);
   assert.match(tracker, /window\.addEventListener\("online", retryStoredQueue\)/);
 });
