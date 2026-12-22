@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Publishes latest test/yandex-full-site with warm YDB driver pooling and invocation-scoped IAM refresh.
+# Publishes only the reviewed migration branch to isolated gorizont-test; production is never targeted.
 
 on:
   workflow_dispatch:
