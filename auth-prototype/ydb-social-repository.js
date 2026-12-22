@@ -73,14 +73,19 @@ async function participantById(tx, id) {
 }
 
 async function mapRequests(sql, requestRows, personColumn) {
-  const result = [];
-  for (const request of requestRows) {
-    const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
-    const person = firstRow(await sql`
-      SELECT id, nickname, full_name, avatar_url
-      FROM participants WHERE id = ${uuid(personId)} LIMIT 1
-    `);
-    result.push({
+  if (!requestRows.length) return [];
+  const personIds = [...new Set(requestRows.map(request =>
+    asId(personColumn === "sender_id" ? request.sender_id : request.recipient_id),
+  ).filter(Boolean))].map(value => new Uuid(value));
+  const peopleResult = await sql`
+    SELECT id, nickname, full_name, avatar_url
+    FROM participants WHERE id IN ${personIds}
+  `;
+  const peopleById = new Map(rows(peopleResult).map(person => [asId(person.id), person]));
+  return requestRows.map(request => {
+    const personId = asId(personColumn === "sender_id" ? request.sender_id : request.recipient_id);
+    const person = peopleById.get(personId);
+    return {
       id: asId(request.id),
       sender_id: asId(request.sender_id),
       recipient_id: asId(request.recipient_id),
@@ -89,9 +94,8 @@ async function mapRequests(sql, requestRows, personColumn) {
         id: asId(person.id), nickname: asText(person.nickname),
         full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
       } : null,
-    });
-  }
-  return result;
+    };
+  });
 }
 
 export function createYdbSocialRepository(sql) {
