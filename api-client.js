@@ -377,6 +377,16 @@ export function createApiClient({
 
     async siteAccess() { return rawRequest("/site/access"); },
     async adminParticipants() { return rawRequest("/admin/participants"); },
+    async adminUpdateParticipantNickname(details) {
+      return rawRequest("/auth/admin/update-participant-nickname", {
+        method: "POST",
+        body: {
+          participant_id: details.participant_id ?? details.participantId,
+          nickname: details.nickname,
+          reason: details.reason,
+        },
+      });
+    },
     async adminSetParticipantRole(participantId, accessRole) {
       return rawRequest("/admin/participants/role", { method: "POST", body: { participant_id: participantId, access_role: accessRole } });
     },
