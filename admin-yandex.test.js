@@ -106,7 +106,9 @@ test("Yandex admin page renders and processes the Auth password reset queue", ()
 });
 
 test("admin session restoration reports transient errors without clearing saved authentication", () => {
-  const moduleSource = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i)?.[1] ?? "";
+  const scriptStart = html.indexOf('<script type="module">');
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  const moduleSource = html.slice(scriptStart, scriptEnd);
   assert.match(moduleSource, /async function restoreSession\(\)/);
   assert.match(moduleSource, /Данные входа сохранены/);
   assert.match(moduleSource, /if\(err\?\.status===401\)/);
@@ -114,7 +116,9 @@ test("admin session restoration reports transient errors without clearing saved 
 });
 
 test("admin dashboard loads participants and site mode independently", () => {
-  const moduleSource = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i)?.[1] ?? "";
+  const scriptStart = html.indexOf('<script type="module">');
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  const moduleSource = html.slice(scriptStart, scriptEnd);
   assert.match(moduleSource, /Promise\.allSettled\(\[/);
   assert.match(moduleSource, /peopleResult\.status==="fulfilled"/);
   assert.match(moduleSource, /modeResult\.status==="fulfilled"/);
