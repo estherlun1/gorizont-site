@@ -2,6 +2,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # OIDC subject for test/yandex-full-site uses immutable GitHub owner/repository IDs.
 # The pre-deploy suite covers reward idempotency, social refreshes, auth hot paths and achievement event delivery.
 # This deployment also verifies the tracker bridge and the YDB-backed wallet fast paths.
+# Current test release also covers protected admin nickname edits, larger adjustments, and verified achievement repair.
 
 on:
   workflow_dispatch:
