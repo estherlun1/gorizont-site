@@ -338,12 +338,8 @@ export function createYdbEconomyRepository(sql) {
                   ${input.eventKey}, ${"{}"}, ${now})
         `;
 
-        const defs = await tx`
-          SELECT id, code, name, reward_points, criteria, icon_path
-          FROM achievements WHERE is_active = true
-        `;
         const unlocked = [];
-        for (const achievement of defs?.[0] ?? []) {
+        for (const achievement of matchingAchievements) {
           const achievementId = String(achievement.id);
           const achievementCode = achievement.code;
           const achievementName = achievement.name;
