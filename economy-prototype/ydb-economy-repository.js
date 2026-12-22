@@ -324,10 +324,11 @@ export function createYdbEconomyRepository(sql) {
       // them before opening the serializable write transaction: scanning the
       // full achievements table inside a transaction made the event endpoint
       // exceed the App API deadline in the live Yandex test stack.
-      const definitionRows = rows(await sql`
+      const definitionResult = await sql`
         SELECT id, code, name, reward_points, criteria, icon_path
         FROM achievements WHERE is_active = true
-      `);
+      `;
+      const definitionRows = definitionResult?.[0] ?? [];
       const matchingAchievements = definitionRows.filter(achievement => {
         const value = achievement.criteria instanceof Uint8Array
           ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
