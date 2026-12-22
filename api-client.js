@@ -154,8 +154,9 @@ export function createApiClient({
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-    if (response.status === 401 && retryAuth && path !== "/auth/login" &&
-        path !== "/auth/register" && path !== "/auth/refresh") {
+    const canAttemptRefresh = !testSessionMode || Boolean(testSession);
+    if (response.status === 401 && canAttemptRefresh && retryAuth &&
+        path !== "/auth/login" && path !== "/auth/register" && path !== "/auth/refresh") {
       await refreshSession();
       return rawRequest(path, { method: upperMethod, body, headers, retryAuth: false });
     }
@@ -202,8 +203,14 @@ export function createApiClient({
         return payload;
       })().catch(error => {
         csrfToken = null;
-        clearTestSession();
-        notifyAuthChange(null);
+        // A temporary outage, rate limit, CORS failure or server error must
+        // never erase a still-valid refresh credential from the browser.
+        // Clear the local session only after the refresh endpoint explicitly
+        // rejects that credential as unauthorized.
+        if (error?.status === 401) {
+          clearTestSession();
+          notifyAuthChange(null);
+        }
         throw error;
       }).finally(() => {
         refreshPromise = null;
