@@ -115,7 +115,7 @@ test("admin actions can adjust staff accounts and manually correct participant n
   assert.match(source, /amount\\.max="1000"/);
   assert.match(source, /function nicknameEditor\\(p\\)/);
   assert.match(source, /api\\.adminUpdateParticipantNickname\\(/);
-  assert.match(source, /admin_correction/);
+  assert.match(source, /Исправление некорректного ника/);
 });
 
 test("admin point adjustments retry transient failures using the same request payload", () => {
