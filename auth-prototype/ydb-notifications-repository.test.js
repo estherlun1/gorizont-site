@@ -53,6 +53,7 @@ test("unread count uses one user-scoped count query without loading notification
   assert.deepEqual(response, { success: true, unread_count: 7 });
   assert.equal(mock.calls.length, 1);
   assert.ok(mock.calls[0].values.some(value => String(value) === USER_ID));
+  assert.match(mock.calls[0].queryText, /VIEW idx_notifications_user_read_created/);
 });
 
 test("marking one notification read only updates a matching owned notification", async () => {
@@ -73,7 +74,7 @@ test("marking one notification read only updates a matching owned notification",
 
 test("mark all read is scoped to the current account and skips empty updates", async () => {
   const mock = createMockSql(queryText => {
-    if (queryText.includes("SELECT id FROM notifications VIEW idx_notifications_user_created")) return result([]);
+    if (queryText.includes("SELECT id FROM notifications VIEW idx_notifications_user_read_created")) return result([]);
     throw new Error("No update should be issued for an empty unread set");
   });
   const repository = createYdbNotificationsRepository(mock.sql);
