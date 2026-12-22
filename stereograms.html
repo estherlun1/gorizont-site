@@ -90,8 +90,6 @@ function setStatus(tile,message,kind=""){const el=tile.querySelector(".answer-st
 const correctAnswers={1:"Логотип Горизонта",2:"Логотип Горизонта",3:"Медведь",4:"Волк"};
 // This branch is Yandex-only. Do not fall back to Supabase if a storage flag
 // has not been initialized yet or the page was opened directly.
-const yandexPreview = true;
-
 function isRetryableStereogramError(error){
  const status=Number(error?.status||0);
  return error?.code==="API_TIMEOUT"||!status||status===408||status===429||status>=500;
@@ -105,16 +103,6 @@ async function submitStereogramAnswerWithRetry(imageNumber,selected){
    await new Promise(resolve=>window.setTimeout(resolve,delays[attempt]));
   }
  }
-}
-
-const SUPABASE_URL="https://jrvukdqqrmfjbtskrayy.supabase.co";
-const SUPABASE_KEY="sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-let supabasePromise=null;
-async function getSupabase(){
- if(!supabasePromise){
-  supabasePromise=import("https://esm.sh/@supabase/supabase-js@2").then(({createClient})=>createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:"gorizont-auth-session"}}));
- }
- return supabasePromise;
 }
 
 function renderCompleted(tile,imageNumber,message="Уже отгадано! Награда за эту картинку получена."){
@@ -179,40 +167,6 @@ async function answerYandex(tile,button,imageNumber,selected){
  window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
 }
 
-async function answerSupabase(tile,button,imageNumber,selected){
- const buttons=[...tile.querySelectorAll(".answer")];
- const supabase=await getSupabase();
- const {data:{session},error:sessionError}=await supabase.auth.getSession();
- if(sessionError)throw sessionError;
- if(!session?.user){
-  buttons.forEach(b=>b.disabled=false);
-  setStatus(tile,"Чтобы отвечать и получать горизонтики, сначала войди в аккаунт на главной странице.","error");
-  return;
- }
- const {data,error}=await supabase.rpc("submit_stereogram_answer",{p_image_number:imageNumber,p_answer:selected});
- if(error)throw error;
- if(data.status==="incorrect"){
-  button.classList.add("wrong");
-  buttons.forEach(b=>{if(b!==button)b.disabled=false;});
-  setStatus(tile,"Не совсем! Попробуй ещё раз.","error");
-  return;
- }
- if(data.status==="already_answered"){
-  const message=data.all_completed?"Картинка уже отгадана. Все четыре ответа засчитаны!":"Эта картинка уже отгадана — награда за неё была получена ранее.";
-  button.classList.add("correct");
-  setStatus(tile,message,"success");
-  return;
- }
-  button.classList.add("correct");
-  buttons.forEach(b=>b.disabled=true);
-  if(data.all_completed){
-   setStatus(tile,"Верно! +10 горизонтиков. Все четыре картинки отгаданы — достижение «Тайна глубины» и ещё +10 горизонтиков!","success");
-  }else{
-   setStatus(tile,"Верно! +10 горизонтиков. Отгадано картинок: "+data.completed_count+" из 4.","success");
-  }
-  window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
-}
-
 async function answer(tile,button){
  const imageNumber=Number(tile.dataset.image);
  const selected=button.dataset.answer;
@@ -220,8 +174,7 @@ async function answer(tile,button){
  buttons.forEach(b=>b.disabled=true);
  setStatus(tile,"Проверяем ответ…");
  try{
-  if(yandexPreview)await answerYandex(tile,button,imageNumber,selected);
-  else await answerSupabase(tile,button,imageNumber,selected);
+  await answerYandex(tile,button,imageNumber,selected);
  }catch(error){
   console.error("Stereogram answer:",error);
   buttons.forEach(b=>b.disabled=false);
@@ -234,30 +187,18 @@ document.querySelectorAll(".tile").forEach(tile=>{
 });
 
 async function restoreProgress(){
- if(yandexPreview){
-  try{
-   const user=await api.me();
-   if(!user?.participant)return;
-   const progress=await api.stereogramProgress();
-   for(const imageNumber of progress.completed_images||[]){
-    const tile=document.querySelector('.tile[data-image="'+imageNumber+'"]');
-    if(tile)renderCompleted(tile,imageNumber,progress.all_completed?
-      "Уже отгадано! Все четыре картинки и бонус за набор получены.":
-      "Уже отгадано! Награда за эту картинку получена.");
-   }
-  }catch(error){
-   console.warn("Yandex stereogram progress unavailable:",error);
+ try{
+  const user=await api.me();
+  if(!user?.participant)return;
+  const progress=await api.stereogramProgress();
+  for(const imageNumber of progress.completed_images||[]){
+   const tile=document.querySelector('.tile[data-image="'+imageNumber+'"]');
+   if(tile)renderCompleted(tile,imageNumber,progress.all_completed?
+    "Уже отгадано! Все четыре картинки и бонус за набор получены.":
+    "Уже отгадано! Награда за эту картинку получена.");
   }
-  return;
- }
- const supabase=await getSupabase();
- const {data:{session}}=await supabase.auth.getSession();
- if(!session?.user)return;
- const {data,error}=await supabase.from("stereogram_answers").select("image_number").eq("participant_id",session.user.id);
- if(error){console.warn("Stereogram progress unavailable:",error);return;}
- for(const row of data||[]){
-  const tile=document.querySelector('.tile[data-image="'+row.image_number+'"]');
-  if(tile)renderCompleted(tile,Number(row.image_number),"Уже отгадано! Награда за эту картинку получена.");
+ }catch(error){
+  console.warn("Yandex stereogram progress unavailable:",error);
  }
 }
 restoreProgress();
