@@ -785,3 +785,26 @@ test("completeDailyGame sends the same caller-supplied idempotency key", async (
   assert.ok(request);
   assert.equal(JSON.parse(request.options.body).idempotency_key, "stable-map-reward-key-123456");
 });
+
+
+test("simultaneous auth/me checks share one network request", async () => {
+  let calls = 0;
+  let release;
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    fetchImpl: async () => {
+      calls += 1;
+      await new Promise(resolve => { release = resolve; });
+      return jsonResponse(200, { user: { participant: { id: "participant-1" } } });
+    },
+  });
+
+  const first = api.me();
+  const second = api.me();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a.participant.id, "participant-1");
+  assert.equal(b.participant.id, "participant-1");
+});
