@@ -1,5 +1,5 @@
 import { Driver } from "@ydbjs/core";
-import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
+import { MetadataCredentialsProvider } from "@ydbjs/auth/metadata";
 import { query } from "@ydbjs/query";
 import { createYdbRuntimeClientManager } from "./ydb-runtime-client.js";
 import { createAuthHttpHandler, APP_ROUTE_ALLOWLIST } from "./http-handler.js";
@@ -39,7 +39,7 @@ function allowedOriginsFrom(env) {
 export function createAppApiCloudFunctionHandler({
   DriverClass = Driver,
   queryFactory = query,
-  AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
+  MetadataCredentialsProviderClass = MetadataCredentialsProvider,
   sessionRepositoryFactory = createYdbAppSessionRepository,
   economyRepositoryFactory = createYdbEconomyRepository,
   supportRepositoryFactory = createYdbSupportRepository,
@@ -54,7 +54,7 @@ export function createAppApiCloudFunctionHandler({
   const withYdbClient = createYdbRuntimeClientManager({
     DriverClass,
     queryFactory,
-    AccessTokenCredentialsProviderClass,
+    MetadataCredentialsProviderClass,
   });
 
   return async function appApiCloudFunctionHandler(event, context) {
@@ -72,11 +72,7 @@ export function createAppApiCloudFunctionHandler({
     }
 
     try {
-      return await withYdbClient({
-        connectionString,
-        accessToken: iamToken,
-        expiresInSeconds: context?.token?.expires_in,
-      }, async sql => {
+      return await withYdbClient({ connectionString }, async sql => {
         const repository = sessionRepositoryFactory(sql);
         const economyRepository = economyRepositoryFactory(sql);
         const supportRepository = supportRepositoryFactory(sql);
