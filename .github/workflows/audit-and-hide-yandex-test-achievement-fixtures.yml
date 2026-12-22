@@ -1,0 +1,132 @@
+name: Audit and hide synthetic Yandex test achievement fixtures
+
+on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - ".github/workflows/audit-and-hide-yandex-test-achievement-fixtures.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-ydb-catalog-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-and-hide-fixtures:
+    name: Audit achievement catalog in isolated gorizont-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+
+      - name: Exchange GitHub OIDC token for Yandex IAM
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI was not found."; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+
+      - name: Inspect, deactivate exact CI fixtures and report live catalog
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ -n "$YC_IAM_TOKEN" ]] || { echo "::error::Missing Yandex IAM token."; exit 1; }
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          [[ "$(jq -r '.status' "$RUNNER_TEMP/ydb.json")" == "RUNNING" ]] || { echo "::error::gorizont-test is not RUNNING."; exit 1; }
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          YDB=(ydb --endpoint "$ENDPOINT" --database "$DB_PATH")
+
+          echo "=== Exact synthetic fixture rows before cleanup ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT id, code, name, description, is_active FROM achievements WHERE code IN ("ci_two_level", "ci_stereogram_depth");' \
+            | tee "$RUNNER_TEMP/fixture-before.txt"
+
+          echo "=== Existing progress/unlock references to those exact fixture codes ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS progress_rows FROM achievement_progress WHERE achievement_id IN (SELECT id FROM achievements WHERE code IN ("ci_two_level", "ci_stereogram_depth"));' \
+            | tee "$RUNNER_TEMP/fixture-progress.txt"
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS unlocked_rows FROM participant_achievements WHERE achievement_id IN (SELECT id FROM achievements WHERE code IN ("ci_two_level", "ci_stereogram_depth"));' \
+            | tee "$RUNNER_TEMP/fixture-unlocks.txt"
+
+          echo "=== Deactivate only rows matching the exact test fixture codes, names and synthetic descriptions ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'UPDATE achievements SET is_active = false WHERE (code = "ci_two_level" AND name = "CI Two Level" AND description = "Synthetic achievement") OR (code = "ci_stereogram_depth" AND name = "Тайна глубины" AND description = "Синтетическое достижение для проверки стереокартинок.");'
+
+          echo "=== Verify those fixture rows are no longer active ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT code, name, is_active FROM achievements WHERE code IN ("ci_two_level", "ci_stereogram_depth");' \
+            | tee "$RUNNER_TEMP/fixture-after.txt"
+
+          echo "=== Current active achievement catalog: code, name, reward, event criteria ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT code, name, description, reward_points, criteria FROM achievements WHERE is_active = true ORDER BY sort_order;' \
+            | tee "$RUNNER_TEMP/active-catalog.txt"
+
+          echo "=== Achievement events and progress for username lunni (counts only) ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS event_count FROM achievement_events WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni");' \
+            | tee "$RUNNER_TEMP/user-event-count.txt"
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS progress_count FROM achievement_progress WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni");' \
+            | tee "$RUNNER_TEMP/user-progress-count.txt"
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS unlocked_count FROM participant_achievements WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni");' \
+            | tee "$RUNNER_TEMP/user-unlocked-count.txt"
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT wallet_type, SUM(amount) AS balance FROM point_transactions WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") GROUP BY wallet_type;' \
+            | tee "$RUNNER_TEMP/user-wallet.txt"
+
+          {
+            echo "## Yandex test achievement catalog audit"
+            echo
+            echo "Target: isolated gorizont-test only."
+            echo
+            echo "### Synthetic fixture rows before cleanup"
+            cat "$RUNNER_TEMP/fixture-before.txt"
+            echo
+            echo "### Existing progress and unlock references"
+            cat "$RUNNER_TEMP/fixture-progress.txt"
+            cat "$RUNNER_TEMP/fixture-unlocks.txt"
+            echo
+            echo "### Fixture state after cleanup"
+            cat "$RUNNER_TEMP/fixture-after.txt"
+            echo
+            echo "### Active catalog and trigger criteria"
+            cat "$RUNNER_TEMP/active-catalog.txt"
+            echo
+            echo "### Participant event/progress/unlock counts and wallet totals"
+            cat "$RUNNER_TEMP/user-event-count.txt"
+            cat "$RUNNER_TEMP/user-progress-count.txt"
+            cat "$RUNNER_TEMP/user-unlocked-count.txt"
+            cat "$RUNNER_TEMP/user-wallet.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
