@@ -45,8 +45,8 @@ test("achievement definitions are filtered before opening the serializable write
     }
     if (queryText.includes("SELECT mode FROM site_access_settings")) return result();
     if (queryText.includes("SELECT role, is_active FROM staff_profiles")) return result();
-    if (queryText.includes("SELECT progress, level FROM achievement_progress")) return result();
-    if (queryText.includes("SELECT id FROM participant_achievements")) return result();
+    if (queryText.includes("FROM achievement_progress")) return result();
+    if (queryText.includes("FROM participant_achievements")) return result();
     if (queryText.includes("INSERT INTO achievement_event_keys")) return result();
     if (queryText.includes("INSERT INTO achievement_events")) return result();
     if (queryText.includes("UPSERT INTO achievement_progress")) return result();
