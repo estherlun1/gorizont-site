@@ -1,0 +1,36 @@
+name: Test Yandex session recovery and admin UI
+
+on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - "api-client.js"
+      - "api-client.test.js"
+      - "auth-ui-yandex.js"
+      - "auth-ui-yandex.test.js"
+      - "admin-yandex.html"
+      - "admin-yandex.test.js"
+      - ".github/workflows/test-yandex-session-recovery.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test-session-recovery:
+    name: Verify session persistence and admin recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test session persistence, refresh recovery and admin page
+        run: node --test api-client.test.js auth-ui-yandex.test.js admin-yandex.test.js
