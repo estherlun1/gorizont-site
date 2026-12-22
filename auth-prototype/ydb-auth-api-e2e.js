@@ -332,6 +332,7 @@ try {
     LIMIT 1
   `;
   assert.equal(persistedAchievementEvent?.[0]?.length ?? 0, 1, "Achievement event must be persisted in YDB.");
+  console.log("progress: achievement event is persisted in YDB");
   console.log("progress: authenticated achievement event write and YDB persistence passed");
 
   const supportBefore = await request("/api/v1/support/requests", { testSession });
