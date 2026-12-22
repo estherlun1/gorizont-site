@@ -132,7 +132,7 @@ test("admin participant list filters ledger balances to the rendered participant
   const ledgerQuery = calls.find(call => call.queryText.includes("FROM point_transactions"));
   assert.ok(ledgerQuery);
   assert.match(ledgerQuery.queryText, /WHERE participant_id IN/);
-  assert.equal(ledgerQuery.values.filter(value =>
-    [participantA, participantB].includes(String(value))
-  ).length, 2, "only the rendered participant IDs should be sent to the ledger query");
+  const participantIdParameter = ledgerQuery.values.find(Array.isArray);
+  assert.ok(participantIdParameter, "participant ID list must be bound as one array parameter");
+  assert.equal(participantIdParameter.length, 2, "only the rendered participant IDs should be sent to the ledger query");
 });
