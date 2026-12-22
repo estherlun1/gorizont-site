@@ -45,6 +45,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/password-reset-requests", ["POST"]],
   ["/auth/admin/password-reset-requests", ["GET", "POST"]],
   ["/auth/update-nickname", ["POST"]],
+  ["/auth/admin/update-participant-nickname", ["POST"]],
   ["/economy/daily-game", ["POST"]],
   ["/economy/me/transactions", ["GET"]],
   ["/economy/stereograms/progress", ["GET"]],
@@ -93,6 +94,7 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/password-reset-requests",
   "/auth/admin/password-reset-requests",
   "/auth/update-nickname",
+  "/auth/admin/update-participant-nickname",
 ]);
 
 // Avatar upload remains deferred until the dedicated Object Storage Function is deployed.
@@ -456,6 +458,13 @@ export function createAuthHttpHandler(repository, options = {}) {
         await enforceRateLimit("socialWrite", { userId: identity.user_id });
         const result = await repository.updateOwnNickname(body, identity.user_id);
         return response(200, result, origin, allowedOrigins);
+      }
+      if (path === "/auth/admin/update-participant-nickname") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
+        return response(200, await repository.adminUpdateParticipantNickname(
+          body, identity.user_id,
+        ), origin, allowedOrigins);
       }
       if (path === "/auth/change-password") {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
