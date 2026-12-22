@@ -431,14 +431,16 @@ export function createYdbEconomyRepository(sql) {
       if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
         const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
       }
-      const peopleResult = await sql`
+      const [peopleResult, staffResult] = await Promise.all([
+        sql`
         SELECT id, full_name, nickname, username, status, access_role,
                must_change_password, temporary_password_expires_at
         FROM participants ORDER BY full_name LIMIT 1000
-      `;
-      const staffResult = await sql`
+      `,
+        sql`
         SELECT user_id, role, is_active FROM staff_profiles
-      `;
+      `,
+      ]);
       const staffRows = staffResult?.[0] ?? [];
       const privileged = new Map(staffRows
         .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
