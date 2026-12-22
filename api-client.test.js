@@ -808,3 +808,26 @@ test("simultaneous auth/me checks share one network request", async () => {
   assert.equal(a.participant.id, "participant-1");
   assert.equal(b.participant.id, "participant-1");
 });
+
+
+test("achievement event client sends the YDB event and stable idempotency key", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-achievement-token-123456" });
+      }
+      return jsonResponse(200, { success: true, unlocked: [] });
+    },
+  });
+
+  await api.recordAchievementEvent("map_run_completed", "stable-map-achievement-event-123456");
+  const request = calls.find(call => call.url.endsWith("/economy/achievement"));
+  assert.ok(request);
+  assert.equal(request.options.method, "POST");
+  assert.deepEqual(JSON.parse(request.options.body), {
+    event: "map_run_completed",
+    event_key: "stable-map-achievement-event-123456",
+  });
+});
