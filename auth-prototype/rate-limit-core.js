@@ -112,7 +112,9 @@ export function createRateLimiter(repository, secret, now = () => new Date()) {
       const nowMs = current instanceof Date ? current.getTime() : new Date(current).getTime();
       if (!Number.isFinite(nowMs)) throw new TypeError("Invalid rate-limit clock");
 
-      for (const policy of policies) {
+      // Username and IP buckets are independent keys. Consume both in
+      // parallel so a login is not delayed by two serial YDB round trips.
+      const checks = await Promise.all(policies.map(async policy => {
         const subject = requireValue(values[policy.key], policy.key);
         const windowStartMs = Math.floor(nowMs / policy.windowMs) * policy.windowMs;
         const windowStart = new Date(windowStartMs);
@@ -125,6 +127,9 @@ export function createRateLimiter(repository, secret, now = () => new Date()) {
         if (!Number.isInteger(count) || count < 1) {
           throw Object.assign(new Error("Сервис авторизации временно недоступен."), { statusCode: 503 });
         }
+        return { count, policy, windowStartMs };
+      }));
+      for (const { count, policy, windowStartMs } of checks) {
         if (count > policy.limit) {
           const retryAfter = Math.max(1, Math.ceil((windowStartMs + policy.windowMs - nowMs) / 1000));
           throw rateLimitError(retryAfter);
