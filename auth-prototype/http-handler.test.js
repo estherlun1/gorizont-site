@@ -59,6 +59,8 @@ test("answers credentialed CORS preflight only for configured origins", async ()
   assert.equal(allowed.headers["access-control-allow-origin"], ALLOWED_ORIGIN);
   assert.equal(allowed.headers["access-control-allow-credentials"], "true");
   assert.match(allowed.headers["access-control-allow-headers"], /X-CSRF-Token/);
+  assert.match(allowed.headers["access-control-allow-headers"], /Authorization/);
+  assert.match(allowed.headers["access-control-allow-headers"], /X-Gorizont-Refresh-Token/);
   assert.match(allowed.headers["access-control-allow-methods"], /PATCH/);
   const denied = await handler(event("OPTIONS", "/auth/login", undefined, { Origin: "https://attacker.example" }));
   assert.equal(denied.statusCode, 403);
