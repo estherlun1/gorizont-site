@@ -319,6 +319,25 @@ export function createYdbEconomyRepository(sql) {
       }
       const participantId = requirePrincipal(principal);
       const now = new Date();
+
+      // Achievement definitions are read-only configuration. Fetch and filter
+      // them before opening the serializable write transaction: scanning the
+      // full achievements table inside a transaction made the event endpoint
+      // exceed the App API deadline in the live Yandex test stack.
+      const definitionRows = rows(await sql`
+        SELECT id, code, name, reward_points, criteria, icon_path
+        FROM achievements WHERE is_active = true
+      `);
+      const matchingAchievements = definitionRows.filter(achievement => {
+        const value = achievement.criteria instanceof Uint8Array
+          ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
+        let criteria = value;
+        if (typeof value === "string") {
+          try { criteria = JSON.parse(value); } catch { criteria = null; }
+        }
+        return criteria?.event === input.event;
+      });
+
       return runSerializable(sql, async (tx) => {
         const previous = firstRow(await tx`
           SELECT event_type FROM achievement_event_keys
