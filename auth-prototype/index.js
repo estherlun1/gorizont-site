@@ -44,7 +44,9 @@ export function createAuthCloudFunctionHandler({
     DriverClass,
     queryFactory,
     AccessTokenCredentialsProviderClass,
-  });  return async function authCloudFunctionHandler(event, context) {
+  });
+
+  return async function authCloudFunctionHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
     const rateLimitSecret = env.AUTH_RATE_LIMIT_HMAC_KEY;
     const csrfSecret = env.AUTH_CSRF_HMAC_KEY;
@@ -64,25 +66,19 @@ export function createAuthCloudFunctionHandler({
         accessToken: iamToken,
         expiresInSeconds: context?.token?.expires_in,
       }, async sql => {
-              const repository = repositoryFactory(sql);
-              const httpHandler = httpHandlerFactory(repository, {
-                allowedRoutes: AUTH_ROUTE_ALLOWLIST,
-                allowedOrigins,
-                allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
-                rateLimitSecret,
-                csrfSecret,
-              });
-                return await httpHandler(event, context);
+        const repository = repositoryFactory(sql);
+        const httpHandler = httpHandlerFactory(repository, {
+          allowedRoutes: AUTH_ROUTE_ALLOWLIST,
+          allowedOrigins,
+          allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
+          rateLimitSecret,
+          csrfSecret,
+        });
+          return await httpHandler(event, context);
       });
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
-    } finally {
-      try {
-        driver?.close();
-      } catch {
-        // Cleanup failures must not expose internal connection details.
-      }
     }
   };
 }
