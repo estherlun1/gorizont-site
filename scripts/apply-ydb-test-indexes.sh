@@ -41,7 +41,7 @@ drop_index_if_present() {
   "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
     scheme describe "$YDB_DATABASE_PATH/$table" > "$schema_file"
   if grep -Fq "$index" "$schema_file"; then
-    printf 'ALTER TABLE %s DROP INDEX %s;\\n' "$table" "$index" > "$ddl_file"
+    printf 'ALTER TABLE %s DROP INDEX %s;\n' "$table" "$index" > "$ddl_file"
     "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
       table query execute --type scheme --file "$ddl_file"
     echo "DROPPED: $table.$index (unused hot-path write index)"
