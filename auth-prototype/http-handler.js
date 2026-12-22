@@ -352,8 +352,10 @@ export function createAuthHttpHandler(repository, options = {}) {
         const result = await loginWithLegacyBcrypt(body, repository);
         // Temporary-password accounts must change their password before a session is issued.
         if (!result.session) return response(200, result, origin, allowedOrigins);
-        const identity = await validateAccessToken(result.session.access_token, repository);
-        const csrfToken = createCsrfToken(identity.session_id, csrfSecret);
+        // loginWithLegacyBcrypt has just persisted this newly generated
+        // token pair successfully. Use its internal session ID directly for
+        // the CSRF token instead of issuing an immediate redundant YDB read.
+        const csrfToken = createCsrfToken(result.session.session_id, csrfSecret);
         const loginPayload = {
           success: true,
           message: result.message,
