@@ -568,8 +568,15 @@ import { api } from "./api-client.js";
     try {
       const user = await api.me();
       if (user?.participant || user?.staff) showProfile(user);
-    } catch {
-      api.clearLocalAuthState();
+      else api.clearLocalAuthState();
+    } catch (error) {
+      // A transient network/server failure must not be mistaken for an expired login.
+      // Clear local auth UI only when the backend explicitly rejects the session.
+      if (error?.status === 401 || error?.status === 403) {
+        api.clearLocalAuthState();
+      } else {
+        console.warn("Yandex session restore failed temporarily; preserving the current UI state.", error);
+      }
     }
   }
 
