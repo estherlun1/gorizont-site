@@ -15,7 +15,7 @@ const bridge = {
 
 window.GorizontAchievements = bridge;
 
-import("./achievement-tracker-yandex.js?v=20261222-event-bridge")
+import("./achievement-tracker-yandex.js?v=20261222-durable-queue")
   .then(() => {
     const loaded = window.GorizontAchievements;
     if (!loaded || loaded === bridge || typeof loaded.track !== "function") {
