@@ -210,7 +210,7 @@ try {
   ]);
 
   const secretDefinitions = rows(await sql`
-    SELECT code, name, criteria
+    SELECT id, code, name, criteria
     FROM achievements
     WHERE is_active = true AND is_secret = true
     ORDER BY sort_order
