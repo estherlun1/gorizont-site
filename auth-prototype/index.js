@@ -70,7 +70,7 @@ export function createAuthCloudFunctionHandler({
           rateLimitSecret,
           csrfSecret,
         });
-          return await httpHandler(event, context);
+        return await httpHandler(event, context);
       });
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
