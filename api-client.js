@@ -109,7 +109,7 @@ export function createApiClient({
 
   async function requestFetch(...args) {
     try {
-      return await requestFetch(...args);
+      return await fetchImpl(...args);
     } catch (error) {
       if (error?.name === "TimeoutError" || error?.name === "AbortError" ||
           /signal timed out|operation was aborted due to timeout/i.test(String(error?.message || ""))) {
