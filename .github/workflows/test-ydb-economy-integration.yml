@@ -129,6 +129,7 @@ jobs:
         env:
           YDB_CONNECTION_STRING: ${{ steps.db.outputs.connection_string }}
           YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+          GORIZONT_YDB_DIAGNOSTICS: "true"
         run: |
           set -euo pipefail
           echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
