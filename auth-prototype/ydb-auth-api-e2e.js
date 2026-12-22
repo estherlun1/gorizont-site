@@ -43,11 +43,10 @@ function textValue(value) {
 }
 
 async function request(path, {
-  method = "GET", body, cookie, csrfToken, testSession, extraHeaders = {},
+  method = "GET", body, csrfToken, testSession, extraHeaders = {},
 } = {}) {
   const headers = { Origin: allowedOrigin, ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (cookie) headers.Cookie = cookie;
   if (testSession) {
     headers.Authorization = "Bearer " + testSession.access_token;
     headers["X-Gorizont-Refresh-Token"] = testSession.refresh_token;
@@ -71,23 +70,6 @@ async function request(path, {
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { /* retain raw response for diagnostics */ }
   return { response, data, raw };
-}
-
-function cookiesFrom(response) {
-  const rawCookies = typeof response.headers.getSetCookie === "function"
-    ? response.headers.getSetCookie()
-    : [response.headers.get("set-cookie") ?? ""];
-  const pairs = [];
-  for (const raw of rawCookies) {
-    for (const match of raw.matchAll(/(__Host-gorizont_(?:access|refresh)=[^;,\s]+)/g)) {
-      pairs.push(match[1]);
-    }
-  }
-  const access = pairs.find(value => value.startsWith("__Host-gorizont_access="));
-  const refresh = pairs.find(value => value.startsWith("__Host-gorizont_refresh="));
-  assert.ok(access, "Auth response must set the access cookie.");
-  assert.ok(refresh, "Auth response must set the refresh cookie.");
-  return [access, refresh].join("; ");
 }
 
 async function findSyntheticAccountId() {
@@ -185,12 +167,11 @@ try {
   assert.equal(login.data?.success, true);
   assert.equal(login.data?.participant?.id, syntheticUserId);
   assert.equal(typeof login.data?.csrf_token, "string");
-  let cookie = cookiesFrom(login.response);
   let csrfToken = login.data.csrf_token;
   assert.ok(login.data?.test_session?.access_token, "Yandex test login must return an isolated bearer session.");
   assert.ok(login.data?.test_session?.refresh_token, "Yandex test login must return an isolated refresh token.");
   let testSession = login.data.test_session;
-  console.log("progress: login issued secure cookies and isolated browser bearer session");
+  console.log("progress: login issued the isolated browser bearer session");
 
   async function assertBrowserPreflight(path, method) {
     const preflight = await fetch(gatewayBaseUrl + path, {
@@ -238,22 +219,22 @@ try {
   csrfToken = browserCsrf.data.csrf_token;
   console.log("progress: bearer-only session survives page navigation without cookies");
 
-  const me = await request("/api/v1/auth/me", { cookie });
+  const me = await request("/api/v1/auth/me", { testSession });
   assert.equal(me.response.status, 200, "Authenticated /auth/me must return HTTP 200: " + me.raw);
   assert.equal(me.data?.success, true);
   assert.equal(me.data?.user?.participant?.id, syntheticUserId);
   assert.equal(me.data?.user?.participant?.username, username);
-  console.log("progress: authenticated profile lookup passed");
+  console.log("progress: bearer-authenticated profile lookup passed");
 
   // A browser reload loses the in-memory CSRF token. Verify that the client can
   // retrieve a fresh one through the public Auth allowlist and Gateway route.
-  const csrf = await request("/api/v1/auth/csrf", { cookie });
+  const csrf = await request("/api/v1/auth/csrf", { testSession });
   assert.equal(csrf.response.status, 200, "CSRF token endpoint must return HTTP 200: " + csrf.raw);
   assert.equal(csrf.data?.success, true);
   assert.equal(typeof csrf.data?.csrf_token, "string");
   assert.ok(csrf.data.csrf_token.length >= 16);
   csrfToken = csrf.data.csrf_token;
-  console.log("progress: CSRF token restore after page reload passed");
+  console.log("progress: CSRF token restore after page reload through bearer session passed");
 
   const appProfile = await request("/api/v1/profile/me", { testSession });
   assert.equal(appProfile.response.status, 200, "App API profile must return HTTP 200: " + appProfile.raw);
@@ -422,7 +403,7 @@ try {
   const afterRefresh = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterRefresh.response.status, 200, "Rotated session must remain valid: " + afterRefresh.raw);
   assert.equal(afterRefresh.data?.user?.participant?.id, syntheticUserId);
-  console.log("progress: refresh rotation and new cookie pair passed");
+  console.log("progress: refresh rotation and new bearer token pair passed");
 
   const logout = await request("/api/v1/auth/logout", {
     method: "POST",
@@ -441,7 +422,7 @@ try {
     integration: "passed",
     target: "gorizont-test",
     registration: "passed",
-    login_and_secure_cookies: "passed",
+    login_and_browser_bearer_session: "passed",
     authenticated_profile: "passed",
     csrf_restore: "passed",
     app_api_economy_notifications_social_support: "passed",
