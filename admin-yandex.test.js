@@ -65,6 +65,8 @@ test("admin participant and history response fields match repository output", ()
     assert.ok(economyRepository.includes(field), "economy repository provides " + field);
     assert.ok(html.includes(field), "admin page consumes " + field);
   }
+  assert.match(html, /p\.balance==null\?"Баланс: открой историю"/);
+  assert.match(economyRepository, /balance: null, winter_test_balance: null/);
   for (const field of ["transactions", "created_at", "transaction_type", "description", "wallet_type"]) {
     assert.ok(economyRepository.includes(field), "economy repository provides history field " + field);
     assert.ok(html.includes(field), "admin page consumes history field " + field);
