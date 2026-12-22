@@ -17,8 +17,11 @@ import { api } from "./api-client.js";
   }
 
   function resultMessage(result) {
-    if (result?.status === "awarded" || Number(result?.points_awarded) > 0) {
-      return "Отлично! Тебе начислено " + Number(result.points_awarded) + " горизонтиков! ⭐";
+    // The YDB repository returns camelCase fields; accept the legacy snake_case
+    // shape as well so successful awards are always reported to the player.
+    const pointsAwarded = Number(result?.pointsAwarded ?? result?.points_awarded ?? 0);
+    if (pointsAwarded > 0 || result?.status === "awarded") {
+      return "Отлично! Тебе начислено " + pointsAwarded + " горизонтиков! ⭐";
     }
     if (result?.status === "daily_limit" || result?.daily_limit || result?.alreadyClaimedToday) {
       return "Награду за эту игру сегодня ты уже получил(а). Возвращайся завтра!";
