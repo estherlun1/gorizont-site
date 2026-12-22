@@ -43,13 +43,17 @@ export function initializeYandexApiConfig({
     delete target.GORIZONT_API_BASE_URL;
     delete target.GORIZONT_API_CONFIG_ERROR;
     target.GORIZONT_YANDEX_BEARER_SESSION_MODE = false;
+    target.GORIZONT_YANDEX_TEST_MODE = false;
   }
 
   const preview = selected === "yandex" || storage.getItem(BACKEND_KEY) === "yandex";
   // Legacy selector flag is retained for compatibility; API client opts into bearer only in isolated tests.
   target.GORIZONT_YANDEX_BEARER_SESSION_MODE = preview;
   target.GORIZONT_YANDEX_TEST_MODE = false;
-  if (!preview) return { preview: false, baseUrl: null, error: null };
+  if (!preview) {
+    target.GORIZONT_YANDEX_BEARER_SESSION_MODE = false;
+    return { preview: false, baseUrl: null, error: null };
+  }
 
   const supplied = params.get("api_base");
   if (supplied) storage.setItem(API_BASE_KEY, supplied);
