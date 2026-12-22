@@ -1,5 +1,6 @@
 name: Deploy Yandex test Auth, App API and Avatar
 # OIDC subject for test/yandex-full-site uses immutable GitHub owner/repository IDs.
+# The pre-deploy suite covers reward idempotency, social refreshes and admin ledger latency.
 
 on:
   workflow_dispatch:
