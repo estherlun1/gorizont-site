@@ -108,3 +108,12 @@ test("all standalone game pages load the queued Yandex achievement entrypoint", 
     assert.match(page, /achievement-tracker-entry\.js\?v=20261222-event-bridge/);
   }
 });
+
+
+test("stereogram page verifies the actual secret achievement before claiming it was unlocked", async () => {
+  const page = await readFile(new URL("./stereograms.html", import.meta.url), "utf8");
+  assert.match(page, /async function secretAchievementIsUnlocked\(result\)/);
+  assert.match(page, /item\.code==="stereograms_master"/);
+  assert.match(page, /api\.myAchievements\(\)/);
+  assert.match(page, /Секретное достижение «Тайна глубины» открыто/);
+});
