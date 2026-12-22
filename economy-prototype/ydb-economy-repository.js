@@ -389,7 +389,7 @@ export function createYdbEconomyRepository(sql) {
         ]));
         const earnedResult = await tx`
           SELECT achievement_id, id
-          FROM participant_achievements
+          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
           WHERE participant_id = ${participantId}
             AND achievement_id IN ${achievementIds}
         `;
