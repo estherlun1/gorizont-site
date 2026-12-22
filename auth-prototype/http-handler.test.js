@@ -1039,3 +1039,47 @@ test("test bearer session overrides stale cookies after a browser token rotation
   assert.equal(restored.statusCode, 200);
   assert.equal(JSON.parse(restored.body).user.participant.nickname, "Tester");
 });
+
+
+test("admin nickname correction is Auth-only, CSRF-protected and uses the signed-in administrator identity", async () => {
+  const calls = [];
+  const repository = {
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) {
+      return id === USER_ID ? { id, status: "active" } : null;
+    },
+    async findStaffProfileById(id) {
+      return id === USER_ID ? { user_id: USER_ID, role: "admin", is_active: true } : null;
+    },
+    async consumeRateLimit() { return 1; },
+    async adminUpdateParticipantNickname(input, actorId) {
+      calls.push({ input, actorId });
+      return { success: true, participant_id: input.participant_id, nickname: input.nickname };
+    },
+  };
+  assert.ok(AUTH_ROUTE_ALLOWLIST.includes("/auth/admin/update-participant-nickname"));
+  assert.equal(APP_ROUTE_ALLOWLIST.includes("/auth/admin/update-participant-nickname"), false);
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const body = {
+    participant_id: "00000000-0000-4000-8000-000000000009",
+    nickname: "НовыйЛеснойНик",
+    reason: "Исправление некорректного ника",
+  };
+  const missingCsrf = await handler(event("POST", "/auth/admin/update-participant-nickname", body, {}, cookies));
+  assert.equal(missingCsrf.statusCode, 403);
+
+  const valid = await handler(event("POST", "/auth/admin/update-participant-nickname", body, {
+    "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
+  }, cookies));
+  assert.equal(valid.statusCode, 200);
+  assert.equal(JSON.parse(valid.body).nickname, body.nickname);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].actorId, USER_ID);
+  assert.equal(calls[0].input.participant_id, body.participant_id);
+});
