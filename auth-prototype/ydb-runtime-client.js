@@ -1,86 +1,52 @@
+import { MetadataCredentialsProvider } from "@ydbjs/auth/metadata";
+
 /**
- * Reuses a YDB Driver and its pooled query sessions for the lifetime of a warm
- * Yandex Cloud Function execution context.
+ * Holds one YDB driver/query client for each warm Cloud Function execution
+ * context. @ydbjs/query keeps a session pool on this driver; callers must not
+ * close it at the end of each HTTP request.
  *
- * The IAM token comes from each invocation context. A new token rotates the
- * client; an old driver is closed only after all requests using it have left.
+ * MetadataCredentialsProvider obtains and refreshes the function service
+ * account IAM token automatically, so a cached driver never retains an
+ * invocation-scoped, expiring access token.
  */
 export function createYdbRuntimeClientManager({
   DriverClass,
   queryFactory,
-  AccessTokenCredentialsProviderClass,
-  now = Date.now,
-  refreshSkewMs = 30_000,
+  MetadataCredentialsProviderClass = MetadataCredentialsProvider,
 } = {}) {
   if (typeof DriverClass !== "function" ||
       typeof queryFactory !== "function" ||
-      typeof AccessTokenCredentialsProviderClass !== "function") {
+      typeof MetadataCredentialsProviderClass !== "function") {
     throw new TypeError("YDB runtime client dependencies are required");
   }
 
-  const currentByConnection = new Map();
+  const clients = new Map();
 
-  async function closeIfIdle(entry) {
-    if (!entry || !entry.retired || entry.active !== 0 || entry.closed) return;
-    entry.closed = true;
-    try {
-      await entry.driver?.close();
-    } catch {
-      // Driver cleanup must not mask the request outcome.
-    }
-  }
-
-  function createEntry(connectionString, accessToken, expiresInSeconds) {
-    const lifetime = Number.isFinite(Number(expiresInSeconds))
-      ? Math.max(1, Number(expiresInSeconds))
-      : 300;
-    const entry = {
-      accessToken,
-      expiresAt: now() + lifetime * 1000,
-      active: 0,
-      retired: false,
-      closed: false,
-      driver: null,
-      sql: null,
-      ready: null,
-    };
-    entry.ready = (async () => {
-      const credentialsProvider = new AccessTokenCredentialsProviderClass({
-        token: accessToken,
-      });
-      const driver = new DriverClass(connectionString, { credentialsProvider });
-      entry.driver = driver;
-      await driver.ready();
-      entry.sql = queryFactory(driver);
-    })();
-    return entry;
-  }
-
-  return async function withYdbClient({
-    connectionString,
-    accessToken,
-    expiresInSeconds,
-  }, callback) {
+  return async function withYdbClient({ connectionString }, callback) {
     if (typeof connectionString !== "string" || !connectionString ||
-        typeof accessToken !== "string" || !accessToken ||
         typeof callback !== "function") {
-      throw new TypeError("YDB connection string, invocation IAM token and callback are required");
+      throw new TypeError("YDB connection string and callback are required");
     }
 
-    let entry = currentByConnection.get(connectionString);
-    const reusable = entry &&
-      !entry.retired &&
-      entry.accessToken === accessToken &&
-      entry.expiresAt > now() + refreshSkewMs;
-
-    if (!reusable) {
-      const previous = entry;
-      entry = createEntry(connectionString, accessToken, expiresInSeconds);
-      currentByConnection.set(connectionString, entry);
-      if (previous) {
-        previous.retired = true;
-        void closeIfIdle(previous);
-      }
+    let entry = clients.get(connectionString);
+    if (!entry) {
+      entry = {
+        active: 0,
+        closed: false,
+        driver: null,
+        sql: null,
+        ready: null,
+      };
+      // Publish the in-flight initialization immediately so concurrent
+      // invocations share one Driver and one query session pool.
+      clients.set(connectionString, entry);
+      entry.ready = (async () => {
+        const credentialsProvider = new MetadataCredentialsProviderClass();
+        const driver = new DriverClass(connectionString, { credentialsProvider });
+        entry.driver = driver;
+        await driver.ready();
+        entry.sql = queryFactory(driver);
+      })();
     }
 
     entry.active += 1;
@@ -88,16 +54,18 @@ export function createYdbRuntimeClientManager({
       await entry.ready;
       return await callback(entry.sql);
     } catch (error) {
+      // Only retire a client whose initialization failed. Application errors
+      // must not discard a healthy shared connection pool.
       if (entry.driver && !entry.sql) {
-        entry.retired = true;
-        if (currentByConnection.get(connectionString) === entry) {
-          currentByConnection.delete(connectionString);
+        if (clients.get(connectionString) === entry) clients.delete(connectionString);
+        if (!entry.closed) {
+          entry.closed = true;
+          try { await entry.driver.close(); } catch { /* preserve original error */ }
         }
       }
       throw error;
     } finally {
       entry.active -= 1;
-      await closeIfIdle(entry);
     }
   };
 }
