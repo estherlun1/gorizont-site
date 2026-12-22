@@ -6,7 +6,6 @@ const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/chang
 const TEST_SESSION_STORAGE_KEY = "gorizont-yandex-test-session-v1";
 const TEST_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
 const API_REQUEST_TIMEOUT_MS = 20_000;
-const SESSION_STORAGE_KEY = "gorizont-yandex-session-v1";
 
 
 function apiRequestSignal() {
@@ -59,7 +58,7 @@ export function createApiClient({
   fetchImpl = globalThis.fetch,
   onAuthChange = null,
   testSessionMode = globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE === true || globalThis.GORIZONT_YANDEX_TEST_MODE === true,
-  storage = globalThis.localStorage,
+  storage = globalThis.sessionStorage,
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
 
@@ -70,33 +69,33 @@ export function createApiClient({
   let testSession = null;
 
   function readTestSession() {
+    if (!testSessionMode) return null;
     try {
-      const stored = storage?.getItem(testSessionMode ? TEST_SESSION_STORAGE_KEY : SESSION_STORAGE_KEY);
+      const stored = storage?.getItem(TEST_SESSION_STORAGE_KEY);
       if (!stored) return null;
       const parsed = JSON.parse(stored);
       if (TEST_TOKEN_RE.test(parsed?.access_token || "") &&
           TEST_TOKEN_RE.test(parsed?.refresh_token || "")) return parsed;
-      if (!testSessionMode && parsed?.access_token && parsed?.refresh_token) return parsed;
     } catch { /* Missing or inaccessible tab storage means no local test session. */ }
     return null;
   }
 
   function saveTestSession(value) {
-    if (!value?.access_token || !value?.refresh_token) return false;
-    if (testSessionMode && (!TEST_TOKEN_RE.test(value.access_token) ||
-        !TEST_TOKEN_RE.test(value.refresh_token))) return false;
+    if (!testSessionMode || !TEST_TOKEN_RE.test(value?.access_token || "") ||
+        !TEST_TOKEN_RE.test(value?.refresh_token || "")) return false;
     testSession = {
       access_token: value.access_token,
       refresh_token: value.refresh_token,
     };
-    try { storage?.setItem(testSessionMode ? TEST_SESSION_STORAGE_KEY : SESSION_STORAGE_KEY, JSON.stringify(testSession)); }
+    try { storage?.setItem(TEST_SESSION_STORAGE_KEY, JSON.stringify(testSession)); }
     catch { /* The in-memory test session remains valid until this page closes. */ }
     return true;
   }
 
   function clearTestSession() {
     testSession = null;
-    try { storage?.removeItem(testSessionMode ? TEST_SESSION_STORAGE_KEY : SESSION_STORAGE_KEY); } catch { /* Best effort. */ }
+    if (!testSessionMode) return;
+    try { storage?.removeItem(TEST_SESSION_STORAGE_KEY); } catch { /* Best effort. */ }
   }
 
   function withTestSessionHeaders(headers) {
@@ -199,7 +198,6 @@ export function createApiClient({
         });
         const payload = await decode(response);
         if (payload.test_session) saveTestSession(payload.test_session);
-        if (payload.session) saveTestSession(payload.session);
         csrfToken = payload.csrf_token ?? null;
         return payload;
       })().catch(error => {
@@ -225,7 +223,6 @@ export function createApiClient({
     async login(credentials) {
       csrfToken = null;
       const payload = await rawRequest("/auth/login", { method: "POST", body: credentials, retryAuth: false });
-      if (payload.session) saveTestSession(payload.session);
       if (payload.test_session) saveTestSession(payload.test_session);
       if (testSessionMode && !payload.test_session && payload.must_change_password !== true) {
         throw new Error("Yandex test API не вернул данные сессии. Вход не завершён.");
