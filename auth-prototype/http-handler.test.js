@@ -151,6 +151,59 @@ test("login sets two HttpOnly cookies and never returns raw session tokens", asy
   assert.equal(result.headers["cache-control"], "no-store");
 });
 
+test("Yandex test login returns tab-scoped bearer credentials only when explicitly enabled", async () => {
+  const password = "correct-horse-42";
+  const account = {
+    user_id: USER_ID, username: "test_kid",
+    password_hash: await bcrypt.hash(password, 4),
+    password_hash_scheme: "bcrypt", auth_state: "active", must_reset_password: false,
+  };
+  const sessions = new Map();
+  const repository = {
+    async findAccountByUsername(username) { return username === account.username ? account : null; },
+    async findParticipantById(id) {
+      return id === USER_ID ? {
+        id: USER_ID, full_name: "Test", nickname: "Tester",
+        username: "test_kid", status: "active",
+      } : null;
+    },
+    async findStaffProfileById() { return null; },
+    async createSessionPair(pair) {
+      sessions.set(pair.access.token_hash, {
+        token_type: "access", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.access.expires_at, revoked_at: null,
+      });
+      sessions.set(pair.refresh.token_hash, {
+        token_type: "refresh", user_id: pair.user_id, session_id: pair.session_id,
+        expires_at: pair.refresh.expires_at, revoked_at: null,
+      });
+    },
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, allowBearerTestSessions: true,
+  }));
+  const result = await handler(event("POST", "/auth/login", {
+    username: "test_kid", password,
+  }));
+  const payload = JSON.parse(result.body);
+  assert.equal(result.statusCode, 200);
+  assert.equal(payload.success, true);
+  assert.ok(payload.test_session?.access_token);
+  assert.ok(payload.test_session?.refresh_token);
+  assert.equal(payload.session, undefined);
+  assert.equal(payload.access_token, undefined);
+  assert.equal(result.multiValueHeaders, undefined);
+
+  const csrf = await handler(event("GET", "/auth/csrf", undefined, {
+    Authorization: "Bearer " + payload.test_session.access_token,
+    "X-Gorizont-Refresh-Token": payload.test_session.refresh_token,
+  }));
+  assert.equal(csrf.statusCode, 200);
+  assert.equal(JSON.parse(csrf.body).csrf_token, payload.csrf_token);
+});
+
 test("login endpoint returns 429 with Retry-After after the username bucket is exhausted", async () => {
   const counts = new Map();
   const repository = {
@@ -203,6 +256,14 @@ test("profile endpoint authenticates from API Gateway v2 cookies", async () => {
   ]));
   assert.equal(valid.statusCode, 200);
   assert.equal(JSON.parse(valid.body).user.participant.nickname, "Tester");
+
+  const testBearerHandler = createAuthHttpHandler(repository, options({ allowBearerTestSessions: true }));
+  const testBearer = await testBearerHandler(event("GET", "/auth/me", undefined, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+    "X-Gorizont-Refresh-Token": REFRESH_TOKEN,
+  }));
+  assert.equal(testBearer.statusCode, 200);
+  assert.equal(JSON.parse(testBearer.body).user.participant.nickname, "Tester");
 });
 
 test("CSRF endpoint can reissue a session-bound token after page reload", async () => {
@@ -264,6 +325,57 @@ test("logout requires CSRF, revokes the session family and clears both cookies",
   assert.equal(JSON.parse(accepted.body).success, true);
 });
 
+
+test("Yandex test bearer refresh rotates and returns the replacement token pair", async () => {
+  const sessions = new Map([
+    [hashOpaqueToken(ACCESS_TOKEN), {
+      token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+      expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+    }],
+    [hashOpaqueToken(REFRESH_TOKEN), {
+      token_type: "refresh", user_id: USER_ID, session_id: SESSION_ID,
+      expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+    }],
+  ]);
+  let rotated = false;
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+    async rotateRefreshSession(input) {
+      rotated = true;
+      sessions.set(input.access.token_hash, {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: input.access.expires_at, revoked_at: null,
+      });
+      sessions.set(input.refresh.token_hash, {
+        token_type: "refresh", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: input.refresh.expires_at, revoked_at: null,
+      });
+      const old = sessions.get(input.old_refresh_hash);
+      if (old) old.revoked_at = input.revoked_at;
+      return true;
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    rateLimitSecret: RATE_LIMIT_SECRET, allowBearerTestSessions: true,
+  }));
+  const result = await handler(event("POST", "/auth/refresh", {}, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+    "X-Gorizont-Refresh-Token": REFRESH_TOKEN,
+    "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
+  }));
+  const payload = JSON.parse(result.body);
+  assert.equal(result.statusCode, 200);
+  assert.equal(rotated, true);
+  assert.ok(payload.test_session?.access_token);
+  assert.ok(payload.test_session?.refresh_token);
+  assert.notEqual(payload.test_session.access_token, ACCESS_TOKEN);
+  assert.notEqual(payload.test_session.refresh_token, REFRESH_TOKEN);
+  assert.ok(payload.csrf_token);
+  assert.equal(result.multiValueHeaders, undefined);
+});
 
 test("refresh rejects access and refresh cookies from different session families", async () => {
   let rotated = false;
