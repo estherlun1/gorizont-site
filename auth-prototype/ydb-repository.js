@@ -104,6 +104,110 @@ export function createYdbAuthRepository(sql) {
       );
     },
 
+    async adminUpdateParticipantNickname(input, actorUserId) {
+      const nickname = typeof input?.nickname === "string"
+        ? input.nickname.trim().replace(/\\s+/g, " ") : "";
+      const reason = typeof input?.reason === "string"
+        ? input.reason.trim().replace(/\\s+/g, " ").slice(0, 180) : "";
+      if (nickname.length < 2 || nickname.length > 30 || /[<>\\x00-\\x1f]/.test(nickname)) {
+        throw Object.assign(new Error("Ник должен содержать 2–30 символов без разметки."), { statusCode: 400 });
+      }
+      if (reason.length < 3) {
+        throw Object.assign(new Error("Укажи причину исправления ника."), { statusCode: 400 });
+      }
+      const normalized = nickname.toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]/g, "");
+      if (!normalized || normalized.length < 2) {
+        throw Object.assign(new Error("Ник должен содержать буквы или цифры."), { statusCode: 400 });
+      }
+      const participantId = new Uuid(input.participant_id ?? input.participantId);
+      const actorId = new Uuid(actorUserId);
+      const now = new Date();
+
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const admin = firstRow(await tx`
+            SELECT role, is_active FROM staff_profiles WHERE user_id = ${actorId} LIMIT 1
+          `);
+          if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+            throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+          }
+
+          const participant = firstRow(await tx`
+            SELECT id, nickname, status FROM participants
+            WHERE id = ${participantId} LIMIT 1
+          `);
+          if (!participant || textValue(participant.status) !== "active") {
+            throw Object.assign(new Error("Активный участник не найден."), { statusCode: 404 });
+          }
+
+          const blockedRows = await tx`SELECT term FROM nickname_blocklist`;
+          const blocked = (blockedRows?.[0] ?? []).some(row => {
+            const term = textValue(row.term).toLocaleLowerCase("ru-RU")
+              .replace(/[^a-zа-яё0-9]/g, "");
+            return term.length > 0 && normalized.includes(term);
+          });
+          if (blocked) {
+            throw Object.assign(new Error("Этот ник не подходит. Выбери корректное имя без грубых слов."), { statusCode: 400 });
+          }
+
+          const duplicate = firstRow(await tx`
+            SELECT id FROM participants
+            WHERE id != ${participantId}
+              AND Unicode::ToLower(nickname) = Unicode::ToLower(${nickname})
+            LIMIT 1
+          `);
+          if (duplicate) {
+            throw Object.assign(new Error("Такой игровой ник уже занят."), { statusCode: 409 });
+          }
+
+          const oldNickname = textValue(participant.nickname) ?? "";
+          const oldNormalized = oldNickname.toLocaleLowerCase("ru-RU")
+            .replace(/[^a-zа-яё0-9]/g, "");
+          const key = firstRow(await tx`
+            SELECT user_id FROM auth_identity_keys
+            WHERE identity_type = ${"nickname"} AND normalized_value = ${normalized}
+            LIMIT 1
+          `);
+          if (key && uuidValue(key.user_id) !== String(participantId)) {
+            throw Object.assign(new Error("Такой игровой ник уже занят."), { statusCode: 409 });
+          }
+          if (!key) {
+            await tx`
+              INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
+              VALUES (${"nickname"}, ${normalized}, ${participantId}, ${now})
+            `;
+          }
+          await tx`
+            UPDATE participants SET nickname = ${nickname} WHERE id = ${participantId}
+          `;
+          if (oldNormalized && oldNormalized !== normalized) {
+            await tx`
+              DELETE FROM auth_identity_keys
+              WHERE identity_type = ${"nickname"}
+                AND normalized_value = ${oldNormalized}
+                AND user_id = ${participantId}
+            `;
+          }
+          await tx`
+            INSERT INTO nickname_moderation_log (
+              id, participant_id, old_nickname, new_nickname, action,
+              penalty_amount, reason, actor_id, created_at
+            )
+            VALUES (
+              ${new Uuid(randomUUID())}, ${participantId}, ${oldNickname}, ${nickname},
+              ${"admin_correction"}, ${0}, ${new Optional(reason, new TextType())},
+              ${actorId}, ${now}
+            )
+          `;
+          return {
+            success: true, participant_id: uuidValue(participantId),
+            old_nickname: oldNickname, nickname,
+          };
+        },
+      );
+    },
+
     async findRegistrationConflicts(username, normalizedNickname) {
       // Both uniqueness checks are key lookups and can share one database round trip.
       const [loginResult, nicknameResult] = await Promise.all([
