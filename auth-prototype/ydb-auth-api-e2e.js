@@ -149,6 +149,7 @@ let testError = null;
 try {
   await driver.ready();
   console.log("progress: connected to isolated gorizont-test YDB");
+  console.log("progress: live E2E is running against the deployed Yandex API version");
 
   // If a previous runner was forcibly stopped, remove only a fixture matching
   // this test's exact reserved username prefix and display name.
