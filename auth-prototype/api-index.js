@@ -23,7 +23,7 @@ function jsonResponse(statusCode, message) {
 
 function allowedOriginsFrom(env) {
   return String(env.AUTH_ALLOWED_ORIGINS ?? "")
-    .split(",")
+    .split(/[\\s,]+/)
     .map(value => value.trim())
     .filter(Boolean);
 }
