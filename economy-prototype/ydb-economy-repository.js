@@ -357,6 +357,7 @@ export function createYdbEconomyRepository(sql) {
           SELECT achievement_id, progress, level
           FROM achievement_progress WHERE participant_id = ${participantId}
         `;
+        // Use the participant-leading index to keep this per-user lookup bounded.
         const earnedResult = await tx`
           SELECT id, achievement_id
           FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${participantId}
