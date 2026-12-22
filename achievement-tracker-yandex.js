@@ -35,13 +35,32 @@ import { api } from "./api-client.js";
     window.setTimeout(() => node.remove(), 7000);
   }
 
+  function isRetryable(error) {
+    const status = Number(error?.status || 0);
+    return error?.code === "API_TIMEOUT" || !status ||
+      status === 408 || status === 429 || status >= 500;
+  }
+
+  async function recordWithRetry(job) {
+    const delays = [350, 900];
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        // Reuse the same event key: the YDB repository deduplicates retries.
+        return await api.recordAchievementEvent(job.event, job.key);
+      } catch (error) {
+        if (!isRetryable(error) || attempt >= delays.length) throw error;
+        await new Promise(resolve => window.setTimeout(resolve, delays[attempt]));
+      }
+    }
+  }
+
   async function flush() {
     if (running) return;
     running = true;
     while (jobs.length) {
       const job = jobs[0];
       try {
-        const result = await api.recordAchievementEvent(job.event, job.key);
+        const result = await recordWithRetry(job);
         (result.unlocked || []).forEach(toast);
         if ((result.unlocked || []).length) {
           window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
