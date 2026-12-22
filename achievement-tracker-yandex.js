@@ -259,6 +259,16 @@ import { api } from "./api-client.js";
     }
   }
 
+  // Keep the global events that are emitted by the main map and campfire UI.
+  window.addEventListener("gorizont:map-hunt-completed", () => {
+    void track("map_run_completed");
+  });
+  document.addEventListener("click", event => {
+    if (event.target?.closest?.(".camp-hotspot-fire")) {
+      void track("fires_button_clicked");
+    }
+  });
+
   window.GorizontAchievements = Object.freeze({ track });
   window.addEventListener("online", retryStoredQueue);
   window.addEventListener("pageshow", retryStoredQueue);
