@@ -7,6 +7,7 @@ const TEST_SESSION_STORAGE_KEY = "gorizont-yandex-test-session-v1";
 const TEST_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
 const API_REQUEST_TIMEOUT_MS = 20_000;
 const SESSION_STORAGE_KEY = "gorizont-yandex-session-v1";
+const SESSION_STORAGE_KEY = "gorizont-yandex-session-v1";
 
 function apiRequestSignal() {
   return typeof AbortSignal !== "undefined" &&
@@ -75,6 +76,7 @@ export function createApiClient({
       const parsed = JSON.parse(stored);
       if (TEST_TOKEN_RE.test(parsed?.access_token || "") &&
           TEST_TOKEN_RE.test(parsed?.refresh_token || "")) return parsed;
+      if (!testSessionMode && parsed?.access_token && parsed?.refresh_token) return parsed;
       if (!testSessionMode && parsed?.access_token && parsed?.refresh_token) return parsed;
     } catch { /* Missing or inaccessible tab storage means no local test session. */ }
     return null;
