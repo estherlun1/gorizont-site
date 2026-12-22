@@ -314,7 +314,8 @@ try {
   assert.equal(achievementEvent.data?.success, true);
   assert.ok(Array.isArray(achievementEvent.data?.unlocked));
   const persistedAchievementEvent = await sql`
-    SELECT event_type, event_key FROM achievement_events
+    SELECT event_type, event_key
+    FROM achievement_events VIEW idx_achievement_events_participant_event
     WHERE participant_id = ${new Uuid(syntheticUserId)}
       AND event_key = ${"ci-e2e-achievement-" + username}
     LIMIT 1
