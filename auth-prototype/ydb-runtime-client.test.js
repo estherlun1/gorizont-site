@@ -52,18 +52,19 @@ test("reuses the same warm YDB driver and query pool across function invocations
 });
 
 test("concurrent invocations share one in-flight driver initialization", async () => {
-  const { withYdbClient, calls } = buildManager();
-  const target = { connectionString: "grpcs://ydb.example.test:2135/test-db" };
+  let driverCount = 0;
+  let signalReadyStarted;
   let releaseReady;
+  const readyStarted = new Promise(resolve => { signalReadyStarted = resolve; });
   const readyGate = new Promise(resolve => { releaseReady = resolve; });
 
-  // Replace the test helper with a driver whose initialization can be held
-  // while a second invocation arrives.
-  let driverCount = 0;
   class FakeMetadataCredentialsProvider {}
   class FakeDriver {
     constructor() { this.id = ++driverCount; }
-    async ready() { await readyGate; }
+    async ready() {
+      signalReadyStarted();
+      await readyGate;
+    }
     close() {}
   }
   const concurrentClient = createYdbRuntimeClientManager({
@@ -71,14 +72,10 @@ test("concurrent invocations share one in-flight driver initialization", async (
     MetadataCredentialsProviderClass: FakeMetadataCredentialsProvider,
     queryFactory: driver => ({ driverId: driver.id }),
   });
+  const target = { connectionString: "grpcs://ydb.example.test:2135/test-db" };
 
-  let firstStarted;
-  const started = new Promise(resolve => { firstStarted = resolve; });
-  const first = concurrentClient(target, async sql => {
-    firstStarted();
-    return sql.driverId;
-  });
-  await started;
+  const first = concurrentClient(target, async sql => sql.driverId);
+  await readyStarted;
   const second = concurrentClient(target, async sql => sql.driverId);
   releaseReady();
 
@@ -86,7 +83,6 @@ test("concurrent invocations share one in-flight driver initialization", async (
   assert.equal(firstId, 1);
   assert.equal(secondId, 1);
   assert.equal(driverCount, 1);
-  assert.equal(calls.length >= 0, true);
 });
 
 test("failed driver initialization is closed and the next invocation can retry", async () => {
