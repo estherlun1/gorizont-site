@@ -57,6 +57,7 @@ test("friends are loaded only when the friends tab is opened", async () => {
   const source = await readFile(new URL("./social-yandex.js", import.meta.url), "utf8");
   assert.match(source, /data-profile-tab="friends"/);
   assert.match(source, /await loadAchievements\(\);/);
+  assert.match(source, /refresh: \(\) => loadFriends\(\{ force: true \}\)/);
   assert.doesNotMatch(source, /Promise\.all\(\[loadAchievements\(\),\s*loadFriends\(\)\]\)/);
 });
 
