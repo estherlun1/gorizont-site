@@ -80,6 +80,8 @@ test("achievement definitions are filtered before opening the serializable write
   assert.equal(progressReads.length, 1, "all matching progress rows should be read in one batched query");
   const earnedReads = calls.filter(call => call.queryText.includes("FROM participant_achievements"));
   assert.equal(earnedReads.length, 1, "already earned achievements should be read in one batched query");
+  assert.match(earnedReads[0].queryText, /VIEW idx_participant_achievements_participant_achievement/,
+    "earned-achievement lookup must use the participant-scoped YDB index");
 
   assert.equal(response.success, true);
   assert.equal(response.duplicate, false);
