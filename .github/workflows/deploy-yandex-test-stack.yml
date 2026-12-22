@@ -46,6 +46,7 @@ on:
       - game-rewards-entry.js
       - game-rewards-yandex.js
       - index.html
+      - stereograms.html
       - api-client.test.js
       - auth-ui-yandex.test.js
       - test-yandex-deployment-safety.test.js
