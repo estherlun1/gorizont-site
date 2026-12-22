@@ -107,6 +107,24 @@ export function createApiClient({
 
   testSession = readTestSession();
 
+  async function requestFetch(...args) {
+    try {
+      return await requestFetch(...args);
+    } catch (error) {
+      if (error?.name === "TimeoutError" || error?.name === "AbortError" ||
+          /signal timed out|operation was aborted due to timeout/i.test(String(error?.message || ""))) {
+        const timeout = new Error(
+          "Сервис отвечает слишком долго. Проверь подключение и повтори действие чуть позже.",
+        );
+        timeout.name = "ApiTimeoutError";
+        timeout.code = "API_TIMEOUT";
+        timeout.cause = error;
+        throw timeout;
+      }
+      throw error;
+    }
+  }
+
   function notifyAuthChange(user) {
     authUser = user ?? null;
     if (typeof onAuthChange === "function") onAuthChange(authUser);
@@ -145,7 +163,7 @@ export function createApiClient({
       requestHeaders.set("X-CSRF-Token", token);
     }
 
-    const response = await fetchImpl(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
+    const response = await requestFetch(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
       method: upperMethod,
       headers: requestHeaders,
       credentials: testSessionMode ? "omit" : "include",
@@ -166,7 +184,7 @@ export function createApiClient({
   async function ensureCsrfToken(force = false) {
     requireConfiguredBase(base);
     if (csrfToken && !force) return csrfToken;
-    const response = await fetchImpl(`${base}/auth/csrf`, {
+    const response = await requestFetch(`${base}/auth/csrf`, {
       method: "GET",
       headers: withTestSessionHeaders(new Headers()),
       credentials: testSessionMode ? "omit" : "include",
@@ -189,7 +207,7 @@ export function createApiClient({
         const refreshHeaders = withTestSessionHeaders(new Headers({
           "X-CSRF-Token": token, "Content-Type": "application/json",
         }));
-        const response = await fetchImpl(`${base}/auth/refresh`, {
+        const response = await requestFetch(`${base}/auth/refresh`, {
           method: "POST",
           headers: refreshHeaders,
           credentials: testSessionMode ? "omit" : "include",
@@ -270,7 +288,7 @@ export function createApiClient({
           "Content-Type": "image/webp",
           "X-CSRF-Token": token,
         });
-        return fetchImpl(`${base}/profile/me/avatar`, {
+        return requestFetch(`${base}/profile/me/avatar`, {
           method: "POST",
           headers: withTestSessionHeaders(headers),
           credentials: testSessionMode ? "omit" : "include",
