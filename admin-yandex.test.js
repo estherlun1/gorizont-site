@@ -104,3 +104,11 @@ test("Yandex admin page renders and processes the Auth password reset queue", ()
   assert.match(handler, /password-reset-requests/);
   assert.match(authRepository, /issuePasswordResetRequest/);
 });
+
+test("admin dashboard treats the primary directory and access mode independently", () => {
+  const loadAll = html.match(/async function loadAll\(\)\{[\s\S]*?\nfunction renderPasswordResetRequests/);
+  assert.ok(loadAll, "loadAll function exists");
+  assert.match(loadAll[0], /Promise\.allSettled/);
+  assert.match(loadAll[0], /api\.adminParticipants\(\)/);
+  assert.match(loadAll[0], /api\.adminSiteAccess\(\)/);
+});
