@@ -288,7 +288,7 @@ import { api } from "./api-client.js";
     }
   }
 
-  async function loadAchievements({ force = false } = {}) {
+  async function loadAchievements() {
     const target = $("#gorizont-achievement-list");
     if (!target || !participant) return;
     if (achievementsLoading) return achievementsLoading;
@@ -338,7 +338,7 @@ import { api } from "./api-client.js";
           addActionRow(out, person, [{
             label: "Добавить", done: "Заявка отправлена",
             run: () => api.sendFriendRequest(person.id),
-            refresh: loadFriends,
+            refresh: () => loadFriends({ force: true }),
           }]);
         }
       } catch (error) {
@@ -422,7 +422,7 @@ import { api } from "./api-client.js";
     }
   });
   window.addEventListener("gorizont:points-updated", () => {
-    if (participant) void loadAchievements({ force: true });
+    if (participant) void loadAchievements();
   });
 
   if (document.readyState === "loading") {
