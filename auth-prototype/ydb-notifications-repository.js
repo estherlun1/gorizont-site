@@ -120,7 +120,7 @@ export function createYdbNotificationsRepository(sql) {
       const userId = userIdOf(principal);
       const result = await sql`
         SELECT COUNT(*) AS unread_count
-        FROM notifications VIEW idx_notifications_user_created WHERE user_id = ${userId} AND read_at IS NULL
+        FROM notifications VIEW idx_notifications_user_read_created WHERE user_id = ${userId} AND read_at IS NULL
       `;
       return {
         success: true,
@@ -137,7 +137,7 @@ export function createYdbNotificationsRepository(sql) {
           ORDER BY created_at DESC LIMIT 30
         `,
         sql`
-          SELECT COUNT(*) AS unread_count FROM notifications VIEW idx_notifications_user_created
+          SELECT COUNT(*) AS unread_count FROM notifications VIEW idx_notifications_user_read_created
           WHERE user_id = ${userId} AND read_at IS NULL
         `,
       ]);
@@ -174,7 +174,7 @@ export function createYdbNotificationsRepository(sql) {
       const userId = userIdOf(principal);
       return runTransaction(sql, async tx => {
         const unreadRows = rows(await tx`
-          SELECT id FROM notifications VIEW idx_notifications_user_created
+          SELECT id FROM notifications VIEW idx_notifications_user_read_created
           WHERE user_id = ${userId} AND read_at IS NULL
         `);
         if (unreadRows.length) {
