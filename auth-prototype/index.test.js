@@ -21,8 +21,8 @@ const env = {
 
 test("Auth function initializes only the password/session repository and enforces the Auth route allowlist", async () => {
   const calls = [];
-  class FakeCredentialsProvider {
-    constructor(options) { calls.push(["credentials", options.token]); }
+  class FakeMetadataCredentialsProvider {
+    constructor() { calls.push(["metadataCredentials"]); }
   }
   class FakeDriver {
     constructor(connectionString, options) {
@@ -33,7 +33,7 @@ test("Auth function initializes only the password/session repository and enforce
   }
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
+    MetadataCredentialsProviderClass: FakeMetadataCredentialsProvider,
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     repositoryFactory(sql) { calls.push(["authRepository", sql]); return { marker: "auth" }; },
     httpHandlerFactory(repository, options) {
@@ -49,8 +49,11 @@ test("Auth function initializes only the password/session repository and enforce
     env,
   });
 
-  const result = await run(event, { token: { access_token: "invocation-iam-token", expires_in: 3600 } });
+  const context = { token: { access_token: "invocation-iam-token", expires_in: 3600 } };
+  const result = await run(event, context);
+  const secondResult = await run(event, context);
   assert.equal(result.statusCode, 200);
+  assert.equal(secondResult.statusCode, 200);
   assert.deepEqual(calls, [
     ["credentials", "invocation-iam-token"],
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
@@ -61,7 +64,11 @@ test("Auth function initializes only the password/session repository and enforce
       ["https://gorizont.example", "https://staging.gorizont.example"],
       env.AUTH_RATE_LIMIT_HMAC_KEY, env.AUTH_CSRF_HMAC_KEY, true,
       undefined, undefined, undefined, undefined],
-    ["close"],
+    ["authRepository", "sql-client"],
+    ["http", "auth", AUTH_ROUTE_ALLOWLIST,
+      ["https://gorizont.example", "https://staging.gorizont.example"],
+      env.AUTH_RATE_LIMIT_HMAC_KEY, env.AUTH_CSRF_HMAC_KEY, true,
+      undefined, undefined, undefined, undefined],
   ]);
 });
 
@@ -80,9 +87,9 @@ test("Auth function does not create a driver when connection settings or IAM tok
   assert.equal(JSON.parse(result.body).error, "Сервис авторизации временно недоступен.");
 });
 
-test("Auth function hides YDB connection errors and still closes the driver", async () => {
+test("Auth function closes a failed YDB pool initialization and hides connection errors", async () => {
   let closed = false;
-  class FakeCredentialsProvider {}
+  class FakeMetadataCredentialsProvider {}
   class FakeDriver {
     constructor() {}
     async ready() { throw new Error("sensitive database endpoint and credentials"); }
@@ -90,7 +97,7 @@ test("Auth function hides YDB connection errors and still closes the driver", as
   }
   const run = createAuthCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
+    MetadataCredentialsProviderClass: FakeMetadataCredentialsProvider,
     env,
   });
   const result = await run(event, { token: { access_token: "token" } });
