@@ -122,6 +122,31 @@ test("incoming and outgoing requests resolve the matching person's profile", asy
   const outgoing = await repository.listFriendRequests({ direction: "outgoing" }, { userId: USER_ID });
   assert.equal(incoming.results[0].person.nickname, "Ромашка");
   assert.equal(outgoing.results[0].person.id, FRIEND_ID);
+  const requestQueries = mock.calls.filter(call => call.queryText.includes("FROM friend_requests"));
+  assert.match(requestQueries[0].queryText, /VIEW idx_friend_requests_recipient_status_created/);
+  assert.match(requestQueries[1].queryText, /VIEW idx_friend_requests_sender_status_created/);
+});
+
+test("outgoing friend requests fetch all counterpart profiles in one batch", async () => {
+  const secondFriendId = "00000000-0000-4000-8000-000000000004";
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM friend_requests")) return result([
+      { id: REQUEST_ID, sender_id: USER_ID, recipient_id: FRIEND_ID, created_at: new Date() },
+      { id: "00000000-0000-4000-8000-000000000005", sender_id: USER_ID, recipient_id: secondFriendId, created_at: new Date() },
+    ]);
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id IN")) return result([
+      { id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null },
+      { id: secondFriendId, nickname: "Сосна", full_name: "Соня", avatar_url: null },
+    ]);
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.listFriendRequests({ direction: "outgoing" }, { userId: USER_ID });
+
+  assert.equal(response.results.length, 2);
+  assert.equal(response.results[0].person.nickname, "Ромашка");
+  assert.equal(response.results[1].person.nickname, "Сосна");
+  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants")).length, 1);
 });
 
 test("friend list returns the other participant for either side of the canonical pair", async () => {
