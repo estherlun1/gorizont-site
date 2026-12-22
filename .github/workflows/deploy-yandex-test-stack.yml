@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Publishes only the reviewed migration branch to the isolated gorizont-test workspace.
+# Republishes the isolated gorizont-test stack with the explicit browser bearer-session contract [deploy-yandex-test-stack].
 
 on:
   workflow_dispatch:
