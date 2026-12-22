@@ -639,12 +639,22 @@ export function createYdbEconomyRepository(sql) {
 
       // Calculate the complete balances with a participant-scoped index read;
       // the visible history remains a small, recent page.
-      const balanceResult = await sql`
-        SELECT wallet_type, SUM(amount) AS balance
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        WHERE participant_id = ${participantId}
-        GROUP BY wallet_type
-      `;
+      const [balanceResult, result] = await Promise.all([
+        sql`
+          SELECT wallet_type, SUM(amount) AS balance
+          FROM point_transactions VIEW idx_point_transactions_participant_created
+          WHERE participant_id = ${participantId}
+          GROUP BY wallet_type
+        `,
+        sql`
+          SELECT id, amount, wallet_type, transaction_type, description,
+                 created_at, created_by
+          FROM point_transactions VIEW idx_point_transactions_participant_created
+          WHERE participant_id = ${participantId}
+          ORDER BY created_at DESC
+          LIMIT 200
+        `,
+      ]);
       let balance = 0;
       let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
@@ -652,15 +662,6 @@ export function createYdbEconomyRepository(sql) {
         if (row.wallet_type === "winter_test") winter_test_balance += amount;
         else balance += amount;
       }
-
-      const result = await sql`
-        SELECT id, amount, wallet_type, transaction_type, description,
-               created_at, created_by
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        WHERE participant_id = ${participantId}
-        ORDER BY created_at DESC
-        LIMIT 200
-      `;
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
         transaction_type: row.transaction_type, description: row.description,
