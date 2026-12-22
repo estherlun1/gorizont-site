@@ -688,20 +688,17 @@ export function createYdbAuthRepository(sql) {
     },
     async createSessionPair(pair) {
       const userId = new Uuid(pair.user_id);
-      await sql.begin(async (tx) => {
-        await tx`
-          INSERT INTO auth_sessions
-            (token_hash, session_id, user_id, token_type, created_at, expires_at)
-          VALUES (${pair.access.token_hash}, ${pair.session_id}, ${userId},
-                  ${"access"}, ${new Date(pair.created_at)}, ${new Date(pair.access.expires_at)})
-        `;
-        await tx`
-          INSERT INTO auth_sessions
-            (token_hash, session_id, user_id, token_type, created_at, expires_at)
-          VALUES (${pair.refresh.token_hash}, ${pair.session_id}, ${userId},
-                  ${"refresh"}, ${new Date(pair.created_at)}, ${new Date(pair.refresh.expires_at)})
-        `;
-      });
+      // Both token rows are inserted by one atomic YQL statement. This avoids
+      // a transaction setup plus two separate database round trips on login.
+      await sql`
+        INSERT INTO auth_sessions
+          (token_hash, session_id, user_id, token_type, created_at, expires_at)
+        VALUES
+          (${pair.access.token_hash}, ${pair.session_id}, ${userId},
+           ${"access"}, ${new Date(pair.created_at)}, ${new Date(pair.access.expires_at)}),
+          (${pair.refresh.token_hash}, ${pair.session_id}, ${userId},
+           ${"refresh"}, ${new Date(pair.created_at)}, ${new Date(pair.refresh.expires_at)})
+      `;
     },
     async findSessionByTokenHash(tokenHash) {
       const row = firstRow(await sql`
