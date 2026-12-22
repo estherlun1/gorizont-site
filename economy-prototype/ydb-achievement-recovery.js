@@ -208,6 +208,51 @@ try {
       GROUP BY wallet_type
     `,
   ]);
+
+  const secretDefinitions = rows(await sql`
+    SELECT code, name, criteria
+    FROM achievements
+    WHERE is_active = true AND is_secret = true
+    ORDER BY sort_order
+  `);
+  const secretStatus = [];
+  for (const definition of secretDefinitions) {
+    const achievementId = new Uuid(String(definition.id));
+    const [progress, earned, eventCount] = await Promise.all([
+      sql`
+        SELECT progress, level FROM achievement_progress
+        WHERE participant_id = ${participantId}
+          AND achievement_id = ${achievementId}
+        LIMIT 1
+      `,
+      sql`
+        SELECT id, level, earned_at FROM participant_achievements
+        WHERE participant_id = ${participantId}
+          AND achievement_id = ${achievementId}
+        LIMIT 1
+      `,
+      sql`
+        SELECT COUNT(*) AS total FROM achievement_events
+        WHERE participant_id = ${participantId}
+          AND event_type = ${JSON.parse(
+            typeof definition.criteria === "string"
+              ? definition.criteria
+              : new TextDecoder().decode(definition.criteria)
+          ).event}
+      `,
+    ]);
+    const criteriaText = typeof definition.criteria === "string"
+      ? definition.criteria : new TextDecoder().decode(definition.criteria);
+    secretStatus.push({
+      code: String(definition.code),
+      name: String(definition.name),
+      criteria: JSON.parse(criteriaText),
+      progress: Number(firstRow(progress)?.progress ?? 0),
+      level: Number(firstRow(progress)?.level ?? 0),
+      unlocked: Boolean(firstRow(earned)),
+      matching_events: Number(firstRow(eventCount)?.total ?? 0),
+    });
+  }
   console.log(JSON.stringify({
     recovery: "completed",
     database: "gorizont-test",
@@ -222,6 +267,7 @@ try {
         balance: Number(row.balance ?? 0),
       })),
     },
+    active_secret_achievements: secretStatus,
     duplicate_game_rewards_issued: false,
   }, null, 2));
 } finally {
