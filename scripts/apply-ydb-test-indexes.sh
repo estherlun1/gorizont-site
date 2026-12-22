@@ -57,4 +57,10 @@ apply_index friend_requests idx_friend_requests_recipient_status_created \
 apply_index participant_friends idx_participant_friends_user_high_created \
   'ALTER TABLE participant_friends ADD INDEX idx_participant_friends_user_high_created GLOBAL SYNC ON (user_high, created_at)'
 
-echo "All YDB participant, support, notification and social indexes are ready."
+apply_index participant_achievements idx_participant_achievements_participant_achievement \
+  'ALTER TABLE participant_achievements ADD INDEX idx_participant_achievements_participant_achievement GLOBAL SYNC ON (participant_id, achievement_id) COVER (id, earned_at, level)'
+
+apply_index achievement_events idx_achievement_events_participant_event \
+  'ALTER TABLE achievement_events ADD INDEX idx_achievement_events_participant_event GLOBAL SYNC ON (participant_id, event_key) COVER (event_type, created_at)'
+
+echo "All YDB participant, economy, achievement, support, notification and social indexes are ready."
