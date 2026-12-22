@@ -850,8 +850,8 @@ export function createYdbEconomyRepository(sql) {
     },
     async deductRegularPoints(input, principal) {
       requireKey(input.idempotencyKey);
-      if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 100) {
-        const error = new Error("Penalty amount must be between 1 and 100");
+      if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 1000) {
+        const error = new Error("Penalty amount must be between 1 and 1000");
         error.code = "INVALID_AMOUNT";
         throw error;
       }
