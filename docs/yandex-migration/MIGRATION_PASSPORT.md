@@ -1012,3 +1012,26 @@ Gateway invoker нужно найти или создать один раз, з�
 5. Обновить паспорт только по фактическим результатам. Production остаётся на Supabase до завершения полного data migration, push runtime, пользовательского E2E и отдельной приёмки.
 
 **Статус на 22.12.2026: кодовые исправления внесены, unit/UI contracts частично зелёные; новый runtime deployment и live achievement/admin wallet E2E ещё не подтверждены. Перенос не завершён.**
+
+
+---
+
+## 41. Исправление CORS и повторная публикация тестового API — 22 декабря 2026 года
+
+### Диагностика ошибки входа
+
+- На форме обычного входа и в админ-панели браузер показывал `Failed to fetch`. Это происходило до проверки логина/пароля: preflight-запрос блокировался CORS.
+- Предыдущий deployment создал активные версии Auth, App API и Avatar и обновил API Gateway, но smoke-test завершился ошибкой: Auth CORS preflight вернул HTTP 403 `Origin is not allowed`.
+- Причина найдена в обоих entrypoint-файлах: deployment задаёт `AUTH_ALLOWED_ORIGINS` пробел-разделённым списком HTTPS origin, тогда как код разбирал список только по запятым. В результате два origin воспринимались как одна строка.
+- Исправлено в `auth-prototype/index.js` и `auth-prototype/api-index.js`: список разбирается и по запятым, и по пробельным символам.
+- Дополнительно исправлен CORS allow-headers в `auth-prototype/http-handler.js`: разрешены `Authorization` и `X-Gorizont-Refresh-Token` наряду с `Content-Type` и `X-CSRF-Token`. Эти заголовки используются тестовым браузерным транспортом.
+- Регрессионные тесты Auth и App API переведены на пробел-разделённый список origin; CORS-тест проверяет все необходимые auth-заголовки. Deployment smoke-test теперь проверяет каждый настроенный origin, preflight для Auth и App API, а также сохранение закрытого прямого вызова Avatar Function.
+
+### Проверки до повторной публикации
+
+- Auth/YDB isolated unit suite — Success: run `51020930725`.
+- Compact Auth/App/Avatar bundle — Success: run `51020930719`.
+- Изменения deployment smoke-test включены в текущую ветку; его фактический результат будет известен только после выполнения повторного deployment.
+- Повторная публикация запускается в изолированную базу `gorizont-test`. Production backend и production-ресурсы не переключаются и не изменяются.
+
+**Статус на момент запуска:** CORS-дефект исправлен в коде; ожидать публикацию новых версий и успешный live smoke-test. До прохождения smoke-test и проверки браузерного входа не считать проблему закрытой.
