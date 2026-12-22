@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Re-run live bearer-session and achievement persistence after warm YDB pool deployment. [test-yandex-auth-api-e2e]
+  # Run browser-session, achievement, wallet and slow-path diagnostics against the new App API. [test-yandex-auth-api-e2e]
   e2e:
     name: Register, login, refresh and logout through live Yandex API
     if: >-
