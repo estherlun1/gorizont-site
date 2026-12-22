@@ -64,3 +64,8 @@ test("Yandex profile reads its wallet balance and transaction history from YDB A
   assert.match(ui, /gorizont:points-updated/);
   assert.match(apiClient, /myTransactions\(/);
 });
+
+test("Yandex session restore clears only explicit authentication failures", () => {
+  assert.match(ui, /error\?\.status === 401 \|\| error\?\.status === 403/);
+  assert.match(ui, /preserving the current UI state/);
+});
