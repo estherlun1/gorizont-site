@@ -806,22 +806,32 @@ export function createYdbEconomyRepository(sql) {
     },
     async listOwnTransactions(_input = {}, principal) {
       const participantId = requirePrincipal(principal);
-      const participant = firstRow(await sql`
-        SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
-      `);
+      // The participant check, full balance aggregate and recent history are
+      // independent reads. Execute them concurrently rather than serially.
+      const [participantResult, balanceResult, result] = await Promise.all([
+        sql`
+          SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+        `,
+        sql`
+          SELECT wallet_type, SUM(amount) AS balance
+          FROM point_transactions VIEW idx_point_transactions_participant_created
+          WHERE participant_id = ${participantId}
+          GROUP BY wallet_type
+        `,
+        sql`
+          SELECT id, amount, wallet_type, transaction_type, description, created_at
+          FROM point_transactions VIEW idx_point_transactions_participant_created
+          WHERE participant_id = ${participantId}
+          ORDER BY created_at DESC
+          LIMIT 200
+        `,
+      ]);
+      const participant = firstRow(participantResult);
       if (!participant || participant.status !== "active") {
         const error = new Error("Профиль не найден или недоступен.");
         error.code = "PARTICIPANT_NOT_ACTIVE";
         throw error;
       }
-      // Balance is aggregated across the full ledger, independently of the
-      // 200-row history page. The profile must never show a truncated balance.
-      const balanceResult = await sql`
-        SELECT wallet_type, SUM(amount) AS balance
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        WHERE participant_id = ${participantId}
-        GROUP BY wallet_type
-      `;
       let balance = 0;
       let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
@@ -829,13 +839,6 @@ export function createYdbEconomyRepository(sql) {
         if (row.wallet_type === "winter_test") winter_test_balance += amount;
         else balance += amount;
       }
-      const result = await sql`
-        SELECT id, amount, wallet_type, transaction_type, description, created_at
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        WHERE participant_id = ${participantId}
-        ORDER BY created_at DESC
-        LIMIT 200
-      `;
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
         transaction_type: row.transaction_type, description: row.description,
