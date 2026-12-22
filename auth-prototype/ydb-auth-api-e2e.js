@@ -4,6 +4,7 @@ import { Driver } from "@ydbjs/core";
 import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
 import { Uuid } from "@ydbjs/value/primitive";
+import { createYdbEconomyRepository } from "../economy-prototype/ydb-economy-repository.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING ?? "";
 const gatewayBaseUrl = process.env.YANDEX_TEST_GATEWAY_URL ?? "";
@@ -303,6 +304,37 @@ try {
   assert.equal(achievements.data?.success, true);
   assert.ok(Array.isArray(achievements.data?.achievements));
 
+  const unreadProbeStarted = Date.now();
+  const unreadProbe = await sql`
+    SELECT COUNT(*) AS unread_count FROM notifications
+    VIEW idx_notifications_user_read_created
+    WHERE user_id = ${new Uuid(syntheticUserId)} AND read_at IS NULL
+  `;
+  console.log("diagnostic: direct unread notification index query elapsed_ms=" +
+    (Date.now() - unreadProbeStarted) + " rows=" +
+    Number(unreadProbe?.[0]?.[0]?.unread_count ?? 0));
+
+  const outgoingProbeStarted = Date.now();
+  const outgoingProbe = await sql`
+    SELECT id FROM friend_requests
+    VIEW idx_friend_requests_sender_status_created
+    WHERE sender_id = ${new Uuid(syntheticUserId)} AND status = ${"pending"}
+    ORDER BY created_at DESC
+  `;
+  console.log("diagnostic: direct outgoing friend-request index query elapsed_ms=" +
+    (Date.now() - outgoingProbeStarted) + " rows=" + (outgoingProbe?.[0]?.length ?? 0));
+
+  const definitionProbeStarted = Date.now();
+  const definitionProbe = await sql`SELECT criteria FROM achievements WHERE is_active = ${true}`;
+  const matchingDefinitionCount = (definitionProbe?.[0] ?? []).filter(row => {
+    let criteria = row.criteria;
+    if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
+    if (typeof criteria === "string") { try { criteria = JSON.parse(criteria); } catch { criteria = null; } }
+    return criteria?.event === "map_run_completed";
+  }).length;
+  console.log("diagnostic: map_run_completed active definitions=" + matchingDefinitionCount +
+    " elapsed_ms=" + (Date.now() - definitionProbeStarted));
+
   const achievementEvent = await request("/api/v1/economy/achievement", {
     method: "POST", testSession, csrfToken,
     body: {
@@ -314,8 +346,7 @@ try {
   assert.equal(achievementEvent.data?.success, true);
   assert.ok(Array.isArray(achievementEvent.data?.unlocked));
   const persistedAchievementEvent = await sql`
-    SELECT event_type, event_key
-    FROM achievement_events VIEW idx_achievement_events_participant_event
+    SELECT event_type, event_key FROM achievement_event_keys
     WHERE participant_id = ${new Uuid(syntheticUserId)}
       AND event_key = ${"ci-e2e-achievement-" + username}
     LIMIT 1
