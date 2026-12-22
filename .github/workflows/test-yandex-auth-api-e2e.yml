@@ -121,3 +121,33 @@ jobs:
           set -euo pipefail
           echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
           node ydb-auth-api-e2e.js
+
+      - name: Collect safe App API achievement diagnostics (best effort)
+        if: always()
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh \
+            | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          YC="$RUNNER_TEMP/yc/bin/yc"
+          if ! "$YC" --token "$YC_IAM_TOKEN" --folder-id b1g8avehg39rlmpjh9gb \
+            serverless function get --name gorizont-app-api --format json > "$RUNNER_TEMP/app-function.json" 2> "$RUNNER_TEMP/app-function-get.err"; then
+            echo "::warning::Could not resolve the test App API function for log diagnostics."
+            exit 0
+          fi
+          FUNCTION_ID="$(jq -r '.id // empty' "$RUNNER_TEMP/app-function.json")"
+          [[ -n "$FUNCTION_ID" ]] || { echo "::warning::Test App API function ID is unavailable."; exit 0; }
+          if ! "$YC" --token "$YC_IAM_TOKEN" --folder-id b1g8avehg39rlmpjh9gb \
+            serverless function logs "$FUNCTION_ID" --since 20m --limit 1000 \
+            > "$RUNNER_TEMP/app-function-logs.txt" 2> "$RUNNER_TEMP/app-function-logs.err"; then
+            echo "::warning::App API logs are not readable by the CI identity; runtime diagnostic collection skipped."
+            exit 0
+          fi
+          grep -F "[ACH_DIAG]" "$RUNNER_TEMP/app-function-logs.txt" | tail -n 120 \
+            | tee "$RUNNER_TEMP/achievement-diagnostics.txt" || true
+          if [[ ! -s "$RUNNER_TEMP/achievement-diagnostics.txt" ]]; then
+            echo "No [ACH_DIAG] lines were found in the current App API log window."
+          fi
