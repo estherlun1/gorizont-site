@@ -17,6 +17,22 @@ on:
       - .github/workflows/deploy-yandex-test-stack.yml
       - deployment/yandex/api-gateway.openapi.template.yaml
       - auth-prototype/http-handler.js
+      - auth-prototype/auth-core.js
+      - auth-prototype/auth-core.test.js
+      - auth-prototype/auth-performance.test.js
+      - auth-prototype/rate-limit-core.js
+      - auth-prototype/rate-limit-core.test.js
+      - auth-prototype/ydb-repository.js
+      - economy-prototype/ydb-economy-repository.js
+      - economy-prototype/ydb-economy-repository.test.js
+      - achievement-tracker-entry.js
+      - achievement-tracker-yandex.js
+      - yandex-social.test.js
+      - social-entry.js
+      - game-rewards-entry.js
+      - game-rewards-yandex.js
+      - index.html
+      - api-client.test.js
       - auth-ui-yandex.test.js
       - test-yandex-deployment-safety.test.js
       - yandex-app-ui.test.js
