@@ -33,7 +33,7 @@ test("admin page uses only the Yandex API adapter", () => {
   for (const method of [
     "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
     "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
-    "adminDeductPoints", "adminPointTransactions", "adminPasswordResetRequests",
+    "adminDeductPoints", "adminPointTransactions", "adminUpdateParticipantNickname", "adminPasswordResetRequests",
     "adminProcessPasswordResetRequest",
   ]) {
     assert.match(apiClient, new RegExp("\\b" + method + "\\s*\\("), "API method " + method + " exists");
@@ -45,7 +45,7 @@ test("admin page routes and request fields match the server handler", () => {
     "/auth/login", "/auth/me", "/auth/logout", "/admin/participants",
     "/admin/participants/role", "/site/access/admin",
     "/economy/admin/award", "/economy/admin/penalty", "/economy/admin/transactions",
-    "/auth/admin/password-reset-requests",
+    "/auth/admin/password-reset-requests", "/auth/admin/update-participant-nickname",
   ]) {
     assert.ok(handler.includes(route), "handler contains " + route);
   }
@@ -104,6 +104,18 @@ test("admin dashboard loads participants and site mode independently", () => {
   assert.match(moduleSource, /Promise\.allSettled\(\[/);
   assert.match(moduleSource, /peopleResult\.status==="fulfilled"/);
   assert.match(moduleSource, /modeResult\.status==="fulfilled"/);
+});
+
+test("admin actions can adjust staff accounts and manually correct participant nicknames", () => {
+  const scriptStart = html.indexOf('<script type="module">');
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  const source = html.slice(scriptStart, scriptEnd);
+  assert.doesNotMatch(source, /if\\(!p\\.is_admin\\)\\{actions\\.append/);
+  assert.match(source, /actions\\.append\\(actionForm\\(p,"award","Начислить"\\),actionForm\\(p,"penalty","Списать"\\),nicknameEditor\\(p\\)\\)/);
+  assert.match(source, /amount\\.max="1000"/);
+  assert.match(source, /function nicknameEditor\\(p\\)/);
+  assert.match(source, /api\\.adminUpdateParticipantNickname\\(/);
+  assert.match(source, /admin_correction/);
 });
 
 test("admin point adjustments retry transient failures using the same request payload", () => {
