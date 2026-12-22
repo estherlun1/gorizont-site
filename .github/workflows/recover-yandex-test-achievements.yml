@@ -1,0 +1,82 @@
+name: Recover verified Yandex test achievement events
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_test_recovery:
+        description: I confirm this repairs only the account in isolated gorizont-test.
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - "economy-prototype/ydb-achievement-recovery.js"
+      - ".github/workflows/recover-yandex-test-achievements.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: gorizont-test-ydb-exclusive
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    name: Backfill only independently verified achievement events
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_test_recovery == true) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[repair-yandex-test-achievements]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      YDB_CONNECTION_STRING: grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+
+      - name: Exchange GitHub OIDC token for Yandex IAM
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned YDB dependencies
+        run: npm --prefix economy-prototype install --ignore-scripts --no-audit --no-fund
+
+      - name: Recover only confirmed map and stereogram achievements
+        shell: bash
+        env:
+          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ "$YDB_CONNECTION_STRING" == *"etnofu6o1378vhl61amp" ]] || {
+            echo "::error::Refusing to run outside the isolated gorizont-test database."
+            exit 1
+          }
+          [[ -n "$YDB_ACCESS_TOKEN_CREDENTIALS" ]] || {
+            echo "::error::Yandex IAM token was not returned."
+            exit 1
+          }
+          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
+          node economy-prototype/ydb-achievement-recovery.js | tee "$RUNNER_TEMP/achievement-recovery.json"
+          {
+            echo "## Yandex test achievement recovery"
+            echo
+            echo "The script verifies the original 8/8 map result and its existing +20 reward before restoring achievement events."
+            echo
+            echo "Stereogram recovery runs only when all four answer rows are already persisted."
+            echo
+            echo "No daily game reward or stereogram completion bonus is reissued."
+            echo
+            cat "$RUNNER_TEMP/achievement-recovery.json"
+          } >> "$GITHUB_STEP_SUMMARY"
