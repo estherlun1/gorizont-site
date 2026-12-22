@@ -977,3 +977,38 @@ Gateway invoker нужно найти или создать один раз, з�
 - В `auth-prototype/ydb-support-repository.test.js` добавлен регрессионный тест на пакетные обращения, количество запросов и корректность возвращаемых данных.
 - Требуется дождаться Auth unit workflow после этих изменений и повторить focused social/support integration с тем же cleanup guard; не объявлять этот участок зелёным до полного результата.
 - Schema outbox уже существует в `gorizont-test`; workflow сообщает, что `push_delivery_outbox` присутствовала при повторном CREATE (YDB вернула code 4/path exists), но этот шаг не остановил прогон. `notification_preferences.password_reset_requests` также уже присутствует.
+
+
+---
+
+## 40. Исправления preview-сессии, админ-панели и скорости достижений — 22 декабря 2026 года
+
+Рабочая ветка: `feat/yandex-serverless-migration`. Production не переключался; изменения предназначены для тестового Yandex preview.
+
+### Изменения кода
+
+- В `admin-yandex.html` добавлено восстановление staff-сессии через `api.me()` при открытии/обновлении страницы. Для активных ролей `admin` и `creator` панель открывает dashboard и загружает данные без повторного логина. Проверка прав сохранена.
+- Загрузка главного списка участников и режима доступа в админке разделена через `Promise.allSettled`; сбой дополнительных очередей обращений/сброса пароля не должен блокировать основной экран.
+- В `auth-ui-yandex.js` временная ошибка сети/API при восстановлении сессии больше не приравнивается к истёкшей сессии. Локальное состояние очищается только на явный 401/403 или отсутствие пользователя.
+- В `economy-prototype/ydb-economy-repository.js` операция `recordAchievementEvent` сокращает количество запросов внутри транзакции: после фильтрации активных определений до транзакции прогресс и уже полученные достижения загружаются пакетно, а не отдельными SELECT для каждого достижения. Записи прогресса, журнала событий и начисления остаются в serializable transaction; event-key/idempotency и проверки доступа сохранены.
+- Обновлён repository regression test для пакетных запросов и добавлены UI contract assertions для восстановления admin-сессии.
+
+### Проверки GitHub Actions
+
+- Auth/YDB isolated unit suite — Success: run `51015890244` на commit `543887e7`.
+- Admin page contract (включая restore session assertion) — Success: run `51016027368` на commit `c64ec6d9`.
+- Compact Auth/App/Avatar bundle — Success: run `51015986777` на commit `9ae37e0f`.
+- Full package test/build workflow `51015986869` на момент записи выполняется; более ранняя версия этого workflow `51015890456` прошла Success до добавления теста admin restore.
+- Support/notifications UI — Success: run `51015428350`; avatar contract — Success: `51015428347`; game adapter — Success: `51015428332`; frontend API adapter — Success: `51015428339`; authentication UI — Success: `51015428294`.
+- Live E2E через API Gateway run `51015986774` находится в `pending` без выданного job; реальная запись достижения/начисление через опубликованный Gateway этим run не подтверждена.
+- Deploy после последних изменений не выполнен. Deploy workflow требует отдельного подтверждения только для изолированного `gorizont-test`; никакие новые версии функций не считать опубликованными по одному факту успешной сборки.
+
+### Следующее обязательное подтверждение
+
+1. Завершить package build workflow и проверить текущий branch head.
+2. Выполнить безопасный test-only deployment с явным подтверждением в workflow_dispatch либо допустимым deploy marker, после проверки target/secret prerequisites.
+3. Повторить live E2E через Gateway: создать синтетический аккаунт, вызвать событие достижения, проверить `achievement_progress`, `participant_achievements` и `point_transactions`, проверить admin award/penalty idempotency и историю, гарантировать cleanup синтетических записей.
+4. Проверить повторный вход/перезагрузку preview в том же браузере; отдельно убедиться, что Auth UI и admin используют один и тот же preview selector и что cookie/bearer transport выбран согласно deployed Auth configuration.
+5. Обновить паспорт только по фактическим результатам. Production остаётся на Supabase до завершения полного data migration, push runtime, пользовательского E2E и отдельной приёмки.
+
+**Статус на 22.12.2026: кодовые исправления внесены, unit/UI contracts частично зелёные; новый runtime deployment и live achievement/admin wallet E2E ещё не подтверждены. Перенос не завершён.**
