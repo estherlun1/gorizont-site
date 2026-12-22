@@ -57,7 +57,7 @@ export function createApiClient({
   baseUrl = defaultBaseUrl(),
   fetchImpl = globalThis.fetch,
   onAuthChange = null,
-  testSessionMode = globalThis.GORIZONT_YANDEX_TEST_MODE === true,
+  testSessionMode = globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE === true || globalThis.GORIZONT_YANDEX_TEST_MODE === true,
   storage = globalThis.sessionStorage,
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
