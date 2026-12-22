@@ -130,16 +130,34 @@ async function answerYandex(tile,button,imageNumber,selected){
   setStatus(tile,"Не совсем! Попробуй ещё раз.","error");
   return;
  }
+ async function secretAchievementIsUnlocked(result){
+  if((result.unlocked||[]).some(item=>item.code==="stereograms_master"))return true;
+  try{
+   const state=await api.myAchievements();
+   return (state.achievements||[]).some(item=>item.name==="Тайна глубины"&&item.unlocked===true);
+  }catch(error){
+   console.warn("Could not verify the secret stereogram achievement:",error);
+   return false;
+  }
+ }
  if(result.status==="already_answered"){
-  renderCompleted(tile,imageNumber,result.all_completed?
-   "Эта картинка уже отгадана. Все четыре ответа и бонус уже засчитаны!":
-   "Эта картинка уже отгадана — награда за неё была получена ранее.");
+  if(result.all_completed){
+   const unlocked=await secretAchievementIsUnlocked(result);
+   renderCompleted(tile,imageNumber,unlocked?
+    "Все четыре ответа уже сохранены. Секретное достижение «Тайна глубины» открыто!":
+    "Все четыре ответа и бонус уже сохранены. Не удалось подтвердить секретное достижение — обнови вкладку «Достижения» чуть позже.");
+  }else{
+   renderCompleted(tile,imageNumber,"Эта картинка уже отгадана — награда за неё была получена ранее.");
+  }
   return;
  }
  button.classList.add("correct");
  tile.querySelectorAll(".answer").forEach(b=>b.disabled=true);
  if(result.all_completed){
-  setStatus(tile,"Верно! +10 горизонтиков. Все четыре картинки отгаданы — достижение «Тайна глубины» и ещё +10 горизонтиков!","success");
+  const unlocked=await secretAchievementIsUnlocked(result);
+  setStatus(tile,unlocked?
+   "Верно! +10 горизонтиков. Все четыре картинки отгаданы — секретное достижение «Тайна глубины» открыто! Ещё +10 горизонтиков за набор уже начислены.":
+   "Верно! +10 горизонтиков. Все четыре картинки и бонус сохранены. Секретное достижение пока не подтверждено — обнови вкладку «Достижения» чуть позже.","success");
  }else{
   setStatus(tile,"Верно! +10 горизонтиков. Отгадано картинок: "+result.completed_count+" из 4.","success");
  }
