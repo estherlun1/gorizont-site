@@ -11,6 +11,7 @@ const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
 const [
   index, backpackPage, memoryPage, differencePage, mazePage,
   rewardEntry, rewardModule, backpack, memory, difference, maze, stereograms, characterPage,
+  dailyRewards, mapHuntRewards,
 ] = await Promise.all([
   read("index.html"),
   read("backpack.html"),
@@ -25,6 +26,8 @@ const [
   read("maze.html"),
   read("stereograms.html"),
   read("character/index.html"),
+  read("daily-game-rewards.js"),
+  read("map-hunt-rewards.js"),
 ]);
 
 test("main and game pages load Yandex reward adapters only through preview routers", () => {
@@ -116,4 +119,23 @@ test("stereogram page's inline module parses as JavaScript", () => {
   assert.ok(match, "expected the stereogram page to contain its module script");
   const source = match[1].replace(/^import\s+\{\s*api\s*\}\s+from\s+["']\.\/api-client\.js["'];?\s*/m, "");
   assert.doesNotThrow(() => new vm.Script(source, { filename: "stereograms-inline-module.js" }));
+});
+
+
+test("daily-game-rewards sends Yandex preview results through the shared API adapter", () => {
+  assert.match(dailyRewards, /isYandexPreviewSelected\(\)/);
+  assert.match(dailyRewards, /getYandexGameRewards\(\)/);
+  assert.match(dailyRewards, /rewards\.complete\(gameSlug, score, \[\]\)/);
+  assert.match(dailyRewards, /rewards\.resultMessage\(result\)/);
+  assert.match(dailyRewards, /import\("https:\/\/esm\.sh\/@supabase\/supabase-js@2"\)/);
+  assert.ok(dailyRewards.indexOf("isYandexPreviewSelected()") < dailyRewards.indexOf("const supabase = await getSupabase()"));
+  assert.doesNotMatch(dailyRewards, /^import\s+\{\s*createClient\s*\}\s+from/m);
+});
+
+test("map-hunt legacy Supabase listener is not registered in Yandex preview", () => {
+  assert.match(mapHuntRewards, /if \(!isYandexPreviewSelected\(\)\) \{[\s\S]*?addEventListener\("gorizont:map-hunt-completed"/);
+  assert.match(mapHuntRewards, /getSupabase\(\)/);
+  assert.match(rewardModule, /gorizont:map-hunt-completed/);
+  assert.match(rewardModule, /complete\("map_hunt", itemIds\.length, itemIds\)/);
+  assert.doesNotMatch(mapHuntRewards, /^import\s+\{\s*createClient\s*\}\s+from/m);
 });
