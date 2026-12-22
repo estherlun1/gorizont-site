@@ -283,6 +283,20 @@ test("CSRF endpoint can reissue a session-bound token after page reload", async 
   ]));
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).csrf_token, createCsrfToken(SESSION_ID, CSRF_SECRET));
+
+  const bearerHandler = createAuthHttpHandler(repository, options({ allowBearerTestSessions: true }));
+  const bearerResult = await bearerHandler(event("GET", "/auth/csrf", undefined, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+    "X-Gorizont-Refresh-Token": REFRESH_TOKEN,
+  }));
+  assert.equal(bearerResult.statusCode, 200);
+  assert.equal(JSON.parse(bearerResult.body).csrf_token, createCsrfToken(SESSION_ID, CSRF_SECRET));
+
+  const expiredAccessResult = await bearerHandler(event("GET", "/auth/csrf", undefined, {
+    Authorization: "Bearer " + ACCESS_TOKEN,
+    "X-Gorizont-Refresh-Token": REFRESH_TOKEN,
+  }));
+  assert.equal(expiredAccessResult.statusCode, 200);
 });
 
 test("known routes return 405 for unsupported methods and unknown routes return 404", async () => {
