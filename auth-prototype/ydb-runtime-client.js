@@ -31,7 +31,6 @@ export function createYdbRuntimeClientManager({
     let entry = clients.get(connectionString);
     if (!entry) {
       entry = {
-        active: 0,
         closed: false,
         driver: null,
         sql: null,
@@ -49,23 +48,20 @@ export function createYdbRuntimeClientManager({
       })();
     }
 
-    entry.active += 1;
     try {
       await entry.ready;
       return await callback(entry.sql);
     } catch (error) {
       // Only retire a client whose initialization failed. Application errors
       // must not discard a healthy shared connection pool.
-      if (entry.driver && !entry.sql) {
+      if (!entry.sql) {
         if (clients.get(connectionString) === entry) clients.delete(connectionString);
         if (!entry.closed) {
           entry.closed = true;
-          try { await entry.driver.close(); } catch { /* preserve original error */ }
+          try { await entry.driver?.close(); } catch { /* preserve original error */ }
         }
       }
       throw error;
-    } finally {
-      entry.active -= 1;
     }
   };
 }
