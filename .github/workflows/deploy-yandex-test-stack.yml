@@ -360,7 +360,7 @@ jobs:
           echo "::add-mask::$AUTH_RATE_LIMIT_HMAC_KEY"
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
           AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY,AUTH_ALLOW_BEARER_TEST_SESSIONS=true"
-          APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID"
+          APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID,GORIZONT_YDB_DIAGNOSTICS=true"
           AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$APP_FUNCTION_ENV"
