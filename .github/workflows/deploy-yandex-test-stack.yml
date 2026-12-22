@@ -24,6 +24,19 @@ on:
       - auth-prototype/rate-limit-core.js
       - auth-prototype/rate-limit-core.test.js
       - auth-prototype/ydb-repository.js
+      - auth-prototype/ydb-admin-nickname.test.js
+      - auth-prototype/ydb-repository.test.js
+      - deployment/yandex/api-gateway.openapi.template.yaml
+      - test-yandex-api-gateway-template.test.js
+      - admin-yandex.html
+      - admin-yandex.test.js
+      - economy-prototype/economy-core.js
+      - economy-prototype/economy-core.test.js
+      - backpack.html
+      - character/index.html
+      - find-difference.html
+      - maze.html
+      - memory-game.html
       - economy-prototype/ydb-economy-repository.js
       - economy-prototype/ydb-economy-repository.test.js
       - achievement-tracker-entry.js
