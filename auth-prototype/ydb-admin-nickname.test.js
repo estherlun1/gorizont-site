@@ -67,14 +67,14 @@ test("admin nickname correction collapses whitespace and rejects control charact
   const repository = createYdbAuthRepository(sql);
   const result = await repository.adminUpdateParticipantNickname({
     participant_id: TARGET_ID,
-    nickname: "  Лесной\\t Следопыт  ",
+    nickname: "  Лесной" + String.fromCharCode(9) + " Следопыт  ",
     reason: "  Исправление   некорректного   ника ",
   }, ADMIN_ID);
   assert.equal(result.nickname, "Лесной Следопыт");
   assert.ok(calls.some(call => call.text.includes("INSERT INTO auth_identity_keys") &&
     call.values.includes("леснойследопыт")));
   await assert.rejects(repository.adminUpdateParticipantNickname({
-    participant_id: TARGET_ID, nickname: "Лесной\\u0001Следопыт", reason: "Исправление ника"
+    participant_id: TARGET_ID, nickname: "Лесной" + String.fromCharCode(1) + "Следопыт", reason: "Исправление ника"
   }, ADMIN_ID), { statusCode: 400 });
 });
 
