@@ -7,7 +7,7 @@ const TEST_SESSION_STORAGE_KEY = "gorizont-yandex-test-session-v1";
 const TEST_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
 const API_REQUEST_TIMEOUT_MS = 20_000;
 const SESSION_STORAGE_KEY = "gorizont-yandex-session-v1";
-const SESSION_STORAGE_KEY = "gorizont-yandex-session-v1";
+
 
 function apiRequestSignal() {
   return typeof AbortSignal !== "undefined" &&
