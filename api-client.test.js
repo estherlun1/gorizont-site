@@ -674,3 +674,40 @@ test("Yandex preview defaults to bearer transport when its config flag is enable
     else globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE = oldValue;
   }
 });
+
+test("Yandex non-test preview persists its session in persistent storage across page reloads", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const session = {
+    access_token: "persistent-access-token-for-yandex-branch-123",
+    refresh_token: "persistent-refresh-token-for-yandex-branch-123456",
+  };
+  const first = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    storage,
+    fetchImpl: async (url) => String(url).endsWith("/auth/login")
+      ? jsonResponse(200, { success: true, csrf_token: "csrf-persistent-token-123456", session })
+      : jsonResponse(200, {}),
+  });
+  await first.login({ username: "kid", password: "secret" });
+  assert.deepEqual(JSON.parse(storage.getItem("gorizont-yandex-session-v1")), session);
+
+  const calls = [];
+  const reloaded = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) return jsonResponse(200, { success: true, csrf_token: "csrf-after-reload-123456" });
+      if (String(url).endsWith("/auth/me")) return jsonResponse(200, { success: true, user: { participant: { id: "p1" } } });
+      return jsonResponse(200, { success: true });
+    },
+  });
+  const user = await reloaded.me();
+  assert.equal(user.participant.id, "p1");
+  assert.equal(calls.find(c => c.url.endsWith("/auth/me")).options.credentials, "include");
+});
