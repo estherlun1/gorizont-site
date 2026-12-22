@@ -249,6 +249,9 @@ test("friend profile returns character, combined balance and visible achievement
   assert.equal(response.person.nickname, "Ромашка");
   assert.equal(response.person.avatar_config.character, "misha");
   assert.equal(response.balance, 135);
+  assert.ok(mock.calls.some(call => call.queryText.includes(
+    "FROM point_transactions VIEW idx_point_transactions_participant_created",
+  )), "friend balance must use the participant-scoped ledger index");
   assert.equal(response.achievements.length, 2);
   assert.equal(response.achievements[0].unlocked, true);
   assert.equal(response.achievements[0].progress, 5);
