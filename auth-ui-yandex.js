@@ -566,8 +566,17 @@ import { api } from "./api-client.js";
     try {
       const user = await api.me();
       if (user?.participant || user?.staff) showProfile(user);
-    } catch {
-      api.clearLocalAuthState();
+    } catch (error) {
+      if (error?.status === 401) {
+        api.clearLocalAuthState();
+        return;
+      }
+      // Keep the saved test session on 403/429/5xx, timeouts and network
+      // errors. A retry after the service recovers can restore the profile.
+      setStatus(
+        "Не удалось проверить сохранённую сессию из-за временной ошибки API. Данные входа сохранены; попробуй обновить страницу позже.",
+        true,
+      );
     }
   }
 
