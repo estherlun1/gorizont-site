@@ -219,7 +219,27 @@ async function activeIdentityForRefreshToken(token, repository, now = new Date()
   return { user_id: session.user_id, session_id: session.session_id };
 }
 
-async function cookieIdentity(event, repository, { allowRefresh = false } = {}) {
+async function cookieIdentity(event, repository, {
+  allowRefresh = false,
+  allowBearerTestSessions = false,
+} = {}) {
+  if (allowBearerTestSessions) {
+    const authorization = getHeader(event?.headers, "authorization");
+    const accessMatch = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(authorization);
+    const refreshToken = getHeader(event?.headers, "x-gorizont-refresh-token");
+    if (accessMatch) {
+      try {
+        return await validateAccessToken(accessMatch[1], repository);
+      } catch (error) {
+        if (!allowRefresh || !refreshToken) throw error;
+      }
+    }
+    if (allowRefresh && refreshToken) {
+      return activeIdentityForRefreshToken(refreshToken, repository);
+    }
+    throw httpError("Требуется авторизация.", 401);
+  }
+
   const cookies = readAuthCookies(event);
   if (cookies.accessToken) {
     try {
@@ -234,14 +254,25 @@ async function cookieIdentity(event, repository, { allowRefresh = false } = {}) 
   throw httpError("Требуется авторизация.", 401);
 }
 
-async function verifyRequestCsrf(event, repository, secret, { allowRefresh = false } = {}) {
+async function verifyRequestCsrf(event, repository, secret, {
+  allowRefresh = false,
+  allowBearerTestSessions = false,
+} = {}) {
   requireCsrfSecret(secret);
-  const identity = await cookieIdentity(event, repository, { allowRefresh });
+  const identity = await cookieIdentity(event, repository, { allowRefresh, allowBearerTestSessions });
   const supplied = getHeader(event?.headers, "x-csrf-token");
   if (!verifyCsrfToken(identity.session_id, supplied, secret)) {
     throw httpError("Проверка CSRF не пройдена.", 403);
   }
   return identity;
+}
+
+function refreshTokenForRequest(event, allowBearerTestSessions) {
+  if (allowBearerTestSessions) {
+    const testRefreshToken = getHeader(event?.headers, "x-gorizont-refresh-token");
+    if (testRefreshToken) return testRefreshToken;
+  }
+  return readAuthCookies(event).refreshToken;
 }
 
 function sessionCookies(accessToken, refreshToken) {
@@ -257,6 +288,8 @@ export function createAuthHttpHandler(repository, options = {}) {
     ? options.allowedOrigins.filter(value => typeof value === "string" && value.length > 0)
     : [];
   const csrfSecret = options.csrfSecret;
+  // Raw bearer credentials are returned only by the explicitly opted-in test stack.
+  const allowBearerTestSessions = options.allowBearerTestSessions === true;
   const rateLimiter = options.rateLimitSecret
     ? createRateLimiter(repository, options.rateLimitSecret)
     : null;
@@ -267,6 +300,10 @@ export function createAuthHttpHandler(repository, options = {}) {
   const allowedRoutes = options.allowedRoutes == null
     ? null
     : new Set(options.allowedRoutes);
+  const requestIdentity = (event, identityOptions = {}) =>
+    cookieIdentity(event, repository, { ...identityOptions, allowBearerTestSessions });
+  const requestCsrfIdentity = (event, identityOptions = {}) =>
+    verifyRequestCsrf(event, repository, csrfSecret, { ...identityOptions, allowBearerTestSessions });
 
   return async function authHttpHandler(event, context) {
     const origin = getHeader(event?.headers, "origin");
@@ -321,59 +358,76 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (!result.session) return response(200, result, origin, allowedOrigins);
         const identity = await validateAccessToken(result.session.access_token, repository);
         const csrfToken = createCsrfToken(identity.session_id, csrfSecret);
-        return response(200, {
+        const loginPayload = {
           success: true,
           message: result.message,
           participant: result.participant,
           staff: result.staff,
           expires_in: result.session.expires_in,
           csrf_token: csrfToken,
-        }, origin, allowedOrigins, sessionCookies(
-          result.session.access_token, result.session.refresh_token,
-        ));
+        };
+        if (allowBearerTestSessions) {
+          loginPayload.test_session = {
+            access_token: result.session.access_token,
+            refresh_token: result.session.refresh_token,
+          };
+        }
+        return response(200, loginPayload, origin, allowedOrigins,
+          allowBearerTestSessions ? [] : sessionCookies(
+            result.session.access_token, result.session.refresh_token,
+          ));
       }
       if (path === "/auth/refresh") {
         await enforceRateLimit("refresh");
-        const cookies = readAuthCookies(event);
-        if (!cookies.refreshToken) throw httpError("Требуется refresh-сессия.", 401);
-        const csrfIdentity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
-        const refreshIdentity = await activeIdentityForRefreshToken(cookies.refreshToken, repository);
+        const refreshToken = refreshTokenForRequest(event, allowBearerTestSessions);
+        if (!refreshToken) throw httpError("Требуется refresh-сессия.", 401);
+        const csrfIdentity = await requestCsrfIdentity(event, { allowRefresh: true });
+        const refreshIdentity = await activeIdentityForRefreshToken(refreshToken, repository);
         if (csrfIdentity.session_id !== refreshIdentity.session_id) {
           throw httpError("Сессия недействительна или истекла.", 401);
         }
-        const rotated = await refreshSession(cookies.refreshToken, repository);
+        const rotated = await refreshSession(refreshToken, repository);
         const nextIdentity = await validateAccessToken(rotated.access_token, repository);
         const csrfToken = createCsrfToken(nextIdentity.session_id, csrfSecret);
-        return response(200, {
+        const refreshPayload = {
           success: true, expires_in: rotated.expires_in, csrf_token: csrfToken,
-        }, origin, allowedOrigins, sessionCookies(rotated.access_token, rotated.refresh_token));
+        };
+        if (allowBearerTestSessions) {
+          refreshPayload.test_session = {
+            access_token: rotated.access_token,
+            refresh_token: rotated.refresh_token,
+          };
+        }
+        return response(200, refreshPayload, origin, allowedOrigins,
+          allowBearerTestSessions ? [] : sessionCookies(rotated.access_token, rotated.refresh_token));
       }
       if (path === "/auth/logout") {
-        const cookies = readAuthCookies(event);
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true });
-        if (cookies.refreshToken) {
-          const refreshIdentity = await activeIdentityForRefreshToken(cookies.refreshToken, repository);
+        const refreshToken = refreshTokenForRequest(event, allowBearerTestSessions);
+        const identity = await requestCsrfIdentity(event, { allowRefresh: true });
+        if (refreshToken) {
+          const refreshIdentity = await activeIdentityForRefreshToken(refreshToken, repository);
           if (identity.session_id !== refreshIdentity.session_id) {
             throw httpError("Сессия недействительна или истекла.", 401);
           }
         }
         await repository.revokeSessionFamily(identity.session_id, new Date().toISOString());
-        return response(200, { success: true }, origin, allowedOrigins, clearAuthCookies());
+        return response(200, { success: true }, origin, allowedOrigins,
+          allowBearerTestSessions ? [] : clearAuthCookies());
       }
       if (path === "/auth/me") {
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         const profile = await repository.getAuthenticatedProfile(identity.user_id);
         if (!profile) throw httpError("Сессия недействительна или истекла.", 401);
         return response(200, { success: true, user: profile }, origin, allowedOrigins);
       }
       if (path === "/profile/me") {
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         const profile = await repository.getOwnProfile(identity.user_id);
         if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
         return response(200, { success: true, profile }, origin, allowedOrigins);
       }
       if (path === "/profile/me/avatar") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         if (typeof options.avatarUploader !== "function") {
           throw httpError("Сервис аватаров временно недоступен.", 503);
         }
@@ -387,26 +441,26 @@ export function createAuthHttpHandler(repository, options = {}) {
         return response(200, { success: true, profile }, origin, allowedOrigins);
       }
       if (path === "/profile/me/avatar-config") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         const patch = buildOwnProfilePatch(body);
         const profile = await repository.updateOwnAvatarConfig(identity.user_id, patch.avatar_config);
         if (!profile) throw httpError("Профиль не найден или недоступен.", 404);
         return response(200, { success: true, profile }, origin, allowedOrigins);
       }
       if (path === "/auth/csrf") {
-        const identity = await cookieIdentity(event, repository, { allowRefresh: true });
+        const identity = await requestIdentity(event, { allowRefresh: true });
         return response(200, {
           success: true, csrf_token: createCsrfToken(identity.session_id, csrfSecret),
         }, origin, allowedOrigins);
       }
       if (path === "/auth/update-nickname") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         await enforceRateLimit("socialWrite", { userId: identity.user_id });
         const result = await repository.updateOwnNickname(body, identity.user_id);
         return response(200, result, origin, allowedOrigins);
       }
       if (path === "/auth/change-password") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         await enforceRateLimit("changePassword", { userId: identity.user_id });
         const result = await changeParticipantPassword(body, repository, identity.user_id);
         return response(200, result, origin, allowedOrigins, clearAuthCookies());
@@ -420,19 +474,19 @@ export function createAuthHttpHandler(repository, options = {}) {
         return response(200, await requestParticipantPasswordReset(body, repository), origin, allowedOrigins);
       }
       if (path === "/auth/admin/password-reset-requests" && method === "GET") {
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         await enforceRateLimit("adminWrite", { userId: identity.user_id });
         return response(200, await listParticipantPasswordResetRequests(repository, identity.user_id), origin, allowedOrigins);
       }
       if (path === "/auth/admin/password-reset-requests" && method === "POST") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await processParticipantPasswordResetRequest(
           body, repository, identity.user_id,
         ), origin, allowedOrigins);
       }
       if (path === "/auth/admin/reset-password") {
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await adminResetParticipantPassword(body, repository, identity.user_id), origin, allowedOrigins);
       }
@@ -441,8 +495,8 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (!notificationsRepository) throw httpError("Сервис уведомлений временно недоступен.", 503);
         const isWrite = method === "POST" || method === "PATCH";
         const identity = isWrite
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
-          : await cookieIdentity(event, repository);
+          ? await requestCsrfIdentity(event)
+          : await requestIdentity(event);
         const principal = { userId: identity.user_id };
         if (path === "/notifications" && method === "GET") {
           await enforceRateLimit("notificationsRead", { userId: identity.user_id });
@@ -482,8 +536,8 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (!socialRepository) throw httpError("Сервис друзей временно недоступен.", 503);
         const isWrite = method === "POST";
         const identity = isWrite
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
-          : await cookieIdentity(event, repository);
+          ? await requestCsrfIdentity(event)
+          : await requestIdentity(event);
         const principal = { userId: identity.user_id };
         if (path === "/social/friends/search" && method === "POST") {
           await enforceRateLimit("socialRead", { userId: identity.user_id });
@@ -522,8 +576,8 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path.startsWith("/support/")) {
         if (!supportRepository) throw httpError("Сервис обращений временно недоступен.", 503);
         const identity = method === "POST" || method === "PATCH"
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
-          : await cookieIdentity(event, repository);
+          ? await requestCsrfIdentity(event)
+          : await requestIdentity(event);
         const principal = { userId: identity.user_id };
         if (path === "/support/requests" && method === "GET") {
           await enforceRateLimit("supportRead", { userId: identity.user_id });
@@ -553,13 +607,13 @@ export function createAuthHttpHandler(repository, options = {}) {
       }
       if (path === "/admin/participants") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         await enforceRateLimit("adminWrite", { userId: identity.user_id });
         return response(200, await economyRepository.listAdminParticipants({}, { userId: identity.user_id }), origin, allowedOrigins);
       }
       if (path === "/admin/participants/role") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         await enforceRateLimit("adminWrite", { userId: identity.user_id });
         if (typeof body.participant_id !== "string" || typeof body.access_role !== "string") {
           throw httpError("Некорректные данные роли участника.", 400);
@@ -571,8 +625,8 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/site/access/admin") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
         const identity = method === "POST"
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
-          : await cookieIdentity(event, repository);
+          ? await requestCsrfIdentity(event)
+          : await requestIdentity(event);
         await enforceRateLimit("adminWrite", { userId: identity.user_id });
         if (method === "GET") {
           return response(200, await economyRepository.getSiteAccessMode({ userId: identity.user_id }), origin, allowedOrigins);
@@ -583,19 +637,19 @@ export function createAuthHttpHandler(repository, options = {}) {
 
       if (path === "/economy/stereograms/progress" && method === "GET") {
         if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         await enforceRateLimit("economyRead", { userId: identity.user_id });
         return response(200, await economyRepository.stereogramProgress({}, { userId: identity.user_id }), origin, allowedOrigins);
       }
       if (path === "/economy/me/transactions" && method === "GET") {
         if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
-        const identity = await cookieIdentity(event, repository);
+        const identity = await requestIdentity(event);
         await enforceRateLimit("economyRead", { userId: identity.user_id });
         return response(200, await economyRepository.listOwnTransactions({}, { userId: identity.user_id }), origin, allowedOrigins);
       }
       if (path.startsWith("/economy/")) {
         if (!economyRepository) throw httpError("Экономический сервис временно недоступен.", 503);
-        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        const identity = await requestCsrfIdentity(event);
         const principal = { userId: identity.user_id };
         const rateIdentity = { userId: identity.user_id };
         if (path === "/economy/stereograms/answer") {
