@@ -732,3 +732,22 @@ test("Yandex test session is cleared only when refresh explicitly returns unauth
   await assert.rejects(api.get("/profile/me"), error => error.status === 401);
   assert.equal(storage.getItem("gorizont-yandex-test-session-v1"), null);
 });
+
+
+test("API timeouts are translated into a clear retryable error", async () => {
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    fetchImpl: async () => {
+      const error = new Error("signal timed out");
+      error.name = "TimeoutError";
+      throw error;
+    },
+  });
+
+  await assert.rejects(api.get("/social/achievements"), error => {
+    assert.equal(error.name, "ApiTimeoutError");
+    assert.equal(error.code, "API_TIMEOUT");
+    assert.match(error.message, /Сервис отвечает слишком долго/);
+    return true;
+  });
+});
