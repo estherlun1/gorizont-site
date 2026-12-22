@@ -216,6 +216,9 @@ export async function loginWithLegacyBcrypt({ username: rawUsername, password },
     success: true,
     message: "Вход выполнен успешно!",
     session: {
+      // This request created and persisted the pair just above. Keep the
+      // trusted session ID for the response CSRF token; do not re-read it.
+      session_id: sessionId,
       access_token: accessToken,
       refresh_token: refreshToken,
       expires_in: ACCESS_TTL_SECONDS,
