@@ -413,7 +413,7 @@ jobs:
         run: |
           set -euo pipefail
           IFS=', ' read -r -a TEST_ORIGINS <<< "$AUTH_ALLOWED_ORIGINS"
-          (("${#TEST_ORIGINS[@]}" > 0)) || { echo "::error::No configured test origins to smoke-test."; exit 1; }
+          [[ ${#TEST_ORIGINS[@]} -gt 0 ]] || { echo "::error::No configured test origins to smoke-test."; exit 1; }
           for TEST_ORIGIN in "${TEST_ORIGINS[@]}"; do
             auth_status=$(curl -sS -D "$RUNNER_TEMP/auth-preflight.headers" -o "$RUNNER_TEMP/auth-preflight.json" -w '%{http_code}' -X OPTIONS -H "Origin: $TEST_ORIGIN" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type,x-csrf-token,x-gorizont-refresh-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
             [[ "$auth_status" == "204" ]] || { echo "::error::Expected Auth CORS preflight 204 for $TEST_ORIGIN, got $auth_status"; cat "$RUNNER_TEMP/auth-preflight.json"; exit 1; }
