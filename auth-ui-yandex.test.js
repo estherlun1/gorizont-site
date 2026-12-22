@@ -71,3 +71,10 @@ test("Yandex auth UI does not report login success when the API session cannot b
   assert.doesNotMatch(ui, /use safe login payload/);
   assert.match(ui, /Вход выполнен, но сессию не удалось восстановить/);
 });
+
+test("Yandex auth restoration clears a session only after confirmed 401", () => {
+  assert.match(ui, /if \(error\?\.status === 401\)\s*\{\s*api\.clearLocalAuthState\(\)/);
+  assert.match(ui, /Данные входа сохранены/);
+  const restore = ui.slice(ui.lastIndexOf("async function restoreSession()"));
+  assert.doesNotMatch(restore, /catch\s*\{\s*api\.clearLocalAuthState/);
+});
