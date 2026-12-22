@@ -751,3 +751,37 @@ test("API timeouts are translated into a clear retryable error", async () => {
     return true;
   });
 });
+
+
+test("server-side YDB signal timeout responses become retryable Russian API errors", async () => {
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    fetchImpl: async () => jsonResponse(504, { error: "signal timed out" }),
+  });
+
+  await assert.rejects(api.get("/social/achievements"), error => {
+    assert.equal(error.name, "ApiTimeoutError");
+    assert.equal(error.code, "API_TIMEOUT");
+    assert.equal(error.status, 504);
+    assert.match(error.message, /Сервер не успел завершить запрос/);
+    return true;
+  });
+});
+
+test("completeDailyGame sends the same caller-supplied idempotency key", async () => {
+  const calls = [];
+  const api = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-game-token-123456789" });
+      }
+      return jsonResponse(200, { success: true, pointsAwarded: 20 });
+    },
+  });
+
+  await api.completeDailyGame("map_hunt", 8, ["map_01"], "stable-map-reward-key-123456");
+  const request = calls.find(call => call.url.endsWith("/economy/daily-game"));
+  assert.ok(request);
+  assert.equal(JSON.parse(request.options.body).idempotency_key, "stable-map-reward-key-123456");
+});
