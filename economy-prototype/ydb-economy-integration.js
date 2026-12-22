@@ -29,6 +29,20 @@ const nickname = "CI Economy " + suffix;
 const now = new Date();
 const fixtureKeys = [];
 
+async function timedIntegrationStage(label, callback) {
+  const startedAt = Date.now();
+  console.log("integration-stage:start " + label);
+  try {
+    const result = await callback();
+    console.log("integration-stage:done " + label + " elapsed_ms=" + (Date.now() - startedAt));
+    return result;
+  } catch (error) {
+    console.error("integration-stage:failed " + label + " elapsed_ms=" +
+      (Date.now() - startedAt) + " code=" + (error?.code ?? "unknown"));
+    throw error;
+  }
+}
+
 try {
   await driver.ready();
   const sql = query(driver);
@@ -195,7 +209,8 @@ try {
   const hintDuplicate = await repository.useGameHint({ participantId, gameSlug: "find_difference", attemptId, hintNumber: 3, idempotencyKey: hintThreeKey, hintUseId: randomUUID(), transactionId: randomUUID(), now }, { userId: participantId });
   assert.equal(hintDuplicate.duplicate, true);
   // Stereogram answers: server-side validation, uniqueness, one-time per-image reward and full-set bonus.
-  const wrongStereogram = await repository.submitStereogramAnswer({ image_number: 1, answer: "Медведь" }, { userId: participantId });
+  const wrongStereogram = await timedIntegrationStage("stereogram wrong answer", () =>
+    repository.submitStereogramAnswer({ image_number: 1, answer: "Медведь" }, { userId: participantId }));
   assert.equal(wrongStereogram.status, "incorrect");
   const stereoAnswers = [
     [1, "Логотип Горизонта"],
@@ -205,7 +220,8 @@ try {
   ];
   for (let index = 0; index < stereoAnswers.length; index += 1) {
     const [imageNumber, answer] = stereoAnswers[index];
-    const result = await repository.submitStereogramAnswer({ image_number: imageNumber, answer }, { userId: participantId });
+    const result = await timedIntegrationStage("stereogram correct answer " + imageNumber, () =>
+      repository.submitStereogramAnswer({ image_number: imageNumber, answer }, { userId: participantId }));
     assert.equal(result.status, "correct");
     assert.equal(result.points_awarded, 10);
     assert.equal(result.all_completed, index === 3);
@@ -214,7 +230,8 @@ try {
       assert.ok(result.unlocked.some(item => item.code === "ci_stereogram_depth"));
     }
   }
-  const duplicateStereo = await repository.submitStereogramAnswer({ image_number: 4, answer: "Волк" }, { userId: participantId });
+  const duplicateStereo = await timedIntegrationStage("stereogram duplicate answer", () =>
+    repository.submitStereogramAnswer({ image_number: 4, answer: "Волк" }, { userId: participantId }));
   assert.equal(duplicateStereo.status, "already_answered");
   assert.equal(duplicateStereo.completion_bonus_awarded, false);
   const stereoProgress = await repository.stereogramProgress({}, { userId: participantId });
@@ -240,17 +257,20 @@ try {
   assert.equal(stereoAchievementRows.length, 1, "the completion event unlocks the configured achievement");
   console.log("progress: stereogram validation, four rewards, completion bonus and achievement passed");
   const achievementInput = { participantId, event: "avatar_saved", eventKey: "ci-achievement-event-" + suffix, eventId: randomUUID(), earnedIds: { ci_two_level: randomUUID() }, transactionIds: { "ci_two_level:1": randomUUID(), "ci_two_level:2": randomUUID() }, now };
-  const achievementFirst = await repository.recordAchievementEvent(achievementInput, { userId: participantId });
+  const achievementFirst = await timedIntegrationStage("achievement first level", () =>
+    repository.recordAchievementEvent(achievementInput, { userId: participantId }));
   const firstFixtureLevel = achievementFirst.unlocked.find(item => item.code === "ci_two_level");
   assert.equal(firstFixtureLevel?.level, 1, "the synthetic achievement must unlock level 1");
-  const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() }, { userId: participantId });
+  const achievementDuplicate = await timedIntegrationStage("achievement duplicate event", () =>
+    repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() }, { userId: participantId }));
   assert.equal(achievementDuplicate.duplicate, true);
   assert.equal(achievementDuplicate.unlocked.length, 0);
-  const achievementSecond = await repository.recordAchievementEvent({
-    ...achievementInput, eventKey: "ci-achievement-event-2-" + suffix,
-    eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
-    transactionIds: { "ci_two_level:2": randomUUID() },
-  }, { userId: participantId });
+  const achievementSecond = await timedIntegrationStage("achievement second level", () =>
+    repository.recordAchievementEvent({
+      ...achievementInput, eventKey: "ci-achievement-event-2-" + suffix,
+      eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
+      transactionIds: { "ci_two_level:2": randomUUID() },
+    }, { userId: participantId }));
   const secondFixtureLevel = achievementSecond.unlocked.find(item => item.code === "ci_two_level");
   assert.equal(secondFixtureLevel?.level, 2, "the synthetic achievement must unlock level 2");
   const fixtureAchievementRewards = [
