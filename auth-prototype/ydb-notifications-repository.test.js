@@ -40,6 +40,8 @@ test("notification list is scoped to the signed-in user and returns the unread c
   assert.equal(response.notifications.length, 1);
   assert.equal(response.notifications[0].id, NOTICE_ID);
   assert.ok(mock.calls.every(call => call.values.some(value => String(value) === USER_ID)));
+  const unreadQuery = mock.calls.find(call => call.queryText.includes("COUNT(*) AS unread_count"));
+  assert.match(unreadQuery.queryText, /VIEW idx_notifications_user_read_created/);
 });
 
 test("unread count uses one user-scoped count query without loading notification rows", async () => {
