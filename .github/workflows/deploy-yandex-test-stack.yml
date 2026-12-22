@@ -59,10 +59,10 @@ jobs:
       AUTH_CSRF_HMAC_KEY: ${{ secrets.AUTH_CSRF_HMAC_KEY }}
       AUTH_ALLOWED_ORIGINS: ${{ vars.GORIZONT_TEST_ALLOWED_ORIGIN }} https://estherlun1.github.io
     steps:
-      - name: Checkout migration branch
+      - name: Checkout the reviewed migration branch
         uses: actions/checkout@v4
         with:
-          ref: test/yandex-full-site
+          ref: feat/yandex-serverless-migration
 
       - name: Validate deployment approvals and prerequisites
         shell: bash
