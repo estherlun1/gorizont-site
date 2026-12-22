@@ -80,13 +80,14 @@ test("achievement tracker entry queues events while its async module is loading"
 });
 
 test("map item and full-run events are both connected to active achievement criteria", async () => {
-  const [page, repository] = await Promise.all([
+  const [page, tracker, repository] = await Promise.all([
     readFile(new URL("./index.html", import.meta.url), "utf8"),
+    readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8"),
     readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
   ]);
   assert.match(page, /GorizontAchievements\?\.track\('map_item_found'\)/);
   assert.match(page, /map-hunt-completed/);
-  assert.match(page, /map_run_completed/);
+  assert.match(tracker, /track\("map_run_completed"\)/);
   assert.match(repository, /"map_item_found"/);
   assert.match(repository, /"map_run_completed"/);
 });
