@@ -1,4 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
+# OIDC subject for test/yandex-full-site uses immutable GitHub owner/repository IDs.
 
 on:
   workflow_dispatch:
