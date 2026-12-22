@@ -16,6 +16,7 @@ const env = {
   AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
   AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
   AUTH_ALLOWED_ORIGINS: "https://gorizont.example https://staging.gorizont.example",
+  AUTH_ALLOW_BEARER_TEST_SESSIONS: "true",
 };
 
 test("App API initializes only the restricted session repository plus business repositories", async () => {
@@ -44,7 +45,7 @@ test("App API initializes only the restricted session repository plus business r
       calls.push(["http", repository.marker, options.allowedRoutes,
         options.economyRepository.marker, options.supportRepository.marker,
         options.notificationsRepository.marker, options.socialRepository.marker,
-        typeof options.avatarUploader, options.allowedOrigins]);
+        typeof options.avatarUploader, options.allowedOrigins, options.allowBearerTestSessions]);
       return async receivedEvent => {
         assert.equal(receivedEvent, event);
         return { statusCode: 200, body: JSON.stringify({ success: true }) };
@@ -67,7 +68,7 @@ test("App API initializes only the restricted session repository plus business r
     ["socialRepository", "sql-client"],
     ["avatarUploaderFactory", undefined],
     ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function",
-      ["https://gorizont.example", "https://staging.gorizont.example"]],
+      ["https://gorizont.example", "https://staging.gorizont.example"], true],
     ["close"],
   ]);
 });
