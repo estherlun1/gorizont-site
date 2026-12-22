@@ -32,14 +32,38 @@ import { api } from "./api-client.js";
     return "Результат игры обработан сервером.";
   }
 
+  function isRetryable(error) {
+    const status = Number(error?.status || 0);
+    return error?.code === "API_TIMEOUT" || !status ||
+      status === 408 || status === 429 || status >= 500;
+  }
+
+  async function retryWithSameKey(action) {
+    const delays = [450, 1200];
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await action();
+      } catch (error) {
+        if (!isRetryable(error) || attempt >= delays.length) throw error;
+        await new Promise(resolve => window.setTimeout(resolve, delays[attempt]));
+      }
+    }
+  }
+
   async function complete(gameSlug, score, itemIds = []) {
-    const result = await api.completeDailyGame(gameSlug, score, itemIds);
+    const idempotencyKey = window.crypto?.randomUUID?.() ||
+      ("gorizont-game-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    const result = await retryWithSameKey(() =>
+      api.completeDailyGame(gameSlug, score, itemIds, idempotencyKey)
+    );
     window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
     return result;
   }
 
   async function hint(gameSlug, attemptId, hintNumber, idempotencyKey) {
-    const result = await api.useGameHint(gameSlug, attemptId, hintNumber, idempotencyKey);
+    const result = await retryWithSameKey(() =>
+      api.useGameHint(gameSlug, attemptId, hintNumber, idempotencyKey)
+    );
     window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
     return result;
   }
