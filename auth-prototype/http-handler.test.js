@@ -269,6 +269,12 @@ test("profile endpoint authenticates from API Gateway v2 cookies", async () => {
 test("CSRF endpoint can reissue a session-bound token after page reload", async () => {
   const repository = {
     async findSessionByTokenHash(hash) {
+      if (hash === hashOpaqueToken(ACCESS_TOKEN)) {
+        return {
+          token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+          expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+        };
+      }
       return hash === hashOpaqueToken(REFRESH_TOKEN) ? {
         token_type: "refresh", user_id: USER_ID, session_id: SESSION_ID,
         expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
@@ -293,7 +299,7 @@ test("CSRF endpoint can reissue a session-bound token after page reload", async 
   assert.equal(JSON.parse(bearerResult.body).csrf_token, createCsrfToken(SESSION_ID, CSRF_SECRET));
 
   const expiredAccessResult = await bearerHandler(event("GET", "/auth/csrf", undefined, {
-    Authorization: "Bearer " + ACCESS_TOKEN,
+    Authorization: "Bearer " + "e".repeat(43),
     "X-Gorizont-Refresh-Token": REFRESH_TOKEN,
   }));
   assert.equal(expiredAccessResult.statusCode, 200);
