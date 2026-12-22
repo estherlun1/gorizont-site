@@ -104,3 +104,18 @@ test("Yandex admin page renders and processes the Auth password reset queue", ()
   assert.match(handler, /password-reset-requests/);
   assert.match(authRepository, /issuePasswordResetRequest/);
 });
+
+test("admin session restoration reports transient errors without clearing saved authentication", () => {
+  const moduleSource = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i)?.[1] ?? "";
+  assert.match(moduleSource, /async function restoreSession\(\)/);
+  assert.match(moduleSource, /Данные входа сохранены/);
+  assert.match(moduleSource, /if\(err\?\.status===401\)/);
+  assert.doesNotMatch(moduleSource, /catch\{api\.clearLocalAuthState/);
+});
+
+test("admin dashboard loads participants and site mode independently", () => {
+  const moduleSource = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i)?.[1] ?? "";
+  assert.match(moduleSource, /Promise\.allSettled\(\[/);
+  assert.match(moduleSource, /peopleResult\.status==="fulfilled"/);
+  assert.match(moduleSource, /modeResult\.status==="fulfilled"/);
+});
