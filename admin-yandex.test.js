@@ -110,7 +110,8 @@ test("admin actions can adjust staff accounts and manually correct participant n
   const scriptStart = html.indexOf('<script type="module">');
   const scriptEnd = html.indexOf("</script>", scriptStart);
   const source = html.slice(scriptStart, scriptEnd);
-  assert.doesNotMatch(source, /if\s*\(\s*!p\.is_admin/);
+  // Staff rows keep their role selector protected, but still receive the economy actions.
+  assert.match(source, /if\(!p\.is_admin\)\{const sel=/);
   assert.match(source, /actions\.append\(actionForm\(p,"award","Начислить"\),actionForm\(p,"penalty","Списать"\),nicknameEditor\(p\)\)/);
   assert.match(source, /amount\.max="1000"/);
   assert.match(source, /function nicknameEditor\(p\)/);
