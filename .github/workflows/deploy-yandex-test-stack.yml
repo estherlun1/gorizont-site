@@ -234,21 +234,21 @@ jobs:
 
             if [[ "$label" == "Auth runtime" ]]; then
               for table in accounts password_reset_requests auth_sessions; do
-                ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
+                timeout 30s ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
                   table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null
+                  --query "SELECT 1 FROM \`$table\` LIMIT 1;" >/dev/null
               done
               echo "AUTH_RUNTIME_TABLE_ACCESS_OK"
             else
               for table in participants auth_sessions notifications point_transactions stereogram_answers stereogram_answer_keys; do
-                ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
+                timeout 30s ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
                   table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null
+                  --query "SELECT 1 FROM \`$table\` LIMIT 1;" >/dev/null
               done
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
-                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
+                if timeout 30s ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
                   table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/app-denial-$table.err"; then
+                  --query "SELECT 1 FROM \`$table\` LIMIT 1;" >/dev/null 2>"$RUNNER_TEMP/app-denial-$table.err"; then
                   echo "::error::App runtime can read restricted table $table."
                   exit 1
                 fi
