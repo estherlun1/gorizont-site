@@ -219,6 +219,7 @@ export async function loginWithLegacyBcrypt({ username: rawUsername, password },
       // This request created and persisted the pair just above. Keep the
       // trusted session ID for the response CSRF token; do not re-read it.
       session_id: sessionId,
+      user_id: account.user_id,
       access_token: accessToken,
       refresh_token: refreshToken,
       expires_in: ACCESS_TTL_SECONDS,
