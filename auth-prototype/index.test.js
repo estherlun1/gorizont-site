@@ -26,7 +26,7 @@ test("Auth function initializes only the password/session repository and enforce
   }
   class FakeDriver {
     constructor(connectionString, options) {
-      calls.push(["driver", connectionString, options.credentialsProvider instanceof FakeCredentialsProvider]);
+      calls.push(["driver", connectionString, options.credentialsProvider instanceof FakeMetadataCredentialsProvider]);
     }
     async ready() { calls.push(["ready"]); }
     close() { calls.push(["close"]); }
@@ -55,7 +55,7 @@ test("Auth function initializes only the password/session repository and enforce
   assert.equal(result.statusCode, 200);
   assert.equal(secondResult.statusCode, 200);
   assert.deepEqual(calls, [
-    ["credentials", "invocation-iam-token"],
+    ["metadataCredentials"],
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
     ["ready"],
     ["query", true],
