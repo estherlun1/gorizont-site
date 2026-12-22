@@ -424,35 +424,22 @@ export function createYdbEconomyRepository(sql) {
       const staffResult = await sql`
         SELECT user_id, role, is_active FROM staff_profiles
       `;
-      const balanceResult = await sql`
-        SELECT participant_id, wallet_type, SUM(amount) AS balance
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        GROUP BY participant_id, wallet_type
-      `;
       const staffRows = staffResult?.[0] ?? [];
       const privileged = new Map(staffRows
         .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
         .map(row => [String(row.user_id), row.role]));
-      const balances = new Map();
-      for (const row of balanceResult?.[0] ?? []) {
-        const key = String(row.participant_id);
-        const current = balances.get(key) ?? { regular: 0, winter_test: 0 };
-        const value = Number(row.balance ?? 0);
-        if (row.wallet_type === "winter_test") current.winter_test += value;
-        else current.regular += value;
-        balances.set(key, current);
-      }
       const participants = (peopleResult?.[0] ?? []).map(row => {
         const id = String(row.id);
         const staffRole = privileged.get(id) ?? null;
-        const balance = balances.get(id) ?? { regular: 0, winter_test: 0 };
         return {
           id, full_name: row.full_name, nickname: row.nickname, username: row.username,
           status: row.status, access_role: staffRole ?? row.access_role ?? "participant",
           must_change_password: row.must_change_password,
           temporary_password_expires_at: row.temporary_password_expires_at,
           is_admin: Boolean(staffRole), staff_role: staffRole,
-          balance: balance.regular, winter_test_balance: balance.winter_test,
+          // Wallet totals are fetched on demand in the participant history panel.
+          // Avoid scanning and grouping the entire ledger on every admin refresh.
+          balance: null, winter_test_balance: null,
         };
       });
       return { success: true, participants };
@@ -632,23 +619,36 @@ export function createYdbEconomyRepository(sql) {
         error.code = "FORBIDDEN";
         throw error;
       }
+
+      // Calculate the complete balances with a participant-scoped index read;
+      // the visible history remains a small, recent page.
+      const balanceResult = await sql`
+        SELECT wallet_type, SUM(amount) AS balance
+        FROM point_transactions VIEW idx_point_transactions_participant_created
+        WHERE participant_id = ${participantId}
+        GROUP BY wallet_type
+      `;
+      let balance = 0;
+      let winter_test_balance = 0;
+      for (const row of balanceResult?.[0] ?? []) {
+        const amount = Number(row.balance ?? 0);
+        if (row.wallet_type === "winter_test") winter_test_balance += amount;
+        else balance += amount;
+      }
+
       const result = await sql`
         SELECT id, amount, wallet_type, transaction_type, description,
                created_at, created_by
         FROM point_transactions VIEW idx_point_transactions_participant_created
         WHERE participant_id = ${participantId}
         ORDER BY created_at DESC
-        LIMIT 5000
+        LIMIT 200
       `;
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
         transaction_type: row.transaction_type, description: row.description,
         created_at: row.created_at, created_by: row.created_by == null ? null : String(row.created_by),
       }));
-      const balance = transactions.filter(item => item.wallet_type !== "winter_test")
-        .reduce((sum, item) => sum + item.amount, 0);
-      const winter_test_balance = transactions.filter(item => item.wallet_type === "winter_test")
-        .reduce((sum, item) => sum + item.amount, 0);
       return { success: true, balance, winter_test_balance, transactions };
     },
 
