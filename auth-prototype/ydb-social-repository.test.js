@@ -255,6 +255,8 @@ test("friend profile returns character, combined balance and visible achievement
   assert.deepEqual(response.achievements[0].thresholds, [1, 5, 10]);
   assert.equal(response.achievements[1].name, "Секретное достижение");
   assert.equal(response.achievements[1].description, "Ищи подсказки");
+  const earnedQuery = mock.calls.find(call => call.queryText.includes("FROM participant_achievements"));
+  assert.match(earnedQuery.queryText, /VIEW idx_participant_achievements_participant_achievement/);
 });
 
 test("friend profile is not exposed to a participant without a friendship link", async () => {
@@ -349,4 +351,6 @@ test("personal achievements return progress and hide locked secret achievement d
   assert.equal(response.achievements[1].name, "Секретное достижение");
   assert.equal(response.achievements[1].description, "Попробуй исследовать");
   assert.equal(response.achievements[1].secret, true);
+  const earnedQuery = mock.calls.find(call => call.queryText.includes("FROM participant_achievements"));
+  assert.match(earnedQuery.queryText, /VIEW idx_participant_achievements_participant_achievement/);
 });
