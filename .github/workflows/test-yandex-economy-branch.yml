@@ -1,0 +1,37 @@
+name: Test Yandex economy and App API branch
+
+on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - "economy-prototype/**"
+      - "auth-prototype/**"
+      - ".github/workflows/test-yandex-economy-branch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Run YDB economy and App API unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install economy dependencies
+        run: npm --prefix economy-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Run economy unit tests
+        run: npm --prefix economy-prototype test
+      - name: Install App API dependencies
+        run: npm --prefix auth-prototype install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Run App API unit tests
+        run: npm --prefix auth-prototype test
