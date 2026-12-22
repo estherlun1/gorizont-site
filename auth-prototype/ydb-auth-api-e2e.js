@@ -208,8 +208,8 @@ try {
   }
   console.log("progress: App API and Auth browser CORS preflights passed");
 
-  // Use bearer-only requests with no Cookie header to reproduce the test-site
-  // browser session when third-party cookies are blocked or omitted.
+  // All browser-path checks deliberately omit Cookie and use the tab-scoped
+  // bearer pair, matching the Yandex preview transport used by the website.
   const browserMe = await request("/api/v1/auth/me", { testSession });
   assert.equal(browserMe.response.status, 200, "Bearer-only /auth/me must restore: " + browserMe.raw);
   assert.equal(browserMe.data?.user?.participant?.id, syntheticUserId);
