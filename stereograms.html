@@ -76,6 +76,7 @@ h1{color:#0d5c57;font-size:clamp(38px,5vw,66px);margin:0 0 12px;line-height:1}
 </main>
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Увеличенная стереокартинка"><button class="close" id="close" aria-label="Закрыть">×</button><img id="large" alt="Увеличенная стереокартинка"></div>
 <script type="module">
+import "./yandex-test-mode.js";
 import { api } from "./api-client.js";
 
 const viewer=document.getElementById("viewer"),large=document.getElementById("large");
@@ -87,10 +88,24 @@ viewer.addEventListener("click",e=>{if(e.target===viewer)closeViewer();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeViewer();});
 function setStatus(tile,message,kind=""){const el=tile.querySelector(".answer-status");el.textContent=message;el.className="answer-status"+(kind?" "+kind:"");}
 const correctAnswers={1:"Логотип Горизонта",2:"Логотип Горизонта",3:"Медведь",4:"Волк"};
-const params=new URLSearchParams(location.search);
-if(params.get("auth_backend")==="yandex"){try{sessionStorage.setItem("gorizont-auth-backend-preview","yandex");}catch{}}
-let yandexPreview=false;
-try{yandexPreview=params.get("auth_backend")==="yandex"||sessionStorage.getItem("gorizont-auth-backend-preview")==="yandex";}catch{yandexPreview=params.get("auth_backend")==="yandex";}
+// This branch is Yandex-only. Do not fall back to Supabase if a storage flag
+// has not been initialized yet or the page was opened directly.
+const yandexPreview = true;
+
+function isRetryableStereogramError(error){
+ const status=Number(error?.status||0);
+ return error?.code==="API_TIMEOUT"||!status||status===408||status===429||status>=500;
+}
+async function submitStereogramAnswerWithRetry(imageNumber,selected){
+ const delays=[450,1200,2500];
+ for(let attempt=0;;attempt++){
+  try{return await api.submitStereogramAnswer(imageNumber,selected);}
+  catch(error){
+   if(!isRetryableStereogramError(error)||attempt>=delays.length)throw error;
+   await new Promise(resolve=>window.setTimeout(resolve,delays[attempt]));
+  }
+ }
+}
 
 const SUPABASE_URL="https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_KEY="sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
@@ -123,7 +138,7 @@ async function answerYandex(tile,button,imageNumber,selected){
   setStatus(tile,"Чтобы отвечать и получать горизонтики, войди в аккаунт участника на главной странице.","error");
   return;
  }
- const result=await api.submitStereogramAnswer(imageNumber,selected);
+ const result=await submitStereogramAnswerWithRetry(imageNumber,selected);
  if(result.status==="incorrect"){
   button.classList.add("wrong");
   tile.querySelectorAll(".answer").forEach(b=>{if(b!==button)b.disabled=false;});
