@@ -410,8 +410,9 @@ export function createApiClient({
       return rawRequest("/economy/me/transactions");
     },
 
-    async completeDailyGame(gameSlug, score, itemIds = []) {
-      const idempotencyKey = globalThis.crypto?.randomUUID?.() ??
+    async completeDailyGame(gameSlug, score, itemIds = [], suppliedIdempotencyKey) {
+      const idempotencyKey = suppliedIdempotencyKey ||
+        globalThis.crypto?.randomUUID?.() ||
         ("gorizont-" + Date.now() + "-" + Math.random().toString(36).slice(2));
       return rawRequest("/economy/daily-game", {
         method: "POST",
