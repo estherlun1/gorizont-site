@@ -46,7 +46,9 @@ export function initializeYandexApiConfig({
   }
 
   const preview = selected === "yandex" || storage.getItem(BACKEND_KEY) === "yandex";
-  target.GORIZONT_YANDEX_BEARER_SESSION_MODE = preview;
+  // Cookie-based Auth remains the default preview transport. Enable bearer mode only in isolated tests.
+  if (target.GORIZONT_YANDEX_YANDEX_FORCE_BEARER_TEST === true) target.GORIZONT_YANDEX_TEST_MODE = true;
+  else target.GORIZONT_YANDEX_TEST_MODE = false;
   if (!preview) return { preview: false, baseUrl: null, error: null };
 
   const supplied = params.get("api_base");
