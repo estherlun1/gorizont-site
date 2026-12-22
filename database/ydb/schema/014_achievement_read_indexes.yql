@@ -1,4 +1,4 @@
--- Additive indexes for participant-scoped achievement event and earned-state lookups.
+-- Additive indexes for participant-scoped achievement and unread-notification lookups.
 -- Apply only to the isolated gorizont-test database. Existing rows are preserved.
 
 ALTER TABLE participant_achievements
@@ -7,8 +7,8 @@ ALTER TABLE participant_achievements
     ON (participant_id, achievement_id)
     COVER (earned_at, level);
 
-ALTER TABLE achievement_events
-    ADD INDEX idx_achievement_events_participant_event
+ALTER TABLE notifications
+    ADD INDEX idx_notifications_user_read_created
     GLOBAL SYNC
-    ON (participant_id, event_key)
-    COVER (event_type, created_at);
+    ON (user_id, read_at, created_at)
+    COVER (actor_id, type, title, body, link);
