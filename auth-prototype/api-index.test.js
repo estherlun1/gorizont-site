@@ -26,7 +26,7 @@ test("App API initializes only the restricted session repository plus business r
   }
   class FakeDriver {
     constructor(connectionString, options) {
-      calls.push(["driver", connectionString, options.credentialsProvider instanceof FakeCredentialsProvider]);
+      calls.push(["driver", connectionString, options.credentialsProvider instanceof FakeMetadataCredentialsProvider]);
     }
     async ready() { calls.push(["ready"]); }
     close() { calls.push(["close"]); }
@@ -60,7 +60,7 @@ test("App API initializes only the restricted session repository plus business r
   assert.equal(result.statusCode, 200);
   assert.equal(secondResult.statusCode, 200);
   assert.deepEqual(calls, [
-    ["credentials", "invocation-iam-token"],
+    ["metadataCredentials"],
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
     ["ready"],
     ["query", true],
