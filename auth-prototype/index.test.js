@@ -147,3 +147,44 @@ test("Auth function reuses a warm YDB Driver and refreshes the IAM token between
   assert.equal(await provider.getToken(), "second-invocation-iam-token-123456789");
   closeYdbRuntimeClientPool(FakeDriver);
 });
+
+test("Auth function shares one in-flight YDB initialization across concurrent cold-start requests", async () => {
+  const calls = [];
+  let provider;
+  let releaseReady;
+  const readyGate = new Promise(resolve => { releaseReady = resolve; });
+  class FakeDriver {
+    constructor(_connectionString, options) {
+      provider = options.credentialsProvider;
+      calls.push("driver");
+    }
+    async ready() {
+      calls.push("ready");
+      await readyGate;
+    }
+    close() { calls.push("close"); }
+  }
+  const run = createAuthCloudFunctionHandler({
+    DriverClass: FakeDriver,
+    queryFactory() { calls.push("query"); return "shared-sql"; },
+    repositoryFactory() { return {}; },
+    httpHandlerFactory() {
+      return async () => ({ statusCode: 200, body: "{}" });
+    },
+    env,
+  });
+
+  const first = run(event, { token: { access_token: "first-concurrent-iam-token-123456789" } });
+  const second = run(event, { token: { access_token: "second-concurrent-iam-token-123456789" } });
+  await Promise.resolve();
+  releaseReady();
+  const results = await Promise.all([first, second]);
+
+  assert.deepEqual(results.map(result => result.statusCode), [200, 200]);
+  assert.equal(calls.filter(call => call === "driver").length, 1);
+  assert.equal(calls.filter(call => call === "ready").length, 1);
+  assert.equal(calls.filter(call => call === "query").length, 1);
+  assert.equal(await provider.getToken(), "second-concurrent-iam-token-123456789");
+  assert.equal(calls.includes("close"), false);
+  closeYdbRuntimeClientPool(FakeDriver);
+});
