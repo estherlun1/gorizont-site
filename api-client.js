@@ -66,6 +66,7 @@ export function createApiClient({
   const base = normalizeBaseUrl(baseUrl);
   let csrfToken = null;
   let refreshPromise = null;
+  let mePromise = null;
   let authUser = null;
   let testSession = null;
 
@@ -273,9 +274,16 @@ export function createApiClient({
     },
 
     async me() {
-      const payload = await rawRequest("/auth/me");
-      notifyAuthChange(payload.user ?? null);
-      return payload.user ?? null;
+      if (!mePromise) {
+        mePromise = (async () => {
+          const payload = await rawRequest("/auth/me");
+          notifyAuthChange(payload.user ?? null);
+          return payload.user ?? null;
+        })().finally(() => {
+          mePromise = null;
+        });
+      }
+      return mePromise;
     },
 
     async uploadAvatar(blob) {
