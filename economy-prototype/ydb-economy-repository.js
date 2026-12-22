@@ -437,14 +437,26 @@ export function createYdbEconomyRepository(sql) {
                must_change_password, temporary_password_expires_at
         FROM participants ORDER BY full_name LIMIT 1000
       `;
-      const staffResult = await sql`
-        SELECT user_id, role, is_active FROM staff_profiles
-      `;
-      const balanceResult = await sql`
-        SELECT participant_id, wallet_type, SUM(amount) AS balance
-        FROM point_transactions VIEW idx_point_transactions_participant_created
-        GROUP BY participant_id, wallet_type
-      `;
+      const peopleRows = peopleResult?.[0] ?? [];
+      const participantIds = peopleRows.map(row => new Uuid(String(row.id)));
+      // Restrict staff and ledger reads to the current participant page. A
+      // global GROUP BY across the whole ledger made the admin landing page
+      // slow as the transaction table grew, even though only <=1000 users
+      // are rendered.
+      const [staffResult, balanceResult] = participantIds.length
+        ? await Promise.all([
+            sql`
+              SELECT user_id, role, is_active FROM staff_profiles
+              WHERE user_id IN ${participantIds}
+            `,
+            sql`
+              SELECT participant_id, wallet_type, SUM(amount) AS balance
+              FROM point_transactions VIEW idx_point_transactions_participant_created
+              WHERE participant_id IN ${participantIds}
+              GROUP BY participant_id, wallet_type
+            `,
+          ])
+        : [[[]], [[]]];
       const staffRows = staffResult?.[0] ?? [];
       const privileged = new Map(staffRows
         .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
@@ -458,7 +470,7 @@ export function createYdbEconomyRepository(sql) {
         else current.regular += value;
         balances.set(key, current);
       }
-      const participants = (peopleResult?.[0] ?? []).map(row => {
+      const participants = peopleRows.map(row => {
         const id = String(row.id);
         const staffRole = privileged.get(id) ?? null;
         const balance = balances.get(id) ?? { regular: 0, winter_test: 0 };

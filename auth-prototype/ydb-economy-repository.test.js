@@ -85,3 +85,54 @@ test("achievement definitions are filtered before opening the serializable write
     code: item.code, level: item.level, reward_points: item.reward_points,
   })), [{ code: "map_run", level: 1, reward_points: 5 }]);
 });
+
+
+test("admin participant list filters ledger balances to the rendered participant page", async () => {
+  const calls = [];
+  const participantA = "00000000-0000-4000-8000-000000000101";
+  const participantB = "00000000-0000-4000-8000-000000000102";
+  const adminId = "00000000-0000-4000-8000-000000000199";
+
+  const execute = async (strings, values) => {
+    const queryText = strings.join(" $ ");
+    calls.push({ queryText, values });
+    if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
+      return result([{ role: "admin", is_active: true }]);
+    }
+    if (queryText.includes("FROM participants ORDER BY full_name LIMIT 1000")) {
+      return result([
+        { id: participantA, full_name: "А", nickname: "a", username: "a", status: "active", access_role: "participant" },
+        { id: participantB, full_name: "Б", nickname: "b", username: "b", status: "active", access_role: "winter_test" },
+      ]);
+    }
+    if (queryText.includes("FROM staff_profiles") && queryText.includes("WHERE user_id IN")) {
+      return result([{ user_id: adminId, role: "admin", is_active: true }]);
+    }
+    if (queryText.includes("FROM point_transactions") && queryText.includes("WHERE participant_id IN")) {
+      return result([
+        { participant_id: participantA, wallet_type: "regular", balance: 37 },
+        { participant_id: participantB, wallet_type: "winter_test", balance: 12 },
+      ]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  };
+  const sql = (strings, ...values) => execute(strings, values);
+  sql.begin = async (_options, callback) => callback(sql);
+
+  const repository = createYdbEconomyRepository(sql);
+  const response = await repository.listAdminParticipants({}, { userId: adminId });
+
+  assert.equal(response.success, true);
+  assert.equal(response.participants.length, 2);
+  assert.equal(response.participants[0].balance, 37);
+  assert.equal(response.participants[0].winter_test_balance, 0);
+  assert.equal(response.participants[1].balance, 0);
+  assert.equal(response.participants[1].winter_test_balance, 12);
+
+  const ledgerQuery = calls.find(call => call.queryText.includes("FROM point_transactions"));
+  assert.ok(ledgerQuery);
+  assert.match(ledgerQuery.queryText, /WHERE participant_id IN/);
+  assert.equal(ledgerQuery.values.filter(value =>
+    [participantA, participantB].includes(String(value))
+  ).length, 2, "only the rendered participant IDs should be sent to the ledger query");
+});
