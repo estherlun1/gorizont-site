@@ -1,0 +1,229 @@
+import { randomUUID } from "node:crypto";
+import { Driver } from "@ydbjs/core";
+import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
+import { query } from "@ydbjs/query";
+import { Uuid } from "@ydbjs/value/primitive";
+import { createYdbEconomyRepository } from "./ydb-economy-repository.js";
+
+const connectionString = process.env.YDB_CONNECTION_STRING;
+if (!connectionString ||
+    !connectionString.includes("/ru-central1/b1g53umb1s30hr79mhlq/etnofu6o1378vhl61amp")) {
+  throw new Error("Refusing achievement recovery outside the isolated gorizont-test database.");
+}
+if (!process.env.YDB_ACCESS_TOKEN_CREDENTIALS) {
+  throw new Error("YDB_ACCESS_TOKEN_CREDENTIALS is required.");
+}
+
+const username = "lunni";
+const credentialsProvider = new EnvironCredentialsProvider(connectionString);
+const driver = new Driver(connectionString, {
+  credentialsProvider,
+  secureOptions: credentialsProvider.secureOptions,
+});
+const firstRow = result => result?.[0]?.[0] ?? null;
+const rows = result => result?.[0] ?? [];
+
+async function isUnlocked(sql, participantId, code) {
+  const definition = firstRow(await sql`
+    SELECT id FROM achievements
+    WHERE code = ${code} AND is_active = true LIMIT 1
+  `);
+  if (!definition) throw new Error("Active achievement definition is missing: " + code);
+  const achievementId = new Uuid(String(definition.id));
+  const earned = firstRow(await sql`
+    SELECT id FROM participant_achievements
+    WHERE participant_id = ${participantId}
+      AND achievement_id = ${achievementId}
+    LIMIT 1
+  `);
+  return Boolean(earned);
+}
+
+try {
+  await driver.ready();
+  const sql = query(driver);
+  const repository = createYdbEconomyRepository(sql);
+
+  const participant = firstRow(await sql`
+    SELECT id, status FROM participants WHERE username = ${username} LIMIT 1
+  `);
+  if (!participant || participant.status !== "active") {
+    throw new Error("The target participant account is not active.");
+  }
+  const participantId = new Uuid(String(participant.id));
+  const principal = { userId: String(participant.id) };
+
+  const mapGame = firstRow(await sql`
+    SELECT id FROM games WHERE slug = ${"map_hunt"} LIMIT 1
+  `);
+  const mapResults = mapGame ? rows(await sql`
+    SELECT id, score, completed, created_at
+    FROM game_results
+    WHERE participant_id = ${participantId}
+      AND game_id = ${new Uuid(String(mapGame.id))}
+      AND completed = ${true}
+      AND score = ${8}
+    ORDER BY created_at DESC
+    LIMIT 20
+  `) : [];
+
+  let verifiedMapResult = null;
+  for (const result of mapResults) {
+    const reward = firstRow(await sql`
+      SELECT game_result_id, points_awarded, reward_date
+      FROM game_daily_rewards
+      WHERE participant_id = ${participantId}
+        AND game_id = ${new Uuid(String(mapGame.id))}
+        AND game_result_id = ${new Uuid(String(result.id))}
+      LIMIT 1
+    `);
+    if (reward && Number(reward.points_awarded) === 20) {
+      verifiedMapResult = { result, reward };
+      break;
+    }
+  }
+
+  let mapRecovery = { status: "skipped", reason: "No exact completed 8/8 result with a matching 20-point reward was found." };
+  if (verifiedMapResult) {
+    const resultId = String(verifiedMapResult.result.id);
+    const beforeUnlocked = await isUnlocked(sql, participantId, "map_complete");
+    const definitions = rows(await sql`
+      SELECT code FROM achievements WHERE is_active = true
+    `);
+    const activeCodes = new Set(definitions.map(row => String(row.code)));
+    if (!activeCodes.has("map_first_item") || !activeCodes.has("map_complete")) {
+      throw new Error("Expected active map achievement definitions are missing.");
+    }
+
+    const recoveredEvents = [];
+    // A completed 8/8 map result plus its matching daily 20-point reward
+    // proves that all eight objects were found in one run. Restore each
+    // event with a stable key; do not call the daily reward endpoint again.
+    for (let item = 1; item <= 8; item += 1) {
+      const eventKey = "recovery-map-item:" + resultId + ":" + item;
+      const existing = firstRow(await sql`
+        SELECT event_key FROM achievement_event_keys
+        WHERE participant_id = ${participantId} AND event_key = ${eventKey}
+        LIMIT 1
+      `);
+      if (existing) continue;
+      const response = await repository.recordAchievementEvent({
+        event: "map_item_found",
+        eventKey,
+      }, principal);
+      recoveredEvents.push({
+        event: "map_item_found",
+        item,
+        unlocked: (response.unlocked ?? []).map(item => item.code),
+      });
+    }
+
+    const runEventKey = "recovery-map-run:" + resultId;
+    const existingRun = firstRow(await sql`
+      SELECT event_key FROM achievement_event_keys
+      WHERE participant_id = ${participantId} AND event_key = ${runEventKey}
+      LIMIT 1
+    `);
+    if (!existingRun) {
+      const response = await repository.recordAchievementEvent({
+        event: "map_run_completed",
+        eventKey: runEventKey,
+      }, principal);
+      recoveredEvents.push({
+        event: "map_run_completed",
+        unlocked: (response.unlocked ?? []).map(item => item.code),
+      });
+    }
+    const afterUnlocked = await isUnlocked(sql, participantId, "map_complete");
+    mapRecovery = {
+      status: afterUnlocked ? (beforeUnlocked ? "already_unlocked" : "recovered") : "progress_recorded_not_unlocked",
+      result_id: resultId,
+      score: Number(verifiedMapResult.result.score),
+      original_daily_reward: Number(verifiedMapResult.reward.points_awarded),
+      recovered_events: recoveredEvents,
+      achievement_unlocked: afterUnlocked,
+      extra_game_reward_issued: false,
+    };
+  }
+
+  const stereoRows = rows(await sql`
+    SELECT image_number FROM stereogram_answer_keys
+    WHERE participant_id = ${participantId}
+    ORDER BY image_number
+  `);
+  const completedImages = [...new Set(stereoRows.map(row => Number(row.image_number)))].sort((a,b) => a-b);
+  let stereogramRecovery = {
+    status: "skipped",
+    completed_images: completedImages,
+    reason: "All four persisted stereogram answers are not present.",
+  };
+  if ([1,2,3,4].every(number => completedImages.includes(number))) {
+    const beforeUnlocked = await isUnlocked(sql, participantId, "stereograms_master");
+    if (beforeUnlocked) {
+      stereogramRecovery = {
+        status: "already_unlocked",
+        completed_images: completedImages,
+        achievement_unlocked: true,
+        extra_completion_bonus_issued: false,
+      };
+    } else {
+      const eventKey = "recovery-stereograms-all-four:" + String(participantId);
+      const existing = firstRow(await sql`
+        SELECT event_key FROM achievement_event_keys
+        WHERE participant_id = ${participantId} AND event_key = ${eventKey}
+        LIMIT 1
+      `);
+      if (existing) {
+        stereogramRecovery = {
+          status: "recovery_event_already_recorded",
+          completed_images: completedImages,
+          achievement_unlocked: await isUnlocked(sql, participantId, "stereograms_master"),
+          extra_completion_bonus_issued: false,
+        };
+      } else {
+        const response = await repository.recordAchievementEvent({
+          event: "stereograms_all_completed",
+          eventKey,
+        }, principal, { suppressReward: true });
+        const afterUnlocked = await isUnlocked(sql, participantId, "stereograms_master");
+        stereogramRecovery = {
+          status: afterUnlocked ? "recovered" : "progress_recorded_not_unlocked",
+          completed_images: completedImages,
+          unlocked: (response.unlocked ?? []).map(item => item.code),
+          achievement_unlocked: afterUnlocked,
+          // The existing stereogram flow already issued the separate +10 completion bonus.
+          extra_completion_bonus_issued: false,
+        };
+      }
+    }
+  }
+
+  const [mapUnlocked, stereoUnlocked, walletRows] = await Promise.all([
+    isUnlocked(sql, participantId, "map_complete"),
+    isUnlocked(sql, participantId, "stereograms_master"),
+    sql`
+      SELECT wallet_type, SUM(amount) AS balance
+      FROM point_transactions VIEW idx_point_transactions_participant_created
+      WHERE participant_id = ${participantId}
+      GROUP BY wallet_type
+    `,
+  ]);
+  console.log(JSON.stringify({
+    recovery: "completed",
+    database: "gorizont-test",
+    participant: username,
+    map: mapRecovery,
+    stereograms: stereogramRecovery,
+    final: {
+      map_complete_unlocked: mapUnlocked,
+      stereograms_master_unlocked: stereoUnlocked,
+      wallet: rows(walletRows).map(row => ({
+        wallet_type: String(row.wallet_type),
+        balance: Number(row.balance ?? 0),
+      })),
+    },
+    duplicate_game_rewards_issued: false,
+  }, null, 2));
+} finally {
+  await driver.close();
+}
