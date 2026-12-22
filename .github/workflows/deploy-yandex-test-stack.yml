@@ -7,7 +7,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # Achievement tracking now has an account-scoped durable retry queue and a browser-adapter regression test.
 # Keep the full-map and campfire event sources wired into the durable queue.
 # Stereogram answers are forced through Yandex and safely retried after transient API failures.
-# The stereogram page has no Supabase fallback; CI checks the inline module and API adapter.
+# CI checks the Yandex-only stereogram module and answer API adapter.
 
 on:
   workflow_dispatch:
