@@ -92,7 +92,7 @@ $("logout").addEventListener("click",signOut);
 $("refresh").addEventListener("click",loadAll);
 $("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("hidden"));
 $("search").addEventListener("input",renderParticipants);
-async function loadAll(){status("dashboardStatus","Загружаем данные…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);if(currentStaff?.role==="admin"){await loadPasswordResetRequests();await loadSupportRequests();}status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
+async function loadAll(){status("dashboardStatus","Загружаем участников и режим сайта…");try{const [people,mode]=await Promise.all([api.adminParticipants(),api.adminSiteAccess()]);participants=people.participants||[];renderParticipants();renderMode(mode.mode);if(currentStaff?.role==="admin"){status("dashboardStatus","Участники загружены. Обновляем обращения и восстановление паролей…");await Promise.all([loadPasswordResetRequests(),loadSupportRequests()]);}status("dashboardStatus","Данные обновлены.");}catch(err){status("dashboardStatus",err.message||"Не удалось загрузить данные.",true);if(err.status===401)signOut();}}
 function renderPasswordResetRequests(requests){
  const host=$("passwordResetRequests");host.replaceChildren();
  const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};

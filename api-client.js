@@ -3,6 +3,16 @@ import "./yandex-api-config.js";
 const DEFAULT_BASE_URL = "/api/v1";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CSRF_EXEMPT_PATHS = new Set(["/auth/login", "/auth/register", "/auth/change-temporary-password", "/auth/password-reset-requests"]);
+const TEST_SESSION_STORAGE_KEY = "gorizont-yandex-test-session-v1";
+const TEST_TOKEN_RE = /^[A-Za-z0-9_-]{20,200}$/;
+const API_REQUEST_TIMEOUT_MS = 20_000;
+
+function apiRequestSignal() {
+  return typeof AbortSignal !== "undefined" &&
+    typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(API_REQUEST_TIMEOUT_MS)
+    : undefined;
+}
 
 function normalizeBaseUrl(value) {
   if (value === null) return null;
@@ -46,6 +56,8 @@ export function createApiClient({
   baseUrl = defaultBaseUrl(),
   fetchImpl = globalThis.fetch,
   onAuthChange = null,
+  testSessionMode = globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE === true || globalThis.GORIZONT_YANDEX_TEST_MODE === true,
+  storage = globalThis.sessionStorage,
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
 
@@ -53,6 +65,47 @@ export function createApiClient({
   let csrfToken = null;
   let refreshPromise = null;
   let authUser = null;
+  let testSession = null;
+
+  function readTestSession() {
+    if (!testSessionMode) return null;
+    try {
+      const stored = storage?.getItem(TEST_SESSION_STORAGE_KEY);
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      if (TEST_TOKEN_RE.test(parsed?.access_token || "") &&
+          TEST_TOKEN_RE.test(parsed?.refresh_token || "")) return parsed;
+    } catch { /* Missing or inaccessible tab storage means no local test session. */ }
+    return null;
+  }
+
+  function saveTestSession(value) {
+    if (!testSessionMode) return false;
+    if (!TEST_TOKEN_RE.test(value?.access_token || "") ||
+        !TEST_TOKEN_RE.test(value?.refresh_token || "")) return false;
+    testSession = {
+      access_token: value.access_token,
+      refresh_token: value.refresh_token,
+    };
+    try { storage?.setItem(TEST_SESSION_STORAGE_KEY, JSON.stringify(testSession)); }
+    catch { /* The in-memory test session remains valid until this page closes. */ }
+    return true;
+  }
+
+  function clearTestSession() {
+    testSession = null;
+    if (!testSessionMode) return;
+    try { storage?.removeItem(TEST_SESSION_STORAGE_KEY); } catch { /* Best effort. */ }
+  }
+
+  function withTestSessionHeaders(headers) {
+    if (!testSessionMode || !testSession) return headers;
+    headers.set("Authorization", "Bearer " + testSession.access_token);
+    headers.set("X-Gorizont-Refresh-Token", testSession.refresh_token);
+    return headers;
+  }
+
+  testSession = readTestSession();
 
   function notifyAuthChange(user) {
     authUser = user ?? null;
@@ -83,7 +136,7 @@ export function createApiClient({
   } = {}) {
     requireConfiguredBase(base);
     const upperMethod = method.toUpperCase();
-    const requestHeaders = new Headers(headers);
+    const requestHeaders = withTestSessionHeaders(new Headers(headers));
     if (body !== undefined && !requestHeaders.has("Content-Type")) {
       requestHeaders.set("Content-Type", "application/json");
     }
@@ -95,8 +148,9 @@ export function createApiClient({
     const response = await fetchImpl(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
       method: upperMethod,
       headers: requestHeaders,
-      credentials: "include",
+      credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
+      signal: apiRequestSignal(),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -113,8 +167,10 @@ export function createApiClient({
     if (csrfToken && !force) return csrfToken;
     const response = await fetchImpl(`${base}/auth/csrf`, {
       method: "GET",
-      credentials: "include",
+      headers: withTestSessionHeaders(new Headers()),
+      credentials: testSessionMode ? "omit" : "include",
       cache: "no-store",
+      signal: apiRequestSignal(),
     });
     const payload = await decode(response);
     if (typeof payload.csrf_token !== "string" || payload.csrf_token.length < 16) {
@@ -129,18 +185,24 @@ export function createApiClient({
       refreshPromise = (async () => {
         csrfToken = null;
         const token = await ensureCsrfToken(true);
+        const refreshHeaders = withTestSessionHeaders(new Headers({
+          "X-CSRF-Token": token, "Content-Type": "application/json",
+        }));
         const response = await fetchImpl(`${base}/auth/refresh`, {
           method: "POST",
-          headers: { "X-CSRF-Token": token, "Content-Type": "application/json" },
-          credentials: "include",
+          headers: refreshHeaders,
+          credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
+          signal: apiRequestSignal(),
           body: "{}",
         });
         const payload = await decode(response);
+        if (payload.test_session) saveTestSession(payload.test_session);
         csrfToken = payload.csrf_token ?? null;
         return payload;
       })().catch(error => {
         csrfToken = null;
+        clearTestSession();
         notifyAuthChange(null);
         throw error;
       }).finally(() => {
@@ -161,6 +223,15 @@ export function createApiClient({
     async login(credentials) {
       csrfToken = null;
       const payload = await rawRequest("/auth/login", { method: "POST", body: credentials, retryAuth: false });
+      if (testSessionMode) {
+        if (payload.test_session) {
+          saveTestSession(payload.test_session);
+        } else if (payload.must_change_password === true) {
+          clearTestSession();
+        } else {
+          throw new Error("Yandex test API не вернул данные сессии. Вход не завершён.");
+        }
+      }
       csrfToken = payload.csrf_token ?? null;
       const authenticatedUser = payload.user ?? (payload.csrf_token
         ? { participant: payload.participant ?? null, staff: payload.staff ?? null }
@@ -194,9 +265,10 @@ export function createApiClient({
         });
         return fetchImpl(`${base}/profile/me/avatar`, {
           method: "POST",
-          headers,
-          credentials: "include",
+          headers: withTestSessionHeaders(headers),
+          credentials: testSessionMode ? "omit" : "include",
           cache: "no-store",
+          signal: apiRequestSignal(),
           body: blob,
         });
       };
@@ -219,11 +291,13 @@ export function createApiClient({
       try {
         const payload = await rawRequest("/auth/logout", { method: "POST", body: {} });
         csrfToken = null;
+        clearTestSession();
         notifyAuthChange(null);
         return payload;
       } catch (error) {
         if (error.status === 401) {
           csrfToken = null;
+          clearTestSession();
           notifyAuthChange(null);
           return { success: true };
         }
@@ -234,6 +308,7 @@ export function createApiClient({
     async changePassword(details) {
       const payload = await rawRequest("/auth/change-password", { method: "POST", body: details });
       csrfToken = null;
+      clearTestSession();
       notifyAuthChange(null);
       return payload;
     },
@@ -396,7 +471,7 @@ export function createApiClient({
       } });
     },
     getCurrentUser() { return authUser; },
-    clearLocalAuthState() { csrfToken = null; notifyAuthChange(null); },
+    clearLocalAuthState() { csrfToken = null; clearTestSession(); notifyAuthChange(null); },
   };
 
   return Object.freeze(api);

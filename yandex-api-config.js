@@ -42,9 +42,11 @@ export function initializeYandexApiConfig({
     storage.removeItem(API_BASE_KEY);
     delete target.GORIZONT_API_BASE_URL;
     delete target.GORIZONT_API_CONFIG_ERROR;
+    target.GORIZONT_YANDEX_BEARER_SESSION_MODE = false;
   }
 
   const preview = selected === "yandex" || storage.getItem(BACKEND_KEY) === "yandex";
+  target.GORIZONT_YANDEX_BEARER_SESSION_MODE = preview;
   if (!preview) return { preview: false, baseUrl: null, error: null };
 
   const supplied = params.get("api_base");

@@ -325,7 +325,14 @@ try {
   assert.equal(achievementEvent.response.status, 200, "Achievement event must return HTTP 200: " + achievementEvent.raw);
   assert.equal(achievementEvent.data?.success, true);
   assert.ok(Array.isArray(achievementEvent.data?.unlocked));
-  console.log("progress: authenticated achievement event write passed");
+  const persistedAchievementEvent = await sql`
+    SELECT event_type, event_key FROM achievement_events
+    WHERE participant_id = ${new Uuid(syntheticUserId)}
+      AND event_key = ${"ci-e2e-achievement-" + username}
+    LIMIT 1
+  `;
+  assert.equal(persistedAchievementEvent?.[0]?.length ?? 0, 1, "Achievement event must be persisted in YDB.");
+  console.log("progress: authenticated achievement event write and YDB persistence passed");
 
   const supportBefore = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);

@@ -325,7 +325,7 @@ export function createYdbEconomyRepository(sql) {
           WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
           LIMIT 1
         `);
-        if (previous) return { unlocked: [], duplicate: true };
+        if (previous) return { success: true, unlocked: [], duplicate: true };
 
         const accessContext = await getParticipantAccess(tx, participantId);
         await tx`
@@ -404,7 +404,7 @@ export function createYdbEconomyRepository(sql) {
             `;
           }
         }
-        return { unlocked, duplicate: false };
+        return { success: true, unlocked, duplicate: false };
       });
     },
 

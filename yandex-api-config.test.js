@@ -52,6 +52,7 @@ test("explicit Yandex preview saves its Gateway URL only in tab session storage"
   assert.equal(result.preview, true);
   assert.equal(result.baseUrl, GATEWAY);
   assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, true);
   assert.deepEqual(storage.snapshot(), {
     "gorizont-auth-backend-preview": "yandex",
     "gorizont-yandex-api-base": GATEWAY,
@@ -72,6 +73,7 @@ test("Yandex selection persists to same-tab pages after query parameters disappe
   assert.equal(result.preview, true);
   assert.equal(result.baseUrl, GATEWAY);
   assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, true);
 });
 
 test("Yandex preview without a Gateway fails closed and never chooses the website origin", () => {
@@ -103,4 +105,17 @@ test("explicit Supabase selection clears only tab-scoped Yandex preview values",
   assert.deepEqual(storage.snapshot(), {});
   assert.equal(target.GORIZONT_API_BASE_URL, undefined);
   assert.equal(target.GORIZONT_API_CONFIG_ERROR, undefined);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, false);
+});
+
+
+test("normal Supabase default never enables Yandex bearer transport", () => {
+  const target = { GORIZONT_YANDEX_BEARER_SESSION_MODE: true };
+  const result = initializeYandexApiConfig({
+    locationLike: { origin: PAGE, search: "" },
+    storage: fakeStorage(),
+    target,
+  });
+  assert.equal(result.preview, false);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, false);
 });

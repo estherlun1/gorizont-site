@@ -459,3 +459,218 @@ test("avatar upload rejects non-WebP and oversized files before any network requ
   await assert.rejects(api.uploadAvatar(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: "image/webp" })), TypeError);
   assert.equal(requests, 0);
 });
+
+
+test("Yandex-only test sessions persist in tab storage and authenticate later pages without third-party cookies", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const calls = [];
+  const session = {
+    access_token: "access-token-for-yandex-test-branch-123456",
+    refresh_token: "refresh-token-for-yandex-test-branch-123456789",
+  };
+  const firstPage = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/login")) {
+        return jsonResponse(200, {
+          success: true, csrf_token: "csrf-login-token-123456789",
+          participant: { id: "participant-1" }, test_session: session,
+        });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await firstPage.login({ username: "kid", password: "secret" });
+  const stored = JSON.parse(storage.getItem("gorizont-yandex-test-session-v1"));
+  assert.deepEqual(stored, session);
+
+  // Simulate a page navigation/reload: a new API client reads the same tab session.
+  const nextPage = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-restored-token-123456789" });
+      }
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(200, {
+          success: true, user: { participant: { id: "participant-1" }, staff: null },
+        });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  const restored = await nextPage.me();
+  assert.equal(restored.participant.id, "participant-1");
+  await nextPage.updateNickname("НовыйНик");
+
+  const meCall = calls.find(call => call.url.endsWith("/auth/me"));
+  const csrfCall = calls.find(call => call.url.endsWith("/auth/csrf"));
+  const writeCall = calls.find(call => call.url.endsWith("/auth/update-nickname"));
+  for (const call of [meCall, csrfCall, writeCall]) {
+    assert.equal(call.options.headers.get("Authorization"), "Bearer " + session.access_token);
+    assert.equal(call.options.headers.get("X-Gorizont-Refresh-Token"), session.refresh_token);
+  }
+  assert.equal(writeCall.options.headers.get("X-CSRF-Token"), "csrf-restored-token-123456789");
+});
+
+test("test bearer sessions rotate tokens on refresh and clear them on logout", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const oldSession = {
+    access_token: "old-access-token-for-yandex-test-123456789",
+    refresh_token: "old-refresh-token-for-yandex-test-123456789",
+  };
+  const newSession = {
+    access_token: "new-access-token-for-yandex-test-123456789",
+    refresh_token: "new-refresh-token-for-yandex-test-123456789",
+  };
+  storage.setItem("gorizont-yandex-test-session-v1", JSON.stringify(oldSession));
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-refresh-token-123456789" });
+      }
+      if (String(url).endsWith("/auth/refresh")) {
+        assert.equal(options.headers.get("X-Gorizont-Refresh-Token"), oldSession.refresh_token);
+        return jsonResponse(200, { success: true, csrf_token: "csrf-new-token-123456789", test_session: newSession });
+      }
+      if (String(url).endsWith("/profile/me")) {
+        if (options.headers.get("Authorization") === "Bearer " + oldSession.access_token) {
+          return jsonResponse(401, { error: "Сессия истекла." });
+        }
+        return jsonResponse(200, { success: true, profile: { id: "participant-1" } });
+      }
+      if (String(url).endsWith("/auth/logout")) return jsonResponse(200, { success: true });
+      return jsonResponse(200, {});
+    },
+  });
+
+  await api.get("/profile/me");
+  assert.equal(JSON.parse(storage.getItem("gorizont-yandex-test-session-v1")).access_token, newSession.access_token);
+  const refreshedProfile = calls.filter(call => call.url.endsWith("/profile/me")).at(-1);
+  assert.equal(refreshedProfile.options.headers.get("Authorization"), "Bearer " + newSession.access_token);
+  await api.logout();
+  assert.equal(storage.getItem("gorizont-yandex-test-session-v1"), null);
+});
+
+
+test("Yandex test mode omits third-party cookies while authenticating with tab-scoped bearer session", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const session = {
+    access_token: "access-token-for-yandex-test-branch-123456",
+    refresh_token: "refresh-token-for-yandex-test-branch-123456789",
+  };
+  const calls = [];
+  const loginApi = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ page: "login", url: String(url), options });
+      if (String(url).endsWith("/auth/login")) {
+        return jsonResponse(200, {
+          success: true, csrf_token: "csrf-login-token-123456789", test_session: session,
+        });
+      }
+      return jsonResponse(200, {});
+    },
+  });
+
+  await loginApi.login({ username: "kid", password: "secret" });
+
+  // A reload creates a fresh API client; it must recover only from tab storage.
+  const browserApi = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ page: "reloaded", url: String(url), options });
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-browser-token-123456789" });
+      }
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(200, { success: true, user: { participant: { id: "kid-1" }, staff: null } });
+      }
+      return jsonResponse(200, { success: true, balance: 0, transactions: [] });
+    },
+  });
+
+  await browserApi.me();
+  await browserApi.myTransactions();
+  await browserApi.updateNickname("НовыйНик");
+
+  assert.ok(calls.length >= 5);
+  for (const call of calls) {
+    assert.equal(call.options.credentials, "omit", "Test mode must not depend on cross-site cookies.");
+  }
+  const meCall = calls.find(call => call.url.endsWith("/auth/me"));
+  assert.equal(meCall.options.headers.get("Authorization"), "Bearer " + session.access_token);
+  assert.equal(meCall.options.headers.get("X-Gorizont-Refresh-Token"), session.refresh_token);
+  const csrfCall = calls.find(call => call.url.endsWith("/auth/csrf"));
+  assert.equal(csrfCall.options.headers.get("Authorization"), "Bearer " + session.access_token);
+  const writeCall = calls.find(call => call.url.endsWith("/auth/update-nickname"));
+  assert.equal(writeCall.options.headers.get("X-CSRF-Token"), "csrf-browser-token-123456789");
+});
+
+
+test("Yandex preview defaults to bearer transport when its config flag is enabled", async () => {
+  const oldValue = globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE;
+  globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE = true;
+  try {
+    const values = new Map();
+    const storage = {
+      getItem(key) { return values.get(key) ?? null; },
+      setItem(key, value) { values.set(key, String(value)); },
+      removeItem(key) { values.delete(key); },
+    };
+    const session = {
+      access_token: "default-mode-access-token-1234567890",
+      refresh_token: "default-mode-refresh-token-1234567890",
+    };
+    const calls = [];
+    const api = createApiClient({
+      baseUrl: "https://api.example.test/api/v1",
+      storage,
+      fetchImpl: async (url, options) => {
+        calls.push({ url: String(url), options });
+        return jsonResponse(200, {
+          success: true, test_session: session, csrf_token: "csrf-default-mode-123456",
+          participant: { id: "participant-1" },
+        });
+      },
+    });
+    await api.login({ username: "kid", password: "secret" });
+    assert.equal(calls[0].options.credentials, "omit");
+    assert.equal(JSON.parse(storage.getItem("gorizont-yandex-test-session-v1")).access_token, session.access_token);
+  } finally {
+    if (oldValue === undefined) delete globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE;
+    else globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE = oldValue;
+  }
+});
