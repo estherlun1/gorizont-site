@@ -92,3 +92,21 @@ test("password reset requests are limited by normalized username and IP per 24-h
   );
   assert.equal(repository.hashes.length, 7);
 });
+
+
+test("independent username and IP rate-limit buckets are consumed concurrently", async () => {
+  let active = 0;
+  let peak = 0;
+  const repository = {
+    async consumeRateLimit() {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 15));
+      active -= 1;
+      return 1;
+    },
+  };
+  const limiter = createRateLimiter(repository, SECRET, () => new Date("2026-12-22T10:00:00Z"));
+  await limiter.consume("login", { username: "admin", ip: "192.0.2.60" });
+  assert.equal(peak, 2);
+});
