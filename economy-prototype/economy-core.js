@@ -58,7 +58,7 @@ export function calculateWalletBalance(transactions, walletType) {
 }
 
 export function validatePenalty(amount, availableBalance) {
-  if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1000) {
     return { valid: false, reason: "INVALID_AMOUNT" };
   }
   if (!Number.isSafeInteger(availableBalance) || availableBalance < amount) {
