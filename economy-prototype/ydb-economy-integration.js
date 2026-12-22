@@ -28,6 +28,7 @@ const username = "ci_economy_" + suffix;
 const nickname = "CI Economy " + suffix;
 const now = new Date();
 const fixtureKeys = [];
+let integrationError = null;
 
 try {
   await driver.ready();
@@ -275,37 +276,84 @@ try {
     regular_wallet_balance: 65 + fixtureAchievementRewards,
     production_data_touched: false,
   }));
+} catch (error) {
+  integrationError = error;
+  throw error;
 } finally {
-  try {
-    const sql = query(driver);
-    const participant = new Uuid(participantId);
-    await sql`DELETE FROM stereogram_answer_keys WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM stereogram_answers WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM operation_idempotency WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM hint_attempt_state WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM game_hint_uses WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM game_hint_sessions WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM achievement_progress WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM participant_achievements WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM achievement_events WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM achievements WHERE id = ${new Uuid(achievementId)}`;
-    await sql`DELETE FROM achievements WHERE id = ${new Uuid(stereogramAchievementId)}`;
-    await sql`DELETE FROM daily_reward_claims WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`;
-    const ledgerRows = await sql`
+  const cleanupErrors = [];
+  const cleanupStep = async (label, action) => {
+    try {
+      await action();
+    } catch (error) {
+      cleanupErrors.push(label);
+      // Continue cleanup: a missing/failed early table must never prevent
+      // removal of the global synthetic achievement catalog fixtures.
+      console.error("YDB fixture cleanup failed:", label, error?.message || "unknown error");
+    }
+  };
+  const sql = query(driver);
+  const participant = new Uuid(participantId);
+
+  await cleanupStep("stereogram_answer_keys", () =>
+    sql`DELETE FROM stereogram_answer_keys WHERE participant_id = ${participant}`);
+  await cleanupStep("stereogram_answers", () =>
+    sql`DELETE FROM stereogram_answers WHERE participant_id = ${participant}`);
+  await cleanupStep("operation_idempotency", () =>
+    sql`DELETE FROM operation_idempotency WHERE participant_id = ${participant}`);
+  await cleanupStep("achievement_event_keys", () =>
+    sql`DELETE FROM achievement_event_keys WHERE participant_id = ${participant}`);
+  await cleanupStep("hint_attempt_state", () =>
+    sql`DELETE FROM hint_attempt_state WHERE participant_id = ${participant}`);
+  await cleanupStep("game_hint_uses", () =>
+    sql`DELETE FROM game_hint_uses WHERE participant_id = ${participant}`);
+  await cleanupStep("game_hint_sessions", () =>
+    sql`DELETE FROM game_hint_sessions WHERE participant_id = ${participant}`);
+  await cleanupStep("achievement_progress", () =>
+    sql`DELETE FROM achievement_progress WHERE participant_id = ${participant}`);
+  await cleanupStep("participant_achievements", () =>
+    sql`DELETE FROM participant_achievements WHERE participant_id = ${participant}`);
+  await cleanupStep("achievement_events", () =>
+    sql`DELETE FROM achievement_events WHERE participant_id = ${participant}`);
+  await cleanupStep("ci_two_level_fixture", () =>
+    sql`DELETE FROM achievements WHERE id = ${new Uuid(achievementId)}`);
+  await cleanupStep("ci_stereogram_fixture", () =>
+    sql`DELETE FROM achievements WHERE id = ${new Uuid(stereogramAchievementId)}`);
+  await cleanupStep("daily_reward_claims", () =>
+    sql`DELETE FROM daily_reward_claims WHERE participant_id = ${participant}`);
+  await cleanupStep("game_daily_rewards", () =>
+    sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`);
+
+  let ledgerRows = [];
+  await cleanupStep("point_transactions_scan", async () => {
+    const result = await sql`
       SELECT id FROM point_transactions VIEW idx_point_transactions_participant_created
       WHERE participant_id = ${participant}
     `;
-    for (const row of ledgerRows?.[0] ?? []) {
-      await sql`DELETE FROM point_transactions WHERE id = ${row.id}`;
-    }
-    await sql`DELETE FROM game_results WHERE participant_id = ${participant}`;
-    await sql`DELETE FROM games WHERE id = ${new Uuid(mapGameId)}`;
-    await sql`DELETE FROM games WHERE id = ${new Uuid(gameId)}`;
-    await sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(adminId)}`;
-    await sql`DELETE FROM participants WHERE id = ${participant}`;
-  } finally {
+    ledgerRows = result?.[0] ?? [];
+  });
+  for (const row of ledgerRows) {
+    await cleanupStep("point_transaction", () =>
+      sql`DELETE FROM point_transactions WHERE id = ${row.id}`);
+  }
+
+  await cleanupStep("game_results", () =>
+    sql`DELETE FROM game_results WHERE participant_id = ${participant}`);
+  await cleanupStep("map_hunt_game_fixture", () =>
+    sql`DELETE FROM games WHERE id = ${new Uuid(mapGameId)}`);
+  await cleanupStep("backpack_game_fixture", () =>
+    sql`DELETE FROM games WHERE id = ${new Uuid(gameId)}`);
+  await cleanupStep("staff_fixture", () =>
+    sql`DELETE FROM staff_profiles WHERE user_id = ${new Uuid(adminId)}`);
+  await cleanupStep("participant_fixture", () =>
+    sql`DELETE FROM participants WHERE id = ${participant}`);
+
+  try {
     await driver.close();
+  } catch (error) {
+    cleanupErrors.push("driver_close");
+    console.error("YDB fixture driver close failed:", error?.message || "unknown error");
+  }
+  if (cleanupErrors.length && !integrationError) {
+    throw new Error("YDB synthetic fixture cleanup failed: " + [...new Set(cleanupErrors)].join(", "));
   }
 }
