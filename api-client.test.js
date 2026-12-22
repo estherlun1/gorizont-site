@@ -640,37 +640,35 @@ test("Yandex test mode omits third-party cookies while authenticating with tab-s
 });
 
 
-test("Yandex preview defaults to bearer transport when its config flag is enabled", async () => {
-  const oldValue = globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE;
-  globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE = true;
-  try {
-    const values = new Map();
-    const storage = {
-      getItem(key) { return values.get(key) ?? null; },
-      setItem(key, value) { values.set(key, String(value)); },
-      removeItem(key) { values.delete(key); },
-    };
-    const session = {
-      access_token: "default-mode-access-token-1234567890",
-      refresh_token: "default-mode-refresh-token-1234567890",
-    };
-    const calls = [];
-    const api = createApiClient({
-      baseUrl: "https://api.example.test/api/v1",
-      storage,
-      fetchImpl: async (url, options) => {
-        calls.push({ url: String(url), options });
+test("normal Yandex preview uses credentialed HttpOnly cookie transport", async () => {
+  const calls = [];
+  const storage = {
+    getItem() { return null; },
+    setItem() {},
+    removeItem() {},
+  };
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/login")) {
         return jsonResponse(200, {
-          success: true, test_session: session, csrf_token: "csrf-default-mode-123456",
+          success: true,
+          csrf_token: "csrf-cookie-login-token-123456",
           participant: { id: "participant-1" },
         });
-      },
-    });
-    await api.login({ username: "kid", password: "secret" });
-    assert.equal(calls[0].options.credentials, "omit");
-    assert.equal(JSON.parse(storage.getItem("gorizont-yandex-test-session-v1")).access_token, session.access_token);
-  } finally {
-    if (oldValue === undefined) delete globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE;
-    else globalThis.GORIZONT_YANDEX_BEARER_SESSION_MODE = oldValue;
-  }
+      }
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(200, { success: true, user: { participant: { id: "participant-1" } } });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.login({ username: "kid", password: "secret" });
+  await api.me();
+  assert.equal(calls.length, 2);
+  assert.equal(calls.every(call => call.options.credentials === "include"), true);
+  assert.equal(calls.every(call => !call.options.headers.has("Authorization")), true);
 });
