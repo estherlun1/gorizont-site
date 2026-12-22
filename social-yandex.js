@@ -5,6 +5,8 @@ import { api } from "./api-client.js";
   let participant = null;
   let initialized = false;
   let loading = false;
+  let achievementsLoading = null;
+  let friendsLoading = null;
 
   const $ = selector => document.querySelector(selector);
   const names = { mila: "Мила", misha: "Миша", rosa: "Роза", petya: "Петя" };
@@ -86,13 +88,14 @@ import { api } from "./api-client.js";
       return;
     }
     const grid = document.createElement("div");
-    grid.style.cssText = "display:grid;grid-template-columns:repeat(" +
-      (compact ? "2" : "auto-fit") + ",minmax(0,1fr));gap:8px";
+    grid.className = "gorizont-achievement-grid";
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;width:100%;min-width:0";
     let unlocked = 0;
     for (const item of achievements) {
       if (item.unlocked) unlocked++;
       const card = document.createElement("article");
-      card.style.cssText = "min-width:0;padding:10px 8px;border-radius:12px;background:#fff;border:1px solid #e2e9dc;text-align:center";
+      card.className = "gorizont-achievement-card";
+      card.style.cssText = "display:flex;flex-direction:column;align-items:center;min-width:0;min-height:154px;overflow:hidden;padding:10px 8px;border-radius:12px;background:#fff;border:1px solid #e2e9dc;text-align:center";
       const image = document.createElement("img");
       image.src = item.icon_path || "assets/achievements/first-look.png";
       image.alt = "";
@@ -103,10 +106,10 @@ import { api } from "./api-client.js";
       image.onerror = () => { image.hidden = true; };
       const title = document.createElement("strong");
       title.textContent = item.name || "Достижение";
-      title.style.cssText = "display:block;font-size:12px;margin:5px 0";
+      title.style.cssText = "display:block;max-width:100%;font-size:12px;line-height:1.25;margin:5px 0;overflow-wrap:anywhere";
       const description = document.createElement("small");
       description.textContent = item.description || "";
-      description.style.cssText = "display:block;font-size:10px;line-height:1.35;color:#788273";
+      description.style.cssText = "display:block;max-width:100%;font-size:10px;line-height:1.35;color:#788273;overflow-wrap:anywhere";
       const status = document.createElement("small");
       const thresholds = Array.isArray(item.thresholds) && item.thresholds.length
         ? item.thresholds : [1];
@@ -200,88 +203,125 @@ import { api } from "./api-client.js";
     out.appendChild(card);
   }
 
-  async function loadFriends() {
+  async function loadFriends({ force = false } = {}) {
     const incoming = $("#gorizont-friend-incoming");
     const list = $("#gorizont-friend-list");
     if (!incoming || !list || !participant) return;
-    incoming.textContent = "Загружаем…";
-    list.textContent = "Загружаем…";
-    try {
-      const [requests, friends] = await Promise.all([
-        api.incomingFriendRequests(), api.friends(),
-      ]);
-      incoming.replaceChildren();
-      list.replaceChildren();
-      const requestItems = requests.results || [];
-      const friendItems = friends.results || [];
-      if (!requestItems.length) incoming.textContent = "Новых заявок пока нет.";
-      for (const item of requestItems) {
-        addActionRow(incoming, item.person, [
-          {
-            label: "Принять", done: "Принято",
-            run: () => api.respondFriendRequest(item.id, true),
-            refresh: loadFriends,
-          },
-          {
-            label: "Отклонить", secondary: true, done: "Отклонено",
-            run: () => api.respondFriendRequest(item.id, false),
-            refresh: loadFriends,
-          },
+    if (friendsLoading) return friendsLoading;
+    if (!force && incoming.dataset.loaded === "true" && list.dataset.loaded === "true") return;
+
+    const request = (async () => {
+      if (incoming.dataset.loaded !== "true") incoming.textContent = "Загружаем…";
+      if (list.dataset.loaded !== "true") list.textContent = "Загружаем…";
+      try {
+        const [requests, friends] = await Promise.all([
+          api.incomingFriendRequests(), api.friends(),
         ]);
+        incoming.replaceChildren();
+        list.replaceChildren();
+        const requestItems = requests.results || [];
+        const friendItems = friends.results || [];
+        if (!requestItems.length) incoming.textContent = "Новых заявок пока нет.";
+        for (const item of requestItems) {
+          addActionRow(incoming, item.person, [
+            {
+              label: "Принять", done: "Принято",
+              run: () => api.respondFriendRequest(item.id, true),
+              refresh: () => loadFriends({ force: true }),
+            },
+            {
+              label: "Отклонить", secondary: true, done: "Отклонено",
+              run: () => api.respondFriendRequest(item.id, false),
+              refresh: () => loadFriends({ force: true }),
+            },
+          ]);
+        }
+        if (!friendItems.length) list.textContent = "Пока нет друзей. Найди знакомых по игровому нику!";
+        for (const person of friendItems) {
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e1e8dc";
+          const avatar = document.createElement("span");
+          avatar.style.cssText = "width:42px;height:42px;flex:0 0 42px;border-radius:50%;overflow:hidden;background:#e9efd9;display:grid;place-items:center;font-size:22px";
+          if (person.avatar_url) {
+            const image = document.createElement("img");
+            image.src = person.avatar_url;
+            image.alt = "";
+            image.style.cssText = "width:100%;height:100%;object-fit:cover";
+            image.onerror = () => { avatar.textContent = "🌲"; };
+            avatar.appendChild(image);
+          } else avatar.textContent = "🌲";
+          const name = document.createElement("strong");
+          name.textContent = person.nickname || person.full_name || "Участник";
+          name.style.cssText = "flex:1;min-width:0;font-size:14px";
+          const profile = makeButton("Профиль");
+          profile.addEventListener("click", async () => {
+            const out = $("#gorizont-friend-progress");
+            if (!out) return;
+            out.textContent = "Загружаем профиль…";
+            try {
+              const data = await api.friendProgress(person.id);
+              renderFriendProfile(out, data);
+            } catch (error) {
+              out.textContent = error?.message || "Не удалось загрузить профиль.";
+            }
+          });
+          row.append(avatar, name, profile);
+          list.appendChild(row);
+        }
+        incoming.dataset.loaded = "true";
+        list.dataset.loaded = "true";
+      } catch (error) {
+        if (incoming.dataset.loaded !== "true") {
+          incoming.textContent = error?.message || "Не удалось загрузить заявки.";
+        }
+        if (list.dataset.loaded !== "true") {
+          list.textContent = error?.message || "Не удалось загрузить друзей.";
+        }
+        console.warn("Yandex friends panel refresh failed:", error);
       }
-      if (!friendItems.length) list.textContent = "Пока нет друзей. Найди знакомых по игровому нику!";
-      for (const person of friendItems) {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e1e8dc";
-        const avatar = document.createElement("span");
-        avatar.style.cssText = "width:42px;height:42px;flex:0 0 42px;border-radius:50%;overflow:hidden;background:#e9efd9;display:grid;place-items:center;font-size:22px";
-        if (person.avatar_url) {
-          const image = document.createElement("img");
-          image.src = person.avatar_url;
-          image.alt = "";
-          image.style.cssText = "width:100%;height:100%;object-fit:cover";
-          image.onerror = () => { avatar.textContent = "🌲"; };
-          avatar.appendChild(image);
-        } else avatar.textContent = "🌲";
-        const name = document.createElement("strong");
-        name.textContent = person.nickname || person.full_name || "Участник";
-        name.style.cssText = "flex:1;min-width:0;font-size:14px";
-        const profile = makeButton("Профиль");
-        profile.addEventListener("click", async () => {
-          const out = $("#gorizont-friend-progress");
-          if (!out) return;
-          out.textContent = "Загружаем профиль…";
-          try {
-            const data = await api.friendProgress(person.id);
-            renderFriendProfile(out, data);
-          } catch (error) {
-            out.textContent = error?.message || "Не удалось загрузить профиль.";
-          }
-        });
-        row.append(avatar, name, profile);
-        list.appendChild(row);
-      }
-    } catch (error) {
-      incoming.textContent = error?.message || "Не удалось загрузить заявки.";
-      list.textContent = "Не удалось загрузить друзей.";
+    })();
+    friendsLoading = request;
+    try {
+      return await request;
+    } finally {
+      if (friendsLoading === request) friendsLoading = null;
     }
   }
 
-  async function loadAchievements() {
+  async function loadAchievements({ force = false } = {}) {
     const target = $("#gorizont-achievement-list");
     if (!target || !participant) return;
-    target.textContent = "Загружаем достижения…";
+    if (achievementsLoading) return achievementsLoading;
+    const hasPreviousGrid = Boolean(target.querySelector(".gorizont-achievement-grid"));
+    if (!hasPreviousGrid) target.textContent = "Загружаем достижения…";
+
+    const request = (async () => {
+      try {
+        const data = await api.myAchievements();
+        renderAchievementGrid(target, data.achievements || [], true);
+      } catch (error) {
+        if (!hasPreviousGrid) {
+          target.textContent = "Не удалось загрузить достижения. " + (error?.message || "Попробуй позже.");
+        }
+        console.warn("Yandex achievements refresh failed:", error);
+      }
+    })();
+    achievementsLoading = request;
     try {
-      const data = await api.myAchievements();
-      renderAchievementGrid(target, data.achievements || []);
-    } catch (error) {
-      target.textContent = "Не удалось загрузить достижения. " + (error?.message || "");
+      return await request;
+    } finally {
+      if (achievementsLoading === request) achievementsLoading = null;
     }
   }
 
   function bindPanels() {
     if (initialized) return;
     initialized = true;
+    document.addEventListener("click", event => {
+      if (event.target.closest('[data-profile-tab="friends"]')) {
+        void loadFriends({ force: true });
+      }
+    });
     $("#gorizont-friend-search")?.addEventListener("submit", async event => {
       event.preventDefault();
       const query = $("#gorizont-friend-query")?.value.trim() || "";
@@ -349,10 +389,21 @@ import { api } from "./api-client.js";
       bindPanels();
       const input = $("#gorizont-nickname-input");
       if (input && document.activeElement !== input) input.value = participant.nickname || "";
-      await Promise.all([loadAchievements(), loadFriends()]);
-    } catch {
-      participant = null;
-      clearPanels("");
+      await loadAchievements();
+    } catch (error) {
+      if (error?.status === 401) {
+        participant = null;
+        clearPanels("");
+        const input = $("#gorizont-nickname-input");
+        if (input) input.value = "";
+      } else {
+        // Keep the last good profile and achievement grid during transient API failures.
+        console.warn("Yandex social session check failed; retaining cached profile:", error);
+        const target = $("#gorizont-achievement-list");
+        if (target && !target.querySelector(".gorizont-achievement-grid")) {
+          target.textContent = "Временно не удалось обновить достижения. Повтори позже.";
+        }
+      }
     } finally {
       loading = false;
     }
@@ -370,7 +421,9 @@ import { api } from "./api-client.js";
       clearPanels("");
     }
   });
-  window.addEventListener("gorizont:points-updated", () => { if (participant) void loadAchievements(); });
+  window.addEventListener("gorizont:points-updated", () => {
+    if (participant) void loadAchievements({ force: true });
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => void syncSession(), { once: true });
