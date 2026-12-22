@@ -112,3 +112,11 @@ test("admin dashboard treats the primary directory and access mode independently
   assert.match(loadAll[0], /api\.adminParticipants\(\)/);
   assert.match(loadAll[0], /api\.adminSiteAccess\(\)/);
 });
+
+test("admin dashboard restores an existing Yandex staff session after reload", () => {
+  assert.match(html, /async function restoreAdminSession\(\)/);
+  assert.match(html, /const user=await api\.me\(\)/);
+  assert.match(html, /showDashboard\(staff\);await loadAll\(\)/);
+  assert.match(html, /restoreAdminSession\(\);/);
+  assert.match(html, /error\?\.status===401\|\|err\?\.status===403/);
+});
