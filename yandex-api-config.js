@@ -46,8 +46,8 @@ export function initializeYandexApiConfig({
   }
 
   const preview = selected === "yandex" || storage.getItem(BACKEND_KEY) === "yandex";
-  // The regular preview uses the API Gateway cookie session. Bearer mode is reserved for isolated tests.
-  target.GORIZONT_YANDEX_BEARER_SESSION_MODE = false;
+  // Legacy selector flag is retained for compatibility; API client opts into bearer only in isolated tests.
+  target.GORIZONT_YANDEX_BEARER_SESSION_MODE = preview;
   target.GORIZONT_YANDEX_TEST_MODE = false;
   if (!preview) return { preview: false, baseUrl: null, error: null };
 
