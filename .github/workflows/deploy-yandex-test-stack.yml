@@ -8,6 +8,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # Keep the full-map and campfire event sources wired into the durable queue.
 # Stereogram answers are forced through Yandex and safely retried after transient API failures.
 # CI checks the Yandex-only stereogram module and answer API adapter.
+# Keep the test-only release isolated and verify that answer retries remain idempotent.
 
 on:
   workflow_dispatch:
