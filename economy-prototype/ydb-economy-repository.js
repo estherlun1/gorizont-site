@@ -614,7 +614,7 @@ export function createYdbEconomyRepository(sql) {
       const staff = firstRow(await sql`
         SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
       `);
-      if (!staff || staff.is_active !== true || staff.role !== "admin") {
+      if (!staff || staff.is_active !== true || !["admin", "creator"].includes(staff.role)) {
         const error = new Error("Insufficient permissions");
         error.code = "FORBIDDEN";
         throw error;
