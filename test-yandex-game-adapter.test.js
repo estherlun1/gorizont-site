@@ -104,6 +104,8 @@ test("stereograms use Yandex API exclusively and retry transient answer errors",
   assert.match(stereograms, /api\.stereogramProgress\(/);
   assert.match(stereograms, /answerYandex/);
   assert.match(stereograms, /submitStereogramAnswerWithRetry/);
+  assert.match(stereograms, /withStereogramRetry\(\(\)=>api\.me\(\)\)/);
+  assert.match(stereograms, /withStereogramRetry\(\(\)=>api\.stereogramProgress\(\)\)/);
   assert.match(stereograms, /isRetryableStereogramError/);
   assert.doesNotMatch(stereograms, /supabase|SUPABASE|answerSupabase|getSupabase/i);
   assert.doesNotMatch(stereograms, /esm\.sh\/@supabase/);
