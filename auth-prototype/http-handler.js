@@ -162,7 +162,7 @@ function response(statusCode, payload, origin = "", allowedOrigins = [], cookies
     headers["access-control-allow-origin"] = origin;
     headers["access-control-allow-credentials"] = "true";
     headers["access-control-allow-methods"] = "GET, POST, PATCH, OPTIONS";
-    headers["access-control-allow-headers"] = "Content-Type, X-CSRF-Token";
+    headers["access-control-allow-headers"] = "Authorization, Content-Type, X-CSRF-Token, X-Gorizont-Refresh-Token";
     headers["access-control-max-age"] = "600";
   }
   const result = { statusCode, headers, body: JSON.stringify(payload) };
