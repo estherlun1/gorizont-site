@@ -18,12 +18,12 @@ async function measureAchievementStage(stage, callback) {
   try {
     const result = await callback();
     process.stdout.write("[ACH_DIAG] stage=" + stage + " status=ok elapsed_ms=" +
-      (Date.now() - startedAt) + "\\n");
+      (Date.now() - startedAt) + "\n");
     return result;
   } catch (error) {
     const code = typeof error?.code === "string" ? error.code : "unknown";
     process.stderr.write("[ACH_DIAG] stage=" + stage + " status=error elapsed_ms=" +
-      (Date.now() - startedAt) + " code=" + code + "\\n");
+      (Date.now() - startedAt) + " code=" + code + "\n");
     throw error;
   }
 }
@@ -52,7 +52,7 @@ async function runSerializable(sql, callback) {
         };
         process.stderr.write("YDB transaction failure details: " + JSON.stringify(details, (_key, value) =>
           typeof value === "bigint" ? value.toString() : value
-        ) + "\\n");
+        ) + "\n");
         throw error;
       }
       await sleep(20 * (2 ** attempt));
@@ -362,7 +362,7 @@ export function createYdbEconomyRepository(sql) {
       }).filter(Boolean);
       if (achievementDiagnosticsEnabled()) {
         process.stdout.write("[ACH_DIAG] stage=definitions_match status=ok active_count=" +
-          definitionRows.length + " matching_count=" + matchingAchievements.length + "\\n");
+          definitionRows.length + " matching_count=" + matchingAchievements.length + "\n");
       }
 
       if (!matchingAchievements.length) {
@@ -486,7 +486,7 @@ export function createYdbEconomyRepository(sql) {
         }
         if (achievementDiagnosticsEnabled()) {
           process.stdout.write("[ACH_DIAG] stage=transaction_result status=ok unlocked_count=" +
-            unlocked.length + "\\n");
+            unlocked.length + "\n");
         }
         return { success: true, unlocked, duplicate: false };
       }));
