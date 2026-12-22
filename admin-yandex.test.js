@@ -105,3 +105,11 @@ test("admin dashboard loads participants and site mode independently", () => {
   assert.match(moduleSource, /peopleResult\.status==="fulfilled"/);
   assert.match(moduleSource, /modeResult\.status==="fulfilled"/);
 });
+
+test("admin point adjustments retry transient failures using the same request payload", () => {
+  const scriptStart = html.indexOf('<script type="module">');
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  const moduleSource = html.slice(scriptStart, scriptEnd);
+  assert.match(moduleSource, /async function retryIdempotentAdminMutation\(action\)/);
+  assert.match(moduleSource, /retryIdempotentAdminMutation\(\(\)=>type==="award"\?api\.adminAwardPoints\(payload\):api\.adminDeductPoints\(payload\)\)/);
+});
