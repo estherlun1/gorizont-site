@@ -39,15 +39,17 @@ function requireConfiguredBase(base) {
   }
 }
 function makeHttpError(status, payload) {
-  const error = new Error(
-    payload?.error?.message ??
+  const serverMessage = payload?.error?.message ??
     payload?.message ??
     payload?.error ??
-    "Не удалось выполнить запрос. Попробуйте ещё раз.",
-  );
-  error.name = "ApiError";
+    "Не удалось выполнить запрос. Попробуйте ещё раз.";
+  const timedOut = /signal timed out|operation was aborted due to timeout/i.test(String(serverMessage));
+  const error = new Error(timedOut
+    ? "Сервер не успел завершить запрос. Проверь подключение и повтори действие."
+    : serverMessage);
+  error.name = timedOut ? "ApiTimeoutError" : "ApiError";
   error.status = status;
-  error.code = payload?.error?.code ?? payload?.code ?? "HTTP_ERROR";
+  error.code = timedOut ? "API_TIMEOUT" : (payload?.error?.code ?? payload?.code ?? "HTTP_ERROR");
   error.payload = payload;
   return error;
 }
