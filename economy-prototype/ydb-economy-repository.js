@@ -349,7 +349,7 @@ export function createYdbEconomyRepository(sql) {
           const criteria = typeof criteriaValue === "string" ? JSON.parse(criteriaValue) : criteriaValue;
           if (criteria?.event === input.event) matching.push({ achievement, criteria });
         }
-        if (!matching.length) return { unlocked, duplicate: false };
+        if (!matching.length) return { unlocked: [], duplicate: false };
 
         // Fetch the participant's progress and earned rows once per event rather
         // than issuing two additional SELECTs for every matching achievement.
