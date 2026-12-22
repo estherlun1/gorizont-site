@@ -344,7 +344,7 @@ export function createYdbSocialRepository(sql) {
         `,
         sql`
           SELECT achievement_id, level, earned_at
-          FROM participant_achievements WHERE participant_id = ${userId}
+          FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${userId}
         `,
       ]);
       const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
@@ -412,7 +412,7 @@ export function createYdbSocialRepository(sql) {
         `,
         sql`
           SELECT achievement_id, level, earned_at
-          FROM participant_achievements WHERE participant_id = ${friendId}
+          FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${friendId}
         `,
       ]);
       const personRow = firstRow(personResult);

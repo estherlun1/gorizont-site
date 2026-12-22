@@ -36,6 +36,9 @@ apply_index() {
 apply_index point_transactions idx_point_transactions_participant_created \
   'ALTER TABLE point_transactions ADD INDEX idx_point_transactions_participant_created GLOBAL SYNC ON (participant_id, created_at) COVER (amount, wallet_type, transaction_type, description, idempotency_key, created_by)'
 
+apply_index participant_achievements idx_participant_achievements_participant \
+  'ALTER TABLE participant_achievements ADD INDEX idx_participant_achievements_participant GLOBAL SYNC ON (participant_id, achievement_id) COVER (level, earned_at)'
+
 apply_index developer_requests idx_developer_requests_participant_created \
   'ALTER TABLE developer_requests ADD INDEX idx_developer_requests_participant_created GLOBAL SYNC ON (participant_id, created_at) COVER (category, topic, description, attachment_url, status, admin_note, updated_at)'
 

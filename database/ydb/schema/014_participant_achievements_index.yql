@@ -1,0 +1,7 @@
+-- Isolated YDB index for participant-scoped achievement reads.
+-- Additive only; does not change existing achievement or participant data.
+ALTER TABLE participant_achievements
+    ADD INDEX idx_participant_achievements_participant
+    GLOBAL SYNC
+    ON (participant_id, achievement_id)
+    COVER (level, earned_at);

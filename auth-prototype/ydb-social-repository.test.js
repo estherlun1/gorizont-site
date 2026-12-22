@@ -352,4 +352,6 @@ test("personal achievements return progress and hide locked secret achievement d
   assert.equal(response.achievements[1].name, "Секретное достижение");
   assert.equal(response.achievements[1].description, "Попробуй исследовать");
   assert.equal(response.achievements[1].secret, true);
+  assert.ok(mock.calls.some(call => call.queryText.includes(
+    "FROM participant_achievements VIEW idx_participant_achievements_participant")));
 });
