@@ -111,7 +111,9 @@ async function loadAll(){
   errors.push("Режим доступа: "+(modeResult.reason?.message||"не удалось загрузить."));
  }
  if(currentStaff?.role==="admin"){
-  await Promise.all([loadPasswordResetRequests(),loadSupportRequests()]);
+  // Secondary queues should not delay the first usable participant dashboard.
+  void loadPasswordResetRequests();
+  void loadSupportRequests();
  }
  status("dashboardStatus",errors.length?errors.join(" "):"Данные обновлены.",errors.length>0);
 }
