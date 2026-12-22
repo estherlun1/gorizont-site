@@ -51,7 +51,7 @@ test("admin nickname correction updates profile, identity key and moderation aud
   assert.ok(log);
   assert.ok(log.values.includes("admin_correction"));
   assert.ok(JSON.stringify(log.values).includes("Исправление некорректного ника"));
-  assert.ok(log.values.includes(ADMIN_ID));
+  assert.ok(log.values.some(value => String(value) === ADMIN_ID));
 });
 
 test("admin nickname correction rejects callers without an active administrator role", async () => {
@@ -60,6 +60,22 @@ test("admin nickname correction rejects callers without an active administrator 
   await assert.rejects(repository.adminUpdateParticipantNickname({
     participant_id: TARGET_ID, nickname: "Лесной", reason: "Исправление"
   }, ADMIN_ID), { statusCode: 403 });
+});
+
+test("admin nickname correction collapses whitespace and rejects control characters", async () => {
+  const { sql, calls } = fakeSql();
+  const repository = createYdbAuthRepository(sql);
+  const result = await repository.adminUpdateParticipantNickname({
+    participant_id: TARGET_ID,
+    nickname: "  Лесной\\t Следопыт  ",
+    reason: "  Исправление   некорректного   ника ",
+  }, ADMIN_ID);
+  assert.equal(result.nickname, "Лесной Следопыт");
+  assert.ok(calls.some(call => call.text.includes("INSERT INTO auth_identity_keys") &&
+    call.values.includes("леснойследопыт")));
+  await assert.rejects(repository.adminUpdateParticipantNickname({
+    participant_id: TARGET_ID, nickname: "Лесной\\u0001Следопыт", reason: "Исправление ника"
+  }, ADMIN_ID), { statusCode: 400 });
 });
 
 test("admin nickname correction rejects duplicate and blocked nicknames", async () => {
