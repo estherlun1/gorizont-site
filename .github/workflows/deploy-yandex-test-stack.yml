@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Refresh isolated gorizont-test stack with participant-scoped achievement indexes [deploy-yandex-test-stack].
+# Publish warm YDB driver reuse and auto-refreshing metadata credentials to isolated gorizont-test [deploy-yandex-test-stack].
 
 on:
   workflow_dispatch:
