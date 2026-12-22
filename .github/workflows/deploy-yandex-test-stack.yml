@@ -39,6 +39,8 @@ on:
       - memory-game.html
       - economy-prototype/ydb-economy-repository.js
       - economy-prototype/ydb-economy-repository.test.js
+      - economy-prototype/ydb-achievement-recovery.js
+      - economy-prototype/ydb-achievement-recovery.test.js
       - achievement-tracker-entry.js
       - achievement-tracker-yandex.js
       - yandex-social.test.js
@@ -452,3 +454,23 @@ jobs:
           [[ "$avatar_private_status" == "403" ]] || { echo "::error::Avatar Function must remain private; unauthenticated direct invocation returned $avatar_private_status."; cat "$RUNNER_TEMP/avatar-private-response.txt"; exit 1; }
           [[ "$app_status" == "200" ]] || { echo "::error::Expected App API public site-access 200, got $app_status"; cat "$RUNNER_TEMP/app-response.json"; exit 1; }
           echo "Auth and App API Gateway routes returned expected validation/authentication statuses." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Recover verified missing achievement events in gorizont-test
+        shell: bash
+        env:
+          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ -n "$YDB_ACCESS_TOKEN_CREDENTIALS" ]] || {
+            echo "::error::Yandex IAM token is required for the guarded recovery."
+            exit 1
+          }
+          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
+          node economy-prototype/ydb-achievement-recovery.js | tee "$RUNNER_TEMP/achievement-recovery.json"
+          {
+            echo "## Verified achievement recovery"
+            echo
+            echo "This step uses only confirmed YDB evidence and does not issue duplicate daily-game or stereogram completion rewards."
+            echo
+            cat "$RUNNER_TEMP/achievement-recovery.json"
+          } >> "$GITHUB_STEP_SUMMARY"
