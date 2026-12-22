@@ -1,10 +1,24 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
 
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_KEY = "sb_publishable_AAH7gXgeq_KRm6PdropyMg_V6op0enJ";
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
-});
+let supabasePromise = null;
+
+async function getSupabase() {
+  if (!supabasePromise) {
+    supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
+      createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: false,
+          storageKey: "gorizont-auth-session",
+        },
+      })
+    );
+  }
+  return supabasePromise;
+}
 
 function showMessage(text) {
   let el = document.getElementById("dailyRewardMessage");
@@ -19,15 +33,31 @@ function showMessage(text) {
 
 export async function submitDailyGameReward(gameSlug, score) {
   try {
+    if (isYandexPreviewSelected()) {
+      const rewards = await getYandexGameRewards();
+      const result = await rewards.complete(gameSlug, score, []);
+      showMessage(rewards.resultMessage(result));
+      return result;
+    }
+
+    const supabase = await getSupabase();
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
       showMessage("Войди в аккаунт, чтобы получить горизонтики, и пройди игру ещё раз.");
-      return;
+      return null;
     }
     const response = await fetch(SUPABASE_URL + "/functions/v1/complete-daily-game", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY, "Authorization": "Bearer " + session.access_token },
-      body: JSON.stringify({ game_slug: gameSlug, score, idempotency_key: crypto.randomUUID() })
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_KEY,
+        Authorization: "Bearer " + session.access_token,
+      },
+      body: JSON.stringify({
+        game_slug: gameSlug,
+        score,
+        idempotency_key: crypto.randomUUID(),
+      }),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "Не удалось отправить результат");
@@ -36,8 +66,10 @@ export async function submitDailyGameReward(gameSlug, score) {
     else if (result.status === "duplicate_request") showMessage("Этот результат уже был принят сервером.");
     else showMessage("Результат игры обработан.");
     window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
+    return result;
   } catch (error) {
     console.error("Daily reward error:", error);
-    showMessage("Не удалось отправить результат. Проверь вход в аккаунт и попробуй ещё раз.");
+    showMessage(error?.message || "Не удалось отправить результат. Проверь вход в аккаунт и попробуй ещё раз.");
+    return null;
   }
 }
