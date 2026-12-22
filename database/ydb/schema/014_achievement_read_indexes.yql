@@ -5,7 +5,7 @@ ALTER TABLE participant_achievements
     ADD INDEX idx_participant_achievements_participant_achievement
     GLOBAL SYNC
     ON (participant_id, achievement_id)
-    COVER (id, earned_at, level);
+    COVER (earned_at, level);
 
 ALTER TABLE achievement_events
     ADD INDEX idx_achievement_events_participant_event
