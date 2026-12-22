@@ -1035,3 +1035,34 @@ Gateway invoker нужно найти или создать один раз, з�
 - Повторная публикация запускается в изолированную базу `gorizont-test`. Production backend и production-ресурсы не переключаются и не изменяются.
 
 **Статус на момент запуска:** CORS-дефект исправлен в коде; ожидать публикацию новых версий и успешный live smoke-test. До прохождения smoke-test и проверки браузерного входа не считать проблему закрытой.
+
+
+---
+
+## 42. Успешная повторная публикация после исправления CORS — 22 декабря 2026 года
+
+- Deployment run `51022201185` завершился **Success**: https://github.com/estherlun1/gorizont-site/actions/runs/51022201185
+- В изолированную базу `gorizont-test` опубликованы новые версии:
+  - Auth Function: `d4enkd4pner0tl9df45e`;
+  - App API Function: `d4ev7fnnn0nn61r9fnch`;
+  - Avatar Function: `d4esu3d3njbta45op01t`.
+- API Gateway `gorizont-test-api` (`d5d8v399dneu5gjjrm0o`) успешно обновлён и активен:
+  `https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net`.
+- Live smoke-test прошёл для обоих разрешённых Origin:
+  - `https://gorizont-camp.marp200383.workers.dev`;
+  - `https://estherlun1.github.io`.
+- Auth preflight для обоих Origin вернул HTTP 204 и подтвердил CORS headers для `Authorization`, `Content-Type`, `X-CSRF-Token`, `X-Gorizont-Refresh-Token`, а также credentialed requests.
+- App API preflight вернул HTTP 204; публичный `/api/v1/site/access` вернул HTTP 200 с корректным CORS Origin.
+- Прямой неавторизованный вызов Avatar Function вернул HTTP 403 — функция осталась приватной.
+- Runtime identity проверки прошли: Auth/App impersonation и положительные/отрицательные YDB ACL проверки завершились успешно. Проверка прав читает максимум одну строку и ограничена тайм-аутом.
+- Production и действующий Supabase backend не переключались.
+
+### Подключение браузерного preview
+
+- Фронтенд конфигурация Yandex preview специально требует `api_base` и сохраняет его в sessionStorage текущей вкладки. Сам факт публикации Gateway не переписывает уже открытую страницу и не добавляет адрес Gateway в URL автоматически.
+- Текущий API base для preview:
+  `https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1`.
+- Для новой вкладки preview нужно передать query-параметры `auth_backend=yandex` и `api_base=<текущий API base>`; для админ-панели — те же параметры на `admin-yandex.html`.
+- CORS и маршрутизация подтверждены live smoke-test. Фактический вход участника и администратора с пользовательскими учётными данными после открытия preview-ссылки ещё должен быть проверен в браузере.
+
+**Фактический статус:** Auth, App API и Avatar опубликованы в тестовом контуре; Gateway CORS smoke-test зелёный для обоих сайтовых доменов. Окончательная браузерная проверка входа и сценариев начисления/списания ещё не выполнена. Supabase остаётся production backend.
