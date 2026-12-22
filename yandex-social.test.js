@@ -68,3 +68,25 @@ test("achievement event tracker retries only transient failures with the same ke
   assert.match(source, /api\.recordAchievementEvent\(job\.event, job\.key\)/);
   assert.match(source, /Reuse the same event key/);
 });
+
+
+test("achievement tracker entry queues events while its async module is loading", async () => {
+  const source = await readFile(new URL("./achievement-tracker-entry.js", import.meta.url), "utf8");
+  assert.match(source, /const pending = \[\]/);
+  assert.match(source, /window\.GorizontAchievements = bridge/);
+  assert.match(source, /pending\.push\(\{ event: String\(event\), eventKey, resolve \}\)/);
+  assert.match(source, /achievement-tracker-yandex\.js\?v=20261222-event-bridge/);
+  assert.match(source, /for \(const job of pending\.splice\(0\)\)/);
+});
+
+test("map item and full-run events are both connected to active achievement criteria", async () => {
+  const [page, repository] = await Promise.all([
+    readFile(new URL("./index.html", import.meta.url), "utf8"),
+    readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(page, /GorizontAchievements\?\.track\('map_item_found'\)/);
+  assert.match(page, /map-hunt-completed/);
+  assert.match(page, /map_run_completed/);
+  assert.match(repository, /"map_item_found"/);
+  assert.match(repository, /"map_run_completed"/);
+});
