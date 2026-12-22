@@ -21,8 +21,8 @@ const env = {
 
 test("App API initializes only the restricted session repository plus business repositories", async () => {
   const calls = [];
-  class FakeCredentialsProvider {
-    constructor(options) { calls.push(["credentials", options.token]); }
+  class FakeMetadataCredentialsProvider {
+    constructor() { calls.push(["metadataCredentials"]); }
   }
   class FakeDriver {
     constructor(connectionString, options) {
@@ -33,7 +33,7 @@ test("App API initializes only the restricted session repository plus business r
   }
   const run = createAppApiCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
+    MetadataCredentialsProviderClass: FakeMetadataCredentialsProvider,
     queryFactory(driver) { calls.push(["query", driver instanceof FakeDriver]); return "sql-client"; },
     sessionRepositoryFactory(sql) { calls.push(["sessionRepository", sql]); return { marker: "session" }; },
     economyRepositoryFactory(sql) { calls.push(["economyRepository", sql]); return { marker: "economy" }; },
@@ -54,8 +54,11 @@ test("App API initializes only the restricted session repository plus business r
     env,
   });
 
-  const result = await run(event, { token: { access_token: "invocation-iam-token", expires_in: 3600 } });
+  const context = { token: { access_token: "invocation-iam-token", expires_in: 3600 } };
+  const result = await run(event, context);
+  const secondResult = await run(event, context);
   assert.equal(result.statusCode, 200);
+  assert.equal(secondResult.statusCode, 200);
   assert.deepEqual(calls, [
     ["credentials", "invocation-iam-token"],
     ["driver", "grpcs://ydb.example.test:2135/test-db", true],
@@ -69,7 +72,14 @@ test("App API initializes only the restricted session repository plus business r
     ["avatarUploaderFactory", undefined],
     ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function",
       ["https://gorizont.example", "https://staging.gorizont.example"], true],
-    ["close"],
+    ["sessionRepository", "sql-client"],
+    ["economyRepository", "sql-client"],
+    ["supportRepository", "sql-client"],
+    ["notificationsRepository", "sql-client"],
+    ["socialRepository", "sql-client"],
+    ["avatarUploaderFactory", undefined],
+    ["http", "session", APP_ROUTE_ALLOWLIST, "economy", "support", "notifications", "social", "function",
+      ["https://gorizont.example", "https://staging.gorizont.example"], true],
   ]);
 });
 
@@ -88,9 +98,9 @@ test("App API does not create a driver when connection settings or IAM token are
   assert.equal(JSON.parse(result.body).error, "Сервис сайта временно недоступен.");
 });
 
-test("App API hides YDB connection errors and still closes the driver", async () => {
+test("App API closes a failed YDB pool initialization and hides connection errors", async () => {
   let closed = false;
-  class FakeCredentialsProvider {}
+  class FakeMetadataCredentialsProvider {}
   class FakeDriver {
     constructor() {}
     async ready() { throw new Error("sensitive database endpoint and credentials"); }
@@ -98,7 +108,7 @@ test("App API hides YDB connection errors and still closes the driver", async ()
   }
   const run = createAppApiCloudFunctionHandler({
     DriverClass: FakeDriver,
-    AccessTokenCredentialsProviderClass: FakeCredentialsProvider,
+    MetadataCredentialsProviderClass: FakeMetadataCredentialsProvider,
     env,
   });
   const result = await run(event, { token: { access_token: "token" } });
