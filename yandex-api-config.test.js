@@ -105,7 +105,7 @@ test("explicit Supabase selection clears only tab-scoped Yandex preview values",
   assert.deepEqual(storage.snapshot(), {});
   assert.equal(target.GORIZONT_API_BASE_URL, undefined);
   assert.equal(target.GORIZONT_API_CONFIG_ERROR, undefined);
-  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, true);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, false);
 });
 
 
