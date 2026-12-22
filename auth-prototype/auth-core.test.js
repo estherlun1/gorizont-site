@@ -50,6 +50,8 @@ test("legacy bcrypt login preserves UUID and persists only token hashes", async 
     { username: " TEST_KID ", password: "correct-horse-42" }, repository, NOW);
   assert.equal(result.participant.id, USER_ID);
   const pair = calls.find(([name]) => name === "createSessionPair")[1];
+  assert.equal(result.session.session_id, pair.session_id);
+  assert.equal(result.session.user_id, USER_ID);
   assert.match(pair.access.token_hash, /^[a-f0-9]{64}$/);
   assert.match(pair.refresh.token_hash, /^[a-f0-9]{64}$/);
   assert.notEqual(pair.access.token_hash, result.session.access_token);
