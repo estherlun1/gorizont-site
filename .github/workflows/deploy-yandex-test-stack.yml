@@ -1,5 +1,5 @@
 name: Deploy Yandex test Auth, App API and Avatar
-# Publishes only the reviewed migration branch to isolated gorizont-test; production is never targeted.
+# Publishes only the reviewed migration branch to the isolated gorizont-test workspace.
 
 on:
   workflow_dispatch:
