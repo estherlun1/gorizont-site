@@ -638,3 +638,97 @@ test("Yandex test mode omits third-party cookies while authenticating with tab-s
   const writeCall = calls.find(call => call.url.endsWith("/auth/update-nickname"));
   assert.equal(writeCall.options.headers.get("X-CSRF-Token"), "csrf-browser-token-123456789");
 });
+
+test("Yandex test session survives a temporary refresh API failure", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const session = {
+    access_token: "access-token-preserved-after-temporary-api-failure-123",
+    refresh_token: "refresh-token-preserved-after-temporary-api-failure-123",
+  };
+  storage.setItem("gorizont-yandex-test-session-v1", JSON.stringify(session));
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/profile/me")) {
+        return jsonResponse(401, { error: "Требуется обновление сессии." });
+      }
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-temporary-failure-123456789" });
+      }
+      if (String(url).endsWith("/auth/refresh")) {
+        return jsonResponse(503, { error: "Сервис временно недоступен." });
+      }
+      return jsonResponse(500, {});
+    },
+  });
+
+  await assert.rejects(api.get("/profile/me"), error => error.status === 503);
+  assert.deepEqual(JSON.parse(storage.getItem("gorizont-yandex-test-session-v1")), session);
+  assert.equal(calls.some(call => call.url.endsWith("/auth/refresh")), true);
+});
+
+test("Yandex test client does not attempt refresh when no local session exists", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      return jsonResponse(401, { error: "Требуется авторизация." });
+    },
+  });
+
+  await assert.rejects(api.me(), error => error.status === 401);
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), ["/api/v1/auth/me"]);
+  assert.equal(storage.getItem("gorizont-yandex-test-session-v1"), null);
+});
+
+test("Yandex test session is cleared only when refresh explicitly returns unauthorized", async () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+  };
+  const session = {
+    access_token: "access-token-clear-after-explicit-unauthorized-123",
+    refresh_token: "refresh-token-clear-after-explicit-unauthorized-123",
+  };
+  storage.setItem("gorizont-yandex-test-session-v1", JSON.stringify(session));
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage,
+    fetchImpl: async url => {
+      if (String(url).endsWith("/auth/csrf")) {
+        return jsonResponse(200, { success: true, csrf_token: "csrf-unauthorized-test-123456789" });
+      }
+      if (String(url).endsWith("/profile/me")) {
+        return jsonResponse(401, { error: "Сессия истекла." });
+      }
+      if (String(url).endsWith("/auth/refresh")) {
+        return jsonResponse(401, { error: "Сессия недействительна." });
+      }
+      return jsonResponse(500, {});
+    },
+  });
+
+  await assert.rejects(api.get("/profile/me"), error => error.status === 401);
+  assert.equal(storage.getItem("gorizont-yandex-test-session-v1"), null);
+});
