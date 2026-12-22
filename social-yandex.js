@@ -40,7 +40,12 @@ import { api } from "./api-client.js";
       "#gorizont-achievement-list",
     ]) {
       const node = $(selector);
-      if (node) node.textContent = message;
+      if (node) {
+        node.textContent = message;
+        if (selector === "#gorizont-friend-incoming" || selector === "#gorizont-friend-list") {
+          delete node.dataset.loaded;
+        }
+      }
     }
   }
 
