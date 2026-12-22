@@ -449,11 +449,25 @@ jobs:
           AUTH_SMOKE_ORIGIN="${AUTH_ALLOWED_ORIGINS%% *}"
           auth_status=$(curl -sS -o "$RUNNER_TEMP/auth-response.json" -w '%{http_code}' -X OPTIONS -H "Origin: https://estherlun1.github.io" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type,x-csrf-token,x-gorizont-refresh-token' "https://$GATEWAY_DOMAIN/api/v1/auth/register")
           [[ "$auth_status" == "204" ]] || { echo "::error::Expected Auth CORS preflight 204, got $auth_status"; cat "$RUNNER_TEMP/auth-response.json"; exit 1; }
-          app_status=$(curl -sS -o "$RUNNER_TEMP/app-response.json" -w '%{http_code}' -H "Origin: https://estherlun1.github.io" "https://$GATEWAY_DOMAIN/api/v1/site/access")
+          app_status=""
+          app_timings="$RUNNER_TEMP/app-api-timings.txt"
+          : > "$app_timings"
+          for attempt in 1 2 3 4 5; do
+            response=$(curl -sS -o "$RUNNER_TEMP/app-response.json" -w '%{http_code} %{time_total}' -H "Origin: https://estherlun1.github.io" "https://$GATEWAY_DOMAIN/api/v1/site/access")
+            read -r status duration <<< "$response"
+            [[ "$status" == "200" ]] || { echo "::error::App API warm-up request $attempt returned $status"; cat "$RUNNER_TEMP/app-response.json"; exit 1; }
+            app_status="$status"
+            printf 'request %s: %s seconds\\n' "$attempt" "$duration" | tee -a "$app_timings"
+          done
           avatar_private_status=$(curl -sS -o "$RUNNER_TEMP/avatar-private-response.txt" -w '%{http_code}' "https://functions.yandexcloud.net/$AVATAR_FUNCTION_ID")
           [[ "$avatar_private_status" == "403" ]] || { echo "::error::Avatar Function must remain private; unauthenticated direct invocation returned $avatar_private_status."; cat "$RUNNER_TEMP/avatar-private-response.txt"; exit 1; }
           [[ "$app_status" == "200" ]] || { echo "::error::Expected App API public site-access 200, got $app_status"; cat "$RUNNER_TEMP/app-response.json"; exit 1; }
           echo "Auth and App API Gateway routes returned expected validation/authentication statuses." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo
+            echo "### Sequential App API request timings (site/access)"
+            cat "$app_timings"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Recover verified missing achievement events in gorizont-test
         shell: bash
