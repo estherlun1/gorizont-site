@@ -320,26 +320,52 @@ export function createYdbEconomyRepository(sql) {
       const participantId = requirePrincipal(principal);
       const now = new Date();
 
-      // Achievement definitions are read-only configuration. Fetch and filter
-      // them before opening the serializable write transaction: scanning the
-      // full achievements table inside a transaction made the event endpoint
-      // exceed the App API deadline in the live Yandex test stack.
+      // Definitions are immutable for the duration of one event. Read matching
+      // achievement IDs before the write transaction so the transaction does
+      // not scan the full configuration table.
       const definitionResult = await sql`
         SELECT id, code, name, reward_points, criteria, icon_path
         FROM achievements WHERE is_active = true
       `;
       const definitionRows = definitionResult?.[0] ?? [];
-      const matchingAchievements = definitionRows.filter(achievement => {
+      const matchingAchievements = definitionRows.map(achievement => {
         const value = achievement.criteria instanceof Uint8Array
           ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
         let criteria = value;
         if (typeof value === "string") {
           try { criteria = JSON.parse(value); } catch { criteria = null; }
         }
-        return criteria?.event === input.event;
-      });
+        return criteria?.event === input.event
+          ? { achievement, criteria }
+          : null;
+      }).filter(Boolean);
 
-      return runSerializable(sql, async (tx) => {
+      if (!matchingAchievements.length) {
+        // Record even an unconfigured/zero-reward event so it is idempotent,
+        // while avoiding empty per-achievement transactions.
+        return runSerializable(sql, async tx => {
+          const previous = firstRow(await tx`
+            SELECT event_type FROM achievement_event_keys
+            WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+            LIMIT 1
+          `);
+          if (previous) return { success: true, unlocked: [], duplicate: true };
+          await getParticipantAccess(tx, participantId);
+          await tx`
+            INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
+            VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
+          `;
+          await tx`
+            INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
+            VALUES (${new Uuid(randomUUID())}, ${participantId}, ${input.event},
+                    ${input.eventKey}, ${"{}"}, ${now})
+          `;
+          return { success: true, unlocked: [], duplicate: false };
+        });
+      }
+
+      const achievementIds = matchingAchievements.map(({ achievement }) => new Uuid(String(achievement.id)));
+      return runSerializable(sql, async tx => {
         const previous = firstRow(await tx`
           SELECT event_type FROM achievement_event_keys
           WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
@@ -348,6 +374,29 @@ export function createYdbEconomyRepository(sql) {
         if (previous) return { success: true, unlocked: [], duplicate: true };
 
         const accessContext = await getParticipantAccess(tx, participantId);
+        // Read all participant progress in a single query rather than one SELECT
+        // per achievement. This keeps the write transaction short for events
+        // that award multiple achievements at once.
+        const progressResult = await tx`
+          SELECT achievement_id, progress, level
+          FROM achievement_progress
+          WHERE participant_id = ${participantId}
+            AND achievement_id IN ${achievementIds}
+        `;
+        const progressById = new Map((progressResult?.[0] ?? []).map(row => [
+          String(row.achievement_id),
+          { progress: Number(row.progress ?? 0), level: Number(row.level ?? 0) },
+        ]));
+        const earnedResult = await tx`
+          SELECT achievement_id, id
+          FROM participant_achievements
+          WHERE participant_id = ${participantId}
+            AND achievement_id IN ${achievementIds}
+        `;
+        const earnedById = new Map((earnedResult?.[0] ?? []).map(row => [
+          String(row.achievement_id), String(row.id),
+        ]));
+
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
           VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
@@ -359,26 +408,14 @@ export function createYdbEconomyRepository(sql) {
         `;
 
         const unlocked = [];
-        for (const achievement of matchingAchievements) {
+        for (const { achievement, criteria } of matchingAchievements) {
           const achievementId = String(achievement.id);
-          const achievementCode = achievement.code;
-          const achievementName = achievement.name;
-          const achievementRewardPoints = Number(achievement.reward_points ?? 0);
-          const achievementIconPath = achievement.icon_path;
-          const criteriaValue = achievement.criteria instanceof Uint8Array
-            ? new TextDecoder().decode(achievement.criteria) : achievement.criteria;
-          const criteria = typeof criteriaValue === "string" ? JSON.parse(criteriaValue) : criteriaValue;
-          if (criteria?.event !== input.event) continue;
-          const thresholds = criteria.thresholds ?? [1];
-          const rewards = criteria.rewards ?? [Number(achievementRewardPoints)];
-          const current = firstRow(await tx`
-            SELECT progress, level FROM achievement_progress
-            WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
-            LIMIT 1
-          `);
-          const oldProgress = Number(current?.progress ?? 0);
-          const oldLevel = Number(current?.level ?? 0);
+          const old = progressById.get(achievementId) ?? { progress: 0, level: 0 };
+          const oldProgress = old.progress;
+          const oldLevel = old.level;
           const nextProgress = oldProgress + 1;
+          const thresholds = criteria.thresholds ?? [1];
+          const rewards = criteria.rewards ?? [Number(achievement.reward_points ?? 0)];
           const nextLevel = getAchievementLevel(nextProgress, thresholds);
           await tx`
             UPSERT INTO achievement_progress
@@ -387,16 +424,13 @@ export function createYdbEconomyRepository(sql) {
               (${participantId}, ${new Uuid(achievementId)}, ${nextProgress}, ${nextLevel}, ${now})
           `;
           if (nextLevel > oldLevel) {
-            const existing = firstRow(await tx`
-              SELECT id FROM participant_achievements
-              WHERE participant_id = ${participantId} AND achievement_id = ${new Uuid(achievementId)}
-              LIMIT 1
-            `);
-            const earnedId = new Uuid(String(existing?.id ?? randomUUID()));
+            const earnedId = new Uuid(earnedById.get(achievementId) ?? randomUUID());
             for (let level = oldLevel + 1; level <= nextLevel; level += 1) {
-              const configuredAmount = Number(rewards[level - 1] ?? achievementRewardPoints);
+              const configuredAmount = Number(rewards[level - 1] ?? achievement.reward_points ?? 0);
               const amount = suppressReward ? 0 : configuredAmount;
-              if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
+              if (!Number.isInteger(amount) || amount < 0) {
+                throw new Error("Invalid achievement reward configuration");
+              }
               if (amount > 0) {
                 await tx`
                   INSERT INTO point_transactions
@@ -405,12 +439,15 @@ export function createYdbEconomyRepository(sql) {
                   VALUES
                     (${new Uuid(randomUUID())},
                      ${participantId}, ${amount}, ${"achievement"},
-                     ${"Достижение: " + achievementName + (thresholds.length > 1 ? " · уровень " + level : "")},
-                     ${"achievement:" + String(participantId) + ":" + achievementCode + ":" + level},
+                     ${"Достижение: " + achievement.name + (thresholds.length > 1 ? " · уровень " + level : "")},
+                     ${"achievement:" + String(participantId) + ":" + achievement.code + ":" + level},
                      NULL, ${now}, ${accessContext.walletType})
                 `;
               }
-              unlocked.push({ code: achievementCode, name: achievementName, icon_path: achievementIconPath, reward_points: amount, level });
+              unlocked.push({
+                code: achievement.code, name: achievement.name,
+                icon_path: achievement.icon_path, reward_points: amount, level,
+              });
             }
             await tx`
               UPSERT INTO participant_achievements
@@ -423,7 +460,6 @@ export function createYdbEconomyRepository(sql) {
         return { success: true, unlocked, duplicate: false };
       });
     },
-
     async listAdminParticipants(input = {}, principal) {
       const adminId = requirePrincipal(principal);
       const admin = firstRow(await sql`
