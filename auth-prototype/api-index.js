@@ -55,7 +55,9 @@ export function createAppApiCloudFunctionHandler({
     DriverClass,
     queryFactory,
     AccessTokenCredentialsProviderClass,
-  });  return async function appApiCloudFunctionHandler(event, context) {
+  });
+
+  return async function appApiCloudFunctionHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
     const rateLimitSecret = env.AUTH_RATE_LIMIT_HMAC_KEY;
     const csrfSecret = env.AUTH_CSRF_HMAC_KEY;
@@ -75,38 +77,32 @@ export function createAppApiCloudFunctionHandler({
         accessToken: iamToken,
         expiresInSeconds: context?.token?.expires_in,
       }, async sql => {
-              const repository = sessionRepositoryFactory(sql);
-              const economyRepository = economyRepositoryFactory(sql);
-              const supportRepository = supportRepositoryFactory(sql);
-              const notificationsRepository = notificationsRepositoryFactory(sql);
-              const socialRepository = socialRepositoryFactory(sql);
-              const avatarUploader = avatarUploaderFactory({
-                functionId: env.AVATAR_STORAGE_FUNCTION_ID,
-                fetchImpl,
-              });
-              const httpHandler = httpHandlerFactory(repository, {
-                allowedRoutes: APP_ROUTE_ALLOWLIST,
-                economyRepository,
-                supportRepository,
-                notificationsRepository,
-                socialRepository,
-                avatarUploader,
-                allowedOrigins,
-                allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
-                rateLimitSecret,
-                csrfSecret,
-              });
-                return await httpHandler(event, context);
+        const repository = sessionRepositoryFactory(sql);
+        const economyRepository = economyRepositoryFactory(sql);
+        const supportRepository = supportRepositoryFactory(sql);
+        const notificationsRepository = notificationsRepositoryFactory(sql);
+        const socialRepository = socialRepositoryFactory(sql);
+        const avatarUploader = avatarUploaderFactory({
+          functionId: env.AVATAR_STORAGE_FUNCTION_ID,
+          fetchImpl,
+        });
+        const httpHandler = httpHandlerFactory(repository, {
+          allowedRoutes: APP_ROUTE_ALLOWLIST,
+          economyRepository,
+          supportRepository,
+          notificationsRepository,
+          socialRepository,
+          avatarUploader,
+          allowedOrigins,
+          allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
+          rateLimitSecret,
+          csrfSecret,
+        });
+          return await httpHandler(event, context);
       });
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис сайта временно недоступен.");
-    } finally {
-      try {
-        driver?.close();
-      } catch {
-        // Cleanup failures must not expose internal connection details.
-      }
     }
   };
 }
