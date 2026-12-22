@@ -106,6 +106,26 @@ jobs:
             --query 'SELECT wallet_type, SUM(amount) AS balance FROM point_transactions WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") GROUP BY wallet_type;' \
             | tee "$RUNNER_TEMP/user-wallet.txt"
 
+          echo "=== Confirmed map-hunt game results for username lunni ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT id, score, completed, game_id, created_at FROM game_results WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") ORDER BY created_at DESC LIMIT 25;' \
+            | tee "$RUNNER_TEMP/user-game-results.txt"
+
+          echo "=== Daily map-hunt reward rows (the first 20-point claim only) ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT game_result_id, points_awarded, reward_date, created_at FROM game_daily_rewards WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") AND game_id IN (SELECT id FROM games WHERE slug = "map_hunt") ORDER BY created_at DESC LIMIT 25;' \
+            | tee "$RUNNER_TEMP/user-map-rewards.txt"
+
+          echo "=== Existing game-reward ledger rows for map hunt ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT id, amount, transaction_type, description, created_at FROM point_transactions WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") AND transaction_type = "game_reward" ORDER BY created_at DESC LIMIT 30;' \
+            | tee "$RUNNER_TEMP/user-game-ledger.txt"
+
+          echo "=== Achievement events already stored for username lunni ==="
+          "${YDB[@]}" table query execute --type data --format pretty \
+            --query 'SELECT event_type, COUNT(*) AS event_count FROM achievement_events WHERE participant_id IN (SELECT id FROM participants WHERE username = "lunni") GROUP BY event_type;' \
+            | tee "$RUNNER_TEMP/user-events-by-type.txt"
+
           {
             echo "## Yandex test achievement catalog audit"
             echo
@@ -129,4 +149,10 @@ jobs:
             cat "$RUNNER_TEMP/user-progress-count.txt"
             cat "$RUNNER_TEMP/user-unlocked-count.txt"
             cat "$RUNNER_TEMP/user-wallet.txt"
+            echo
+            echo "### Game-result and reward evidence for map hunt"
+            cat "$RUNNER_TEMP/user-game-results.txt"
+            cat "$RUNNER_TEMP/user-map-rewards.txt"
+            cat "$RUNNER_TEMP/user-game-ledger.txt"
+            cat "$RUNNER_TEMP/user-events-by-type.txt"
           } >> "$GITHUB_STEP_SUMMARY"
