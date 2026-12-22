@@ -75,7 +75,7 @@ test("achievement tracker entry queues events while its async module is loading"
   assert.match(source, /const pending = \[\]/);
   assert.match(source, /window\.GorizontAchievements = bridge/);
   assert.match(source, /pending\.push\(\{ event: String\(event\), eventKey, resolve \}\)/);
-  assert.match(source, /achievement-tracker-yandex\.js\?v=20261222-event-bridge/);
+  assert.match(source, /achievement-tracker-yandex\.js\?v=20261222-durable-queue/);
   assert.match(source, /for \(const job of pending\.splice\(0\)\)/);
 });
 
@@ -105,7 +105,7 @@ test("all standalone game pages load the queued Yandex achievement entrypoint", 
     readFile(new URL("./" + path, import.meta.url), "utf8")
   ));
   for (const page of pages) {
-    assert.match(page, /achievement-tracker-entry\.js\?v=20261222-event-bridge/);
+    assert.match(page, /achievement-tracker-entry\.js\?v=20261222-durable-queue/);
   }
 });
 
@@ -116,4 +116,14 @@ test("stereogram page verifies the actual secret achievement before claiming it 
   assert.match(page, /item\.code==="stereograms_master"/);
   assert.match(page, /api\.myAchievements\(\)/);
   assert.match(page, /Секретное достижение «Тайна глубины» открыто/);
+});
+
+test("Yandex achievement tracker persists event keys and retries transient server failures", async () => {
+  const tracker = await readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8");
+  assert.match(tracker, /gorizont-yandex-achievement-queue-v1/);
+  assert.match(tracker, /window\.localStorage/);
+  assert.match(tracker, /RETRY_DELAYS = \[350, 900, 1800, 3500, 7000\]/);
+  assert.match(tracker, /same idempotency key makes every retry safe/);
+  assert.match(tracker, /Never send a queued achievement under a different account/);
+  assert.match(tracker, /window\.addEventListener\("online", retryStoredQueue\)/);
 });
