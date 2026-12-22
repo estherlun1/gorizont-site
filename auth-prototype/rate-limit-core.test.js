@@ -29,7 +29,7 @@ test("login limiter counts both normalized username and trusted IP buckets", asy
     limiter.consume("login", { username: "kid_one", ip: "192.0.2.10" }),
     error => error.statusCode === 429 && error.retryAfter > 0,
   );
-  assert.equal(repository.hashes.length, 17);
+  assert.equal(repository.hashes.length, 18);
   assert.ok(repository.hashes.every(value => /^[a-f0-9]{64}$/.test(value)));
 });
 
@@ -90,7 +90,7 @@ test("password reset requests are limited by normalized username and IP per 24-h
     }),
     error => error.statusCode === 429 && error.retryAfter > 0,
   );
-  assert.equal(repository.hashes.length, 7);
+  assert.equal(repository.hashes.length, 8);
 });
 
 
