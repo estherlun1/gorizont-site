@@ -98,22 +98,25 @@ test("Yandex adapter has a bounded contract and rejects malformed treasure-map c
 
 
 
-test("stereograms route answers and progress to Yandex API in preview while retaining lazy legacy fallback", () => {
+test("stereograms use Yandex API exclusively and retry transient answer errors", () => {
+  assert.match(stereograms, /import "\.\/yandex-test-mode\.js"/);
   assert.match(stereograms, /api\.submitStereogramAnswer\(/);
   assert.match(stereograms, /api\.stereogramProgress\(/);
   assert.match(stereograms, /answerYandex/);
-  assert.match(stereograms, /answerSupabase/);
-  assert.match(stereograms, /if\(yandexPreview\)await answerYandex/);
-  assert.match(stereograms, /else await answerSupabase/);
-  assert.match(stereograms, /import\("https:\/\/esm\.sh\/@supabase\/supabase-js@2"\)/);
-  assert.doesNotMatch(stereograms, /^import\s+\{\s*createClient\s*\}\s+from/m);
+  assert.match(stereograms, /submitStereogramAnswerWithRetry/);
+  assert.match(stereograms, /isRetryableStereogramError/);
+  assert.doesNotMatch(stereograms, /supabase|SUPABASE|answerSupabase|getSupabase/i);
+  assert.doesNotMatch(stereograms, /esm\.sh\/@supabase/);
   assert.match(stereograms, /notifications-entry\.js/);
   assert.match(stereograms, /site-access-guard\.js/);
 });
 
+
 test("stereogram page's inline module parses as JavaScript", () => {
   const match = stereograms.match(/<script type="module">([\s\S]*?)<\/script>/);
   assert.ok(match, "expected the stereogram page to contain its module script");
-  const source = match[1].replace(/^import\s+\{\s*api\s*\}\s+from\s+["']\.\/api-client\.js["'];?\s*/m, "");
+  const source = match[1]
+    .replace(/^import\s+[^;]+?\s+from\s+["'][^"']+["'];?\s*/gm, "")
+    .replace(/^import\s+["'][^"']+["'];?\s*/gm, "");
   assert.doesNotThrow(() => new vm.Script(source, { filename: "stereograms-inline-module.js" }));
 });
