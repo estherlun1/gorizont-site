@@ -87,6 +87,7 @@ export function createAppApiCloudFunctionHandler({
         socialRepository,
         avatarUploader,
         allowedOrigins,
+        allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
         rateLimitSecret,
         csrfSecret,
       });
