@@ -76,8 +76,10 @@ test("achievement definitions are filtered before opening the serializable write
   assert.ok(definitionsRead, "active achievement definitions must be read");
   assert.equal(definitionsRead.insideTransaction, false, "full achievements scan must happen outside the write transaction");
 
-  const progressReads = calls.filter(call => call.queryText.includes("SELECT progress, level FROM achievement_progress"));
-  assert.equal(progressReads.length, 1, "only matching event definitions should enter the transaction loop");
+  const progressReads = calls.filter(call => call.queryText.includes("FROM achievement_progress"));
+  assert.equal(progressReads.length, 1, "all matching progress rows should be read in one batched query");
+  const earnedReads = calls.filter(call => call.queryText.includes("FROM participant_achievements"));
+  assert.equal(earnedReads.length, 1, "already earned achievements should be read in one batched query");
 
   assert.equal(response.success, true);
   assert.equal(response.duplicate, false);
