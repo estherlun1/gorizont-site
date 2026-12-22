@@ -195,7 +195,7 @@ import { api } from "./api-client.js";
           showNotice(
             "Событие достижения сохранено на устройстве и будет отправлено, когда связь с сервером восстановится."
           );
-          if (error?.status !== 401) scheduleRetry(participantId);
+          if (isRetryable(error)) scheduleRetry(participantId);
           break;
         }
       }
@@ -214,7 +214,7 @@ import { api } from "./api-client.js";
     try {
       participantId = await resolveParticipantId();
     } catch (error) {
-      showNotice("Не удалось проверить вход. Событие достижения не потеряно: повтори действие после восстановления связи.");
+      showNotice("Не удалось проверить вход. Повтори действие после восстановления связи, чтобы сохранить достижение.");
       return { error: String(error?.message || error), pending: false };
     }
     if (!participantId) {
@@ -250,8 +250,7 @@ import { api } from "./api-client.js";
   }
 
   async function retryStoredQueue() {
-    const participantIds = [...queues.keys()];
-    if (!participantIds.length) return;
+    if (!queues.size) return;
     try {
       const currentId = await resolveParticipantId();
       if (currentId && queues.has(currentId)) void flush(currentId);
