@@ -397,7 +397,8 @@ export function createYdbSocialRepository(sql) {
         `,
         sql`
           SELECT COALESCE(SUM(amount), 0) AS balance
-          FROM point_transactions WHERE participant_id = ${friendId}
+          FROM point_transactions VIEW idx_point_transactions_participant_created
+          WHERE participant_id = ${friendId}
         `,
         sql`
           SELECT id, name, description, reward_points, category, icon_path,
