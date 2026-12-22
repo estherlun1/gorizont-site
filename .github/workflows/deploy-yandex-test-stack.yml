@@ -24,6 +24,8 @@ on:
       - auth-prototype/ydb-support-repository.test.js
       - auth-prototype/index.test.js
       - auth-prototype/api-index.test.js
+      - auth-prototype/ydb-economy-repository.test.js
+      - economy-prototype/ydb-economy-repository.js
       - api-client.test.js
       - api-client.js
 
