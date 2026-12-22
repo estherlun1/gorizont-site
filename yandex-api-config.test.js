@@ -52,7 +52,7 @@ test("explicit Yandex preview saves its Gateway URL only in tab session storage"
   assert.equal(result.preview, true);
   assert.equal(result.baseUrl, GATEWAY);
   assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
-  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, false);
+  assert.equal(target.GORIZONT_YANDEX_BEARER_SESSION_MODE, true);
   assert.deepEqual(storage.snapshot(), {
     "gorizont-auth-backend-preview": "yandex",
     "gorizont-yandex-api-base": GATEWAY,
