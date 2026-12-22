@@ -106,10 +106,10 @@ export function createYdbAuthRepository(sql) {
 
     async adminUpdateParticipantNickname(input, actorUserId) {
       const nickname = typeof input?.nickname === "string"
-        ? input.nickname.trim().replace(/\\s+/g, " ") : "";
+        ? input.nickname.trim().replace(/\s+/g, " ") : "";
       const reason = typeof input?.reason === "string"
-        ? input.reason.trim().replace(/\\s+/g, " ").slice(0, 180) : "";
-      if (nickname.length < 2 || nickname.length > 30 || /[<>\\x00-\\x1f]/.test(nickname)) {
+        ? input.reason.trim().replace(/\s+/g, " ").slice(0, 180) : "";
+      if (nickname.length < 2 || nickname.length > 30 || /[<>\x00-\x1f]/.test(nickname)) {
         throw Object.assign(new Error("Ник должен содержать 2–30 символов без разметки."), { statusCode: 400 });
       }
       if (reason.length < 3) {
