@@ -77,7 +77,6 @@ export function createApiClient({
       if (TEST_TOKEN_RE.test(parsed?.access_token || "") &&
           TEST_TOKEN_RE.test(parsed?.refresh_token || "")) return parsed;
       if (!testSessionMode && parsed?.access_token && parsed?.refresh_token) return parsed;
-      if (!testSessionMode && parsed?.access_token && parsed?.refresh_token) return parsed;
     } catch { /* Missing or inaccessible tab storage means no local test session. */ }
     return null;
   }
