@@ -1,5 +1,5 @@
 import { Driver } from "@ydbjs/core";
-import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
+import { MetadataCredentialsProvider } from "@ydbjs/auth/metadata";
 import { query } from "@ydbjs/query";
 import { createYdbRuntimeClientManager } from "./ydb-runtime-client.js";
 import { createAuthHttpHandler, AUTH_ROUTE_ALLOWLIST } from "./http-handler.js";
@@ -34,7 +34,7 @@ function allowedOriginsFrom(env) {
 export function createAuthCloudFunctionHandler({
   DriverClass = Driver,
   queryFactory = query,
-  AccessTokenCredentialsProviderClass = AccessTokenCredentialsProvider,
+  MetadataCredentialsProviderClass = MetadataCredentialsProvider,
   repositoryFactory = createYdbAuthRepository,
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
@@ -43,7 +43,7 @@ export function createAuthCloudFunctionHandler({
   const withYdbClient = createYdbRuntimeClientManager({
     DriverClass,
     queryFactory,
-    AccessTokenCredentialsProviderClass,
+    MetadataCredentialsProviderClass,
   });
 
   return async function authCloudFunctionHandler(event, context) {
@@ -61,11 +61,7 @@ export function createAuthCloudFunctionHandler({
     }
 
     try {
-      return await withYdbClient({
-        connectionString,
-        accessToken: iamToken,
-        expiresInSeconds: context?.token?.expires_in,
-      }, async sql => {
+      return await withYdbClient({ connectionString }, async sql => {
         const repository = repositoryFactory(sql);
         const httpHandler = httpHandlerFactory(repository, {
           allowedRoutes: AUTH_ROUTE_ALLOWLIST,
