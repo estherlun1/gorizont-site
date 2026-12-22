@@ -88,8 +88,7 @@ viewer.addEventListener("click",e=>{if(e.target===viewer)closeViewer();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeViewer();});
 function setStatus(tile,message,kind=""){const el=tile.querySelector(".answer-status");el.textContent=message;el.className="answer-status"+(kind?" "+kind:"");}
 const correctAnswers={1:"Логотип Горизонта",2:"Логотип Горизонта",3:"Медведь",4:"Волк"};
-// This branch is Yandex-only. Do not fall back to Supabase if a storage flag
-// has not been initialized yet or the page was opened directly.
+// This test branch always sends stereogram requests to the Yandex API.
 function isRetryableStereogramError(error){
  const status=Number(error?.status||0);
  return error?.code==="API_TIMEOUT"||!status||status===408||status===429||status>=500;
