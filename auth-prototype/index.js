@@ -1,6 +1,7 @@
 import { Driver } from "@ydbjs/core";
 import { AccessTokenCredentialsProvider } from "@ydbjs/auth/access-token";
 import { query } from "@ydbjs/query";
+import { createYdbRuntimeClientManager } from "./ydb-runtime-client.js";
 import { createAuthHttpHandler, AUTH_ROUTE_ALLOWLIST } from "./http-handler.js";
 import { createYdbAuthRepository } from "./ydb-repository.js";
 
@@ -38,7 +39,12 @@ export function createAuthCloudFunctionHandler({
   httpHandlerFactory = createAuthHttpHandler,
   env = process.env,
 } = {}) {
-  return async function authCloudFunctionHandler(event, context) {
+
+  const withYdbClient = createYdbRuntimeClientManager({
+    DriverClass,
+    queryFactory,
+    AccessTokenCredentialsProviderClass,
+  });  return async function authCloudFunctionHandler(event, context) {
     const connectionString = env.YDB_CONNECTION_STRING;
     const rateLimitSecret = env.AUTH_RATE_LIMIT_HMAC_KEY;
     const csrfSecret = env.AUTH_CSRF_HMAC_KEY;
@@ -52,22 +58,22 @@ export function createAuthCloudFunctionHandler({
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
     }
 
-    let driver;
     try {
-      const credentialsProvider = new AccessTokenCredentialsProviderClass({ token: iamToken });
-      driver = new DriverClass(connectionString, { credentialsProvider });
-      await driver.ready();
-
-      const sql = queryFactory(driver);
-      const repository = repositoryFactory(sql);
-      const httpHandler = httpHandlerFactory(repository, {
-        allowedRoutes: AUTH_ROUTE_ALLOWLIST,
-        allowedOrigins,
-        allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
-        rateLimitSecret,
-        csrfSecret,
+      return await withYdbClient({
+        connectionString,
+        accessToken: iamToken,
+        expiresInSeconds: context?.token?.expires_in,
+      }, async sql => {
+              const repository = repositoryFactory(sql);
+              const httpHandler = httpHandlerFactory(repository, {
+                allowedRoutes: AUTH_ROUTE_ALLOWLIST,
+                allowedOrigins,
+                allowBearerTestSessions: env.AUTH_ALLOW_BEARER_TEST_SESSIONS === "true",
+                rateLimitSecret,
+                csrfSecret,
+              });
+                return await httpHandler(event, context);
       });
-      return await httpHandler(event, context);
     } catch {
       // Never return or log IAM tokens, database errors, credentials, or SQL.
       return jsonResponse(503, "Сервис авторизации временно недоступен.");
