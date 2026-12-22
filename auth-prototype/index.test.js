@@ -16,6 +16,7 @@ const env = {
   AUTH_RATE_LIMIT_HMAC_KEY: "test-only-rate-limit-secret-at-least-32-bytes",
   AUTH_CSRF_HMAC_KEY: "test-only-csrf-hmac-secret-with-at-least-32-bytes",
   AUTH_ALLOWED_ORIGINS: "https://gorizont.example https://staging.gorizont.example",
+  AUTH_ALLOW_BEARER_TEST_SESSIONS: "true",
 };
 
 test("Auth function initializes only the password/session repository and enforces the Auth route allowlist", async () => {
@@ -37,7 +38,7 @@ test("Auth function initializes only the password/session repository and enforce
     repositoryFactory(sql) { calls.push(["authRepository", sql]); return { marker: "auth" }; },
     httpHandlerFactory(repository, options) {
       calls.push(["http", repository.marker, options.allowedRoutes, options.allowedOrigins,
-        options.rateLimitSecret, options.csrfSecret,
+        options.rateLimitSecret, options.csrfSecret, options.allowBearerTestSessions,
         options.economyRepository, options.supportRepository,
         options.notificationsRepository, options.socialRepository]);
       return async receivedEvent => {
@@ -58,7 +59,7 @@ test("Auth function initializes only the password/session repository and enforce
     ["authRepository", "sql-client"],
     ["http", "auth", AUTH_ROUTE_ALLOWLIST,
       ["https://gorizont.example", "https://staging.gorizont.example"],
-      env.AUTH_RATE_LIMIT_HMAC_KEY, env.AUTH_CSRF_HMAC_KEY,
+      env.AUTH_RATE_LIMIT_HMAC_KEY, env.AUTH_CSRF_HMAC_KEY, true,
       undefined, undefined, undefined, undefined],
     ["close"],
   ]);
