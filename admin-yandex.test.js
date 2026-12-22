@@ -118,5 +118,5 @@ test("admin dashboard restores an existing Yandex staff session after reload", (
   assert.match(html, /const user=await api\.me\(\)/);
   assert.match(html, /showDashboard\(staff\);await loadAll\(\)/);
   assert.match(html, /restoreAdminSession\(\);/);
-  assert.match(html, /error\?\.status===401\|\|err\?\.status===403/);
+  assert.match(html, /err\?\.status===401\|\|err\?\.status===403/);
 });
