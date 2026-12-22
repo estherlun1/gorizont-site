@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { createYdbAuthRepository } from "./ydb-repository.js";
 
 const ADMIN_ID = "00000000-0000-4000-8000-000000000001";
@@ -50,7 +51,7 @@ test("admin nickname correction updates profile, identity key and moderation aud
   const log = calls.find(call => call.text.includes("INSERT INTO nickname_moderation_log"));
   assert.ok(log);
   assert.ok(log.values.includes("admin_correction"));
-  assert.ok(JSON.stringify(log.values).includes("Исправление некорректного ника"));
+  assert.ok(inspect(log.values).includes("Исправление некорректного ника"));
   assert.ok(log.values.some(value => String(value) === ADMIN_ID));
 });
 
