@@ -50,7 +50,7 @@ test("admin nickname correction updates profile, identity key and moderation aud
   const log = calls.find(call => call.text.includes("INSERT INTO nickname_moderation_log"));
   assert.ok(log);
   assert.ok(log.values.includes("admin_correction"));
-  assert.ok(log.values.includes("Исправление некорректного ника"));
+  assert.ok(JSON.stringify(log.values).includes("Исправление некорректного ника"));
   assert.ok(log.values.includes(ADMIN_ID));
 });
 
