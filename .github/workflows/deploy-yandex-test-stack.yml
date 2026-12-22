@@ -457,7 +457,7 @@ jobs:
             read -r status duration <<< "$response"
             [[ "$status" == "200" ]] || { echo "::error::App API warm-up request $attempt returned $status"; cat "$RUNNER_TEMP/app-response.json"; exit 1; }
             app_status="$status"
-            printf 'request %s: %s seconds\\n' "$attempt" "$duration" | tee -a "$app_timings"
+            printf 'request %s: %s seconds\n' "$attempt" "$duration" | tee -a "$app_timings"
           done
           avatar_private_status=$(curl -sS -o "$RUNNER_TEMP/avatar-private-response.txt" -w '%{http_code}' "https://functions.yandexcloud.net/$AVATAR_FUNCTION_ID")
           [[ "$avatar_private_status" == "403" ]] || { echo "::error::Avatar Function must remain private; unauthenticated direct invocation returned $avatar_private_status."; cat "$RUNNER_TEMP/avatar-private-response.txt"; exit 1; }
