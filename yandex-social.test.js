@@ -91,3 +91,20 @@ test("map item and full-run events are both connected to active achievement crit
   assert.match(repository, /"map_item_found"/);
   assert.match(repository, /"map_run_completed"/);
 });
+
+
+test("all standalone game pages load the queued Yandex achievement entrypoint", async () => {
+  const files = [
+    "backpack.html",
+    "character/index.html",
+    "find-difference.html",
+    "maze.html",
+    "memory-game.html",
+  ];
+  const pages = await Promise.all(files.map(path =>
+    readFile(new URL("./" + path, import.meta.url), "utf8")
+  ));
+  for (const page of pages) {
+    assert.match(page, /achievement-tracker-entry\.js\?v=20261222-event-bridge/);
+  }
+});
