@@ -106,10 +106,10 @@ test("sending a friend request rejects self, an existing friendship and an exist
 
 test("incoming and outgoing requests resolve the matching person's profile", async () => {
   const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM friend_requests") && queryText.includes("recipient_id")) {
+    if (queryText.includes("FROM friend_requests") && queryText.includes("WHERE recipient_id =")) {
       return result([{ id: REQUEST_ID, sender_id: FRIEND_ID, recipient_id: USER_ID, created_at: new Date() }]);
     }
-    if (queryText.includes("FROM friend_requests") && queryText.includes("sender_id")) {
+    if (queryText.includes("FROM friend_requests") && queryText.includes("WHERE sender_id =")) {
       return result([{ id: REQUEST_ID, sender_id: USER_ID, recipient_id: FRIEND_ID, created_at: new Date() }]);
     }
     if (queryText.includes("FROM participants")) {
