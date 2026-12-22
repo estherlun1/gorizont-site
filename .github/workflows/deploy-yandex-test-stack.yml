@@ -4,6 +4,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # This deployment also verifies the tracker bridge and the YDB-backed wallet fast paths.
 # Current test release also covers protected admin nickname edits, larger adjustments, and verified achievement repair.
 # The release is gated on all repository tests and live Auth/App permission smoke checks.
+# Achievement tracking now has an account-scoped durable retry queue and a browser-adapter regression test.
 
 on:
   workflow_dispatch:
