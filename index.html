@@ -961,17 +961,12 @@ main {
 
 <style id="mobile-cover-camp-adaptation">
 /* Мобильная обложка: отдельная вертикальная иллюстрация; компьютерная композиция не меняется. */
-.mobile-hero-art,.mobile-camp-art{display:none}
+.hero-art-picture{position:absolute;inset:0;display:block;pointer-events:none}\n.mobile-camp-art{display:none}
 @media (max-width:600px){
   .hero{height:auto;min-height:0;aspect-ratio:375 / 812;max-height:none}
   .scene{position:absolute;inset:0}
-  .scene>.bg,.scene>.characters,.scene>.grass{display:none!important}
-  .mobile-hero-art{
-    display:block;position:absolute;inset:0;width:100%;height:100%;
-    object-fit:cover;object-position:center;z-index:1;pointer-events:none;
-    user-select:none;-webkit-user-drag:none;
-  }
-  .depth-glow{z-index:2}
+  .scene>.characters,.scene>.grass{display:none!important}\n  .scene>.hero-art-picture{display:block;position:absolute;inset:0;width:100%;height:100%}\n  .hero-art-picture>.bg{display:block!important;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.depth-glow{z-index:2}
   /* Кнопки стоят вертикально в свободном небе между текстом и указателем. */
   .hero-actions{
     display:flex;position:absolute;z-index:20;top:46.8%;left:50%;
@@ -1021,7 +1016,7 @@ main {
   .camp-flame-sprite{left:40%;top:71.5%;width:19%}
 }
 @media(prefers-reduced-motion:reduce){
-  .mobile-hero-art,.mobile-camp-art{scroll-behavior:auto}
+  .mobile-camp-art{scroll-behavior:auto}
 }
 </style>
 
@@ -1948,8 +1943,10 @@ main {
 <main>
 <section class="hero" id="top">
   <div class="scene" id="scene">
-    <img class="layer bg" id="bg" src="assets/hero-cover.webp" alt="Летний лагерь Горизонт" loading="eager" fetchpriority="high" decoding="async">
-    <img class="mobile-hero-art" src="assets/mobile-hero.webp" alt="Мобильная иллюстрация лагеря Горизонт" loading="eager" fetchpriority="high" decoding="async">
+    <picture class="hero-art-picture">
+      <source media="(max-width: 600px)" srcset="assets/mobile-hero.webp">
+      <img class="layer bg" id="bg" src="assets/hero-cover.webp" alt="Летний лагерь Горизонт" loading="eager" fetchpriority="high" decoding="async">
+    </picture>
     <img class="layer characters" id="characters" src="assets/hero-characters.webp" alt="Дети и медведь идут в лагерь" loading="eager" decoding="async">
     <img class="layer grass" id="grass" src="assets/hero-grass.webp" alt="Трава и цветы на переднем плане" loading="eager" decoding="async">
     <div class="depth-glow"></div>
