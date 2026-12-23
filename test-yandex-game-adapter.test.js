@@ -49,6 +49,14 @@ test("main and game pages load Yandex reward adapters directly in the Yandex-onl
   assert.doesNotMatch(characterPage, /achievement-tracker\.js\?v=20261125-achievements-fixed/);
 });
 
+test("game carousel copy and Find Differences hint stay current and readable", async () => {
+  assert.doesNotMatch(index, /Выбери Милу или Мишу/);
+  assert.match(index, /Создай своего героя: выбери персонажа, подбери внешность, причёску и одежду/);
+  assert.match(index, /Письмо открыто! Приятного чтения/);
+  const styles = await readFile(new URL("./find-difference.css", import.meta.url), "utf8");
+  assert.match(styles, /\.wood-button\.hint-button\{[\s\S]*?background:linear-gradient[\s\S]*?color:#402714/);
+});
+
 test("all daily-reward games use Yandex only and contain no Supabase fallback", () => {
   for (const [name, source] of [
     ["backpack", backpack], ["memory", memory], ["find-difference", difference], ["maze", maze],
