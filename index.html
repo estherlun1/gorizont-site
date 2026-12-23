@@ -2583,6 +2583,17 @@ main {
     visitedCounselors.clear();
     localStorage.removeItem('gorizont-visited-counselors');
   }
+  async function submitLetterAchievement(){
+    const moduleUrl='./achievement-tracker-yandex.js?v=20261223-letter-event-delivery-v2';
+    if(typeof window.GorizontAchievements?.track!=='function'){
+      await import(moduleUrl);
+    }
+    const tracker=window.GorizontAchievements;
+    if(typeof tracker?.track!=='function'){
+      throw new Error('Не удалось подключить сохранение достижений.');
+    }
+    return tracker.track('letter_opened','letter-opened-once-v1');
+  }
   function openLetter(){
     if(!letterModal.hidden)return;
     const saved=JSON.parse(localStorage.getItem('gorizont-participant')||'null');
@@ -2592,7 +2603,12 @@ main {
     letterModal.hidden=false;
     letterModal.classList.remove('opening','opened');
     letterModal.classList.add('opening');
-    window.GorizontAchievements?.track('letter_opened','letter-opened-once-v1');
+    void submitLetterAchievement().then(result=>{
+      if(result?.error)console.error('Secret letter achievement was not recorded:',result.error);
+      if(result?.pending)console.warn('Secret letter achievement remains queued:',result.error||'pending');
+    }).catch(error=>{
+      console.error('Secret letter achievement delivery failed:',error);
+    });
     playLetterFrames(letterVisual,()=>{
       if(letterModal.hidden)return;
       letterModal.classList.remove('opening');
