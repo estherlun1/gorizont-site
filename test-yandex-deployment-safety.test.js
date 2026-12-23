@@ -4,13 +4,14 @@ import { readFile } from "node:fs/promises";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8")
   .then(source => source.replace(/\r\n/g, "\n"));
-const [deploy, acl, manifest, pushDeploy, pushDispatch, ydbIndexes] = await Promise.all([
+const [deploy, acl, manifest, pushDeploy, pushDispatch, ydbIndexes, recovery] = await Promise.all([
   read(".github/workflows/deploy-yandex-test-stack.yml"),
   read(".github/workflows/apply-ydb-runtime-acl.yml"),
   read("docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"),
   read(".github/workflows/deploy-yandex-push-worker.yml"),
   read(".github/workflows/dispatch-yandex-push-delivery.yml"),
   read("scripts/apply-ydb-test-indexes.sh"),
+  read(".github/workflows/recover-yandex-test-achievements.yml"),
 ]);
 
 test("test-stack deployment requires explicit approval and is locked to the test database", () => {
@@ -25,6 +26,26 @@ test("test-stack deployment requires explicit approval and is locked to the test
   assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
 });
 
+
+test("test avatar uploads use a separate object prefix", async () => {
+  assert.match(deploy, /AVATAR_OBJECT_PREFIX: gorizont-test/);
+  assert.match(deploy, /AVATAR_FUNCTION_ENV=.*AVATAR_OBJECT_PREFIX=\$AVATAR_OBJECT_PREFIX/);
+  const avatarFunction = await read("avatar-function/index.js");
+  assert.match(avatarFunction, /objectPrefix: env\.AVATAR_OBJECT_PREFIX/);
+  const storage = await read("auth-prototype/avatar-storage.js");
+  assert.match(storage, /createAvatarObjectKey\(userId, objectPrefix = ""\)/);
+  assert.match(storage, /rawPrefix\.split\("\/"\)\.filter\(Boolean\)/);
+});
+
+test("one-off achievement repair is never run automatically during test-stack deployment", () => {
+  assert.doesNotMatch(deploy, /name: Recover verified missing achievement events/);
+  assert.doesNotMatch(deploy, /node economy-prototype\/ydb-achievement-recovery\.js/);
+  assert.match(recovery, /confirm_test_recovery:/);
+  assert.match(recovery, /default: false/);
+  assert.match(recovery, /inputs\.confirm_test_recovery == true/);
+  assert.match(recovery, /\[repair-yandex-test-achievements\]/);
+  assert.match(recovery, /etnofu6o1378vhl61amp/);
+});
 
 test("test deployment proves the achievement index can be queried before publishing functions", () => {
   assert.match(ydbIndexes, /FROM participant_achievements VIEW idx_participant_achievements_participant_achievement/);
