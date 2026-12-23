@@ -242,8 +242,9 @@
 </div>
 <button class="wood-button green" id="saveAvatar" type="button">Сохранить аватарку</button><button class="wood-button" id="again">Собрать ещё один образ</button></section></main>
 <script type="module">
+import "../yandex-test-mode.js";
 import { api } from "../api-client.js";
-const USE_YANDEX = sessionStorage.getItem("gorizont-auth-backend-preview") === "yandex";
+const USE_YANDEX = true;
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
 // Load Supabase lazily: the character builder must remain interactive even if the SDK CDN is unavailable.
