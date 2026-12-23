@@ -15,16 +15,34 @@ function queryLabel(strings) {
 }
 
 function traceSql(base, scope = "YDB") {
+  const traceQuery = (statement, label) => {
+    if (!statement || typeof statement.timeout !== "function") return statement;
+    return statement.timeout(20_000).then(
+      result => {
+        console.log("progress: completed " + scope + " " + label);
+        return result;
+      },
+      error => {
+        console.error("YDB query failed or timed out:", scope, label, {
+          code: error?.code, statusCode: error?.statusCode,
+          causeCode: error?.cause?.code, message: error?.message,
+        });
+        throw error;
+      },
+    );
+  };
   const traced = (strings, ...values) => {
-    console.log("progress: " + scope + " " + queryLabel(strings));
-    return base(strings, ...values);
+    const label = queryLabel(strings);
+    console.log("progress: " + scope + " " + label);
+    return traceQuery(base(strings, ...values), label);
   };
   traced.begin = (options, callback) => {
     console.log("progress: " + scope + " transaction begin");
     return base.begin(options, async tx => {
       const tracedTransaction = (strings, ...values) => {
-        console.log("progress: " + scope + " transaction " + queryLabel(strings));
-        return tx(strings, ...values);
+        const label = "transaction " + queryLabel(strings);
+        console.log("progress: " + scope + " " + label);
+        return traceQuery(tx(strings, ...values), label);
       };
       return callback(tracedTransaction);
     });
