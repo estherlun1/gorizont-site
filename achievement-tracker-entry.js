@@ -15,7 +15,7 @@ const bridge = {
 
 window.GorizontAchievements = bridge;
 
-import("./achievement-tracker-yandex.js?v=20261223-silent-background-sync-v1")
+import("./achievement-tracker-yandex.js?v=20261223-unlock-toast-stack-v2")
   .then(() => {
     const loaded = window.GorizontAchievements;
     if (!loaded || loaded === bridge || typeof loaded.track !== "function") {
@@ -39,6 +39,6 @@ import("./achievement-tracker-yandex.js?v=20261223-silent-background-sync-v1")
     const notice = document.createElement("div");
     notice.textContent = "Не удалось подключить сохранение достижений. Обнови страницу и повтори игру.";
     notice.setAttribute("role", "status");
-    notice.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99999;max-width:min(360px,calc(100vw - 32px));padding:12px 15px;border-radius:14px;background:#8a4d35;color:#fff;font:600 13px/1.4 Arial,sans-serif;box-shadow:0 8px 24px #0003";
+    notice.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:100320;max-width:min(360px,calc(100vw - 32px));padding:12px 15px;border-radius:14px;background:#8a4d35;color:#fff;font:600 13px/1.4 Arial,sans-serif;box-shadow:0 8px 24px #0003";
     document.body.append(notice);
   });
