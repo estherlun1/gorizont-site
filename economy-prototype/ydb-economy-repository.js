@@ -58,7 +58,7 @@ async function getParticipantAccess(tx, participantId) {
   const access = firstRow(await tx`
     SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
   `);
-  const mode = access?.mode ?? "open_all";
+  const mode = asText(access?.mode) ?? "open_all";
   const staff = firstRow(await tx`
     SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
   `);
@@ -357,7 +357,7 @@ export function createYdbEconomyRepository(sql) {
         const access = firstRow(await tx`
           SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
         `);
-        const mode = access?.mode ?? "open_all";
+        const mode = asText(access?.mode) ?? "open_all";
         const privileged = staff?.is_active === true && ["admin", "creator"].includes(asText(staff.role));
         assertParticipantGameAccess(mode, asText(participant.access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
@@ -406,10 +406,10 @@ export function createYdbEconomyRepository(sql) {
         const unlocked = [];
         for (const { achievement, criteria } of matching) {
           const achievementId = String(achievement.id);
-          const achievementCode = achievement.code;
-          const achievementName = achievement.name;
+          const achievementCode = asText(achievement.code);
+          const achievementName = asText(achievement.name);
           const achievementRewardPoints = Number(achievement.reward_points ?? 0);
-          const achievementIconPath = achievement.icon_path;
+          const achievementIconPath = asText(achievement.icon_path);
           const thresholds = criteria.thresholds ?? [1];
           const rewards = criteria.rewards ?? [achievementRewardPoints];
           const current = progressById.get(achievementId) ?? null;
@@ -465,7 +465,7 @@ export function createYdbEconomyRepository(sql) {
       const admin = firstRow(await sql`
         SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
       `);
-      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
         const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
       }
       const [peopleResult, staffResult] = await Promise.all([
@@ -480,16 +480,16 @@ export function createYdbEconomyRepository(sql) {
       ]);
       const staffRows = staffResult?.[0] ?? [];
       const privileged = new Map(staffRows
-        .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
-        .map(row => [String(row.user_id), row.role]));
+        .filter(row => row.is_active === true && ["admin", "creator"].includes(asText(row.role)))
+        .map(row => [String(row.user_id), asText(row.role)]));
       const isCiFixture = username => /^(?:ci_(?:economy|e2e|social|social_admin|dup|reg|staff)_|ci_[0-9a-f]{16}$)/i
         .test(String(username ?? ""));
       const participants = (peopleResult?.[0] ?? []).filter(row => !isCiFixture(row.username)).map(row => {
         const id = String(row.id);
         const staffRole = privileged.get(id) ?? null;
         return {
-          id, full_name: row.full_name, nickname: row.nickname, username: row.username,
-          status: row.status, access_role: staffRole ?? row.access_role ?? "participant",
+          id, full_name: asText(row.full_name), nickname: asText(row.nickname), username: asText(row.username),
+          status: asText(row.status), access_role: staffRole ?? asText(row.access_role) ?? "participant",
           must_change_password: row.must_change_password,
           temporary_password_expires_at: row.temporary_password_expires_at,
           is_admin: Boolean(staffRole), staff_role: staffRole,
@@ -512,13 +512,13 @@ export function createYdbEconomyRepository(sql) {
         const admin = firstRow(await tx`
           SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
         `);
-        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
           const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
         }
         const targetStaff = firstRow(await tx`
           SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
         `);
-        if (targetStaff?.is_active === true && ["admin", "creator"].includes(targetStaff.role)) {
+        if (targetStaff?.is_active === true && ["admin", "creator"].includes(asText(targetStaff.role))) {
           const error = new Error("Administrative roles cannot be changed through participant access roles");
           error.code = "ADMIN_ROLE_PROTECTED"; throw error;
         }
@@ -536,13 +536,13 @@ export function createYdbEconomyRepository(sql) {
       const admin = firstRow(await sql`
         SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
       `);
-      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
         const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
       }
       const setting = firstRow(await sql`
         SELECT mode, updated_at, updated_by FROM site_access_settings WHERE id = ${true} LIMIT 1
       `);
-      return { success: true, mode: setting?.mode ?? "open_all",
+      return { success: true, mode: asText(setting?.mode) ?? "open_all",
         updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
     },
 
@@ -550,7 +550,7 @@ export function createYdbEconomyRepository(sql) {
       const setting = firstRow(await sql`
         SELECT mode, updated_at FROM site_access_settings WHERE id = ${true} LIMIT 1
       `);
-      return { success: true, mode: setting?.mode ?? "open_all", updated_at: setting?.updated_at ?? null };
+      return { success: true, mode: asText(setting?.mode) ?? "open_all", updated_at: setting?.updated_at ?? null };
     },
 
     async setSiteAccessMode(input, principal) {
@@ -563,7 +563,7 @@ export function createYdbEconomyRepository(sql) {
         const admin = firstRow(await tx`
           SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
         `);
-        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
           const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
         }
         await tx`
@@ -575,7 +575,7 @@ export function createYdbEconomyRepository(sql) {
           const people = await tx`SELECT id FROM participants`;
           const staff = await tx`SELECT user_id, role, is_active FROM staff_profiles`;
           const protectedIds = new Set((staff?.[0] ?? [])
-            .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
+            .filter(row => row.is_active === true && ["admin", "creator"].includes(asText(row.role)))
             .map(row => String(row.user_id)));
           const nextRole = mode === "winter_test" ? "winter_test" : "participant";
           for (const row of people?.[0] ?? []) {
@@ -610,7 +610,7 @@ export function createYdbEconomyRepository(sql) {
         const admin = firstRow(await tx`
           SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
         `);
-        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
           const error = new Error("Insufficient permissions");
           error.code = "FORBIDDEN";
           throw error;
@@ -639,7 +639,7 @@ export function createYdbEconomyRepository(sql) {
         const setting = firstRow(await tx`
           SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
         `);
-        const walletType = resolveWalletType(setting?.mode ?? "open_all");
+        const walletType = resolveWalletType(asText(setting?.mode) ?? "open_all");
         const description = "Награда от администратора: " + reason;
         await tx`
           INSERT INTO point_transactions
@@ -670,7 +670,7 @@ export function createYdbEconomyRepository(sql) {
       const staff = firstRow(await sql`
         SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
       `);
-      if (!staff || staff.is_active !== true || !["admin", "creator"].includes(staff.role)) {
+      if (!staff || staff.is_active !== true || !["admin", "creator"].includes(asText(staff.role))) {
         const error = new Error("Insufficient permissions");
         error.code = "FORBIDDEN";
         throw error;
@@ -698,12 +698,12 @@ export function createYdbEconomyRepository(sql) {
       let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
         const amount = Number(row.balance ?? 0);
-        if (row.wallet_type === "winter_test") winter_test_balance += amount;
+        if (asText(row.wallet_type) === "winter_test") winter_test_balance += amount;
         else balance += amount;
       }
       const transactions = (result?.[0] ?? []).map(row => ({
-        id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
-        transaction_type: row.transaction_type, description: row.description,
+        id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
+        transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at, created_by: row.created_by == null ? null : String(row.created_by),
       }));
       return { success: true, balance, winter_test_balance, transactions };
@@ -869,7 +869,7 @@ export function createYdbEconomyRepository(sql) {
         `,
       ]);
       const participant = firstRow(participantResult);
-      if (!participant || participant.status !== "active") {
+      if (!participant || asText(participant.status) !== "active") {
         const error = new Error("Профиль не найден или недоступен.");
         error.code = "PARTICIPANT_NOT_ACTIVE";
         throw error;
@@ -878,12 +878,12 @@ export function createYdbEconomyRepository(sql) {
       let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
         const amount = Number(row.balance ?? 0);
-        if (row.wallet_type === "winter_test") winter_test_balance += amount;
+        if (asText(row.wallet_type) === "winter_test") winter_test_balance += amount;
         else balance += amount;
       }
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
-        transaction_type: row.transaction_type, description: row.description,
+        transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at,
       }));
       return { success: true, balance, winter_test_balance, transactions };
@@ -903,7 +903,7 @@ export function createYdbEconomyRepository(sql) {
         const admin = firstRow(await tx`
           SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
         `);
-        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(admin.role)) {
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
           const error = new Error("Insufficient permissions");
           error.code = "FORBIDDEN";
           throw error;
@@ -925,7 +925,7 @@ export function createYdbEconomyRepository(sql) {
         const participant = firstRow(await tx`
           SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
         `);
-        if (!participant || participant.status !== "active") {
+        if (!participant || asText(participant.status) !== "active") {
           const error = new Error("Participant is not active");
           error.code = "PARTICIPANT_NOT_ACTIVE";
           throw error;
