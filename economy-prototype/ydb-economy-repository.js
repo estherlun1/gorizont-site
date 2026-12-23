@@ -361,7 +361,7 @@ export function createYdbEconomyRepository(sql) {
         // Use the participant-leading index to keep this per-user lookup bounded.
         const earnedResult = await tx`
           SELECT id, achievement_id
-          FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${participantId}
+          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement WHERE participant_id = ${participantId}
         `;
         const progressById = new Map((progressResult?.[0] ?? [])
           .map(row => [String(row.achievement_id), row]));
