@@ -15,6 +15,25 @@ test("static achievement catalog has all 30 named entries and existing icons", a
   }
 });
 
+test("the four secret achievements preserve their original one-time conditions", () => {
+  const secrets = new Map(ACHIEVEMENT_CATALOG.filter(item => item.secret).map(item => [item.code, item]));
+  const expected = new Map([
+    ["backpack_wrong_item", ["backpack_forbidden_attempt", 5]],
+    ["letter_from_nowhere", ["letter_opened", 10]],
+    ["curiosity_fires", ["fires_button_clicked", 10]],
+    ["maze_recovery", ["maze_recovery", 10]],
+  ]);
+  assert.equal(secrets.size, expected.size);
+  for (const [code, [event, reward]] of expected) {
+    const item = secrets.get(code);
+    assert.ok(item, "missing secret achievement " + code);
+    assert.equal(item.event, event);
+    assert.deepEqual(item.thresholds, [1]);
+    assert.equal(item.reward_points, reward);
+    assert.ok(item.hint, code + " must keep its discovery hint");
+  }
+});
+
 test("static metadata restores real map and secret achievement cards while preserving YDB progress", () => {
   const map = normalizeAchievement({
     code: "map_first_item", name: null, icon_path: null, progress: 3,
