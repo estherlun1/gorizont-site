@@ -304,7 +304,7 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
     const request = (async () => {
       try {
         const data = await api.myAchievements();
-        renderAchievementGrid(target, (data.achievements || []).map(normalizeAchievement), true);
+        renderAchievementGrid(target, normalizeAchievementList(data.achievements || []), true);
       } catch (error) {
         if (!hasPreviousGrid) {
           target.textContent = "Не удалось загрузить достижения. " + (error?.message || "Попробуй позже.");
