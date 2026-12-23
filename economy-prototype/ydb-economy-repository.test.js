@@ -155,3 +155,26 @@ test("own wallet balance and recent history are fetched concurrently", async () 
   assert.equal(calls.length, 3);
   assert.equal(peak, 3);
 });
+
+
+test("achievement event does not retry permanent YDB schema errors", async () => {
+  let transactionAttempts = 0;
+  const sql = async () => {
+    const cause = new Error("SCHEME_ERROR: Required global index not found");
+    cause.code = 400070;
+    const error = new Error("Transaction failed.");
+    error.cause = cause;
+    throw error;
+  };
+  sql.begin = async (_options, callback) => {
+    transactionAttempts += 1;
+    return callback(sql);
+  };
+  const repository = createYdbEconomyRepository(sql);
+
+  await assert.rejects(() => repository.recordAchievementEvent(
+    { event: "map_item_found", eventKey: "permanent-schema-error-key" },
+    { userId: PARTICIPANT_ID },
+  ), /Transaction failed/);
+  assert.equal(transactionAttempts, 1);
+});
