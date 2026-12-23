@@ -92,7 +92,7 @@ try {
     };
   } else {
     const repairEventKey = existingLetterEventKey
-      ? "letter-opened-repair-v2"
+      ? "letter-opened-repair-v3"
       : letterEventKey;
     const existingRepairKey = firstRow(await sql`
       SELECT event_type FROM achievement_event_keys
