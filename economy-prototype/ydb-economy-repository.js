@@ -7,6 +7,12 @@ function firstRow(resultSets) {
   return resultSets?.[0]?.[0] ?? null;
 }
 
+function asText(value) {
+  if (value == null) return null;
+  if (value instanceof Uint8Array) return new TextDecoder().decode(value);
+  return String(value);
+}
+
 function parsePayload(value) {
   if (!value) return null;
   try { return JSON.parse(value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value)); }
@@ -44,7 +50,7 @@ async function getParticipantAccess(tx, participantId) {
   const participant = firstRow(await tx`
     SELECT status, access_role FROM participants WHERE id = ${participantId} LIMIT 1
   `);
-  if (!participant || participant.status !== "active") {
+  if (!participant || asText(participant.status) !== "active") {
     const error = new Error("Participant is not active");
     error.code = "PARTICIPANT_NOT_ACTIVE";
     throw error;
@@ -56,8 +62,8 @@ async function getParticipantAccess(tx, participantId) {
   const staff = firstRow(await tx`
     SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
   `);
-  const privileged = staff?.is_active === true && ["admin", "creator"].includes(staff.role);
-  assertParticipantGameAccess(mode, participant.access_role, privileged);
+  const privileged = staff?.is_active === true && ["admin", "creator"].includes(asText(staff.role));
+  assertParticipantGameAccess(mode, asText(participant.access_role), privileged);
   return { participant, mode, walletType: resolveWalletType(mode) };
 }
 
@@ -336,7 +342,7 @@ export function createYdbEconomyRepository(sql) {
           LIMIT 1
         `);
         if (context?.prior_event_type) return { unlocked: [], duplicate: true };
-        if (!context || context.status !== "active") {
+        if (!context || asText(context.status) !== "active") {
           const error = new Error("Participant is not active");
           error.code = "PARTICIPANT_NOT_ACTIVE";
           throw error;
@@ -345,8 +351,8 @@ export function createYdbEconomyRepository(sql) {
           SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
         `);
         const mode = access?.mode ?? "open_all";
-        const privileged = context.staff_active === true && ["admin", "creator"].includes(context.staff_role);
-        assertParticipantGameAccess(mode, context.access_role, privileged);
+        const privileged = context.staff_active === true && ["admin", "creator"].includes(asText(context.staff_role));
+        assertParticipantGameAccess(mode, asText(context.access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
