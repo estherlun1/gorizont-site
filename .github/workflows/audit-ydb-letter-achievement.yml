@@ -69,7 +69,7 @@ jobs:
             --query 'SELECT COUNT(*) AS letter_event_count FROM achievement_events WHERE event_type = "letter_opened";' \
             | tee -a "$RUNNER_TEMP/letter-achievement.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
-            --query 'SELECT p.username, p.status, COUNT(e.id) AS letter_event_count FROM participants AS p LEFT JOIN achievement_events AS e ON e.participant_id = p.id AND e.event_type = "letter_opened" WHERE p.username = "lunni" GROUP BY p.username, p.status;' \
+            --query 'SELECT p.username, p.status, COUNT(e.id) AS letter_event_count FROM participants AS p LEFT JOIN (SELECT id, participant_id FROM achievement_events WHERE event_type = "letter_opened") AS e ON p.id = e.participant_id WHERE p.username = "lunni" GROUP BY p.username, p.status;' \
             | tee -a "$RUNNER_TEMP/letter-achievement.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'SELECT COUNT(*) AS letter_event_key_count FROM achievement_event_keys WHERE event_type = "letter_opened";' \
