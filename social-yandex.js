@@ -1,5 +1,5 @@
 import { api } from "./api-client.js";
-import { normalizeAchievement } from "./achievement-catalog.js";
+import { normalizeAchievementList } from "./achievement-catalog.js";
 
 (() => {
   "use strict";
@@ -205,7 +205,7 @@ import { normalizeAchievement } from "./achievement-catalog.js";
     heading.textContent = "Достижения";
     heading.style.cssText = "margin:16px 0 9px;color:#315846;font-size:16px";
     card.appendChild(heading);
-    renderAchievementGrid(card, (data.achievements || []).map(normalizeAchievement), true);
+    renderAchievementGrid(card, normalizeAchievementList(data.achievements || []), true);
     out.appendChild(card);
   }
 

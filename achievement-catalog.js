@@ -18,8 +18,8 @@ export const ACHIEVEMENT_CATALOG = Object.freeze([
   makeAchievement("memory_perfect", "Память чемпиона", "Ответь правильно на все вопросы за один заход.", 10, "Игры", "assets/achievements/memory-champion.png", "memory_perfect"),
   makeAchievement("memory_training", "Тренировка памяти", "Заверши «Запомни картинку» 10, 25 и 50 раз.", 15, "Игры", "assets/achievements/memory-training.png", "memory_completed", [10, 25, 50], [5, 10, 15]),
   makeAchievement("character_first", "Первый образ", "Заверши создание своего персонажа.", 5, "Творчество", "assets/achievements/first-look.png", "character_completed"),
-  makeAchievement("character_random", "На удачу", "Создай образ с помощью случайного подбора.", 5, "Творчество", "assets/achievements/first-look.png", "character_randomized"),
   makeAchievement("avatar_saved", "На память", "Сохрани своего персонажа в профиле.", 5, "Творчество", "assets/achievements/on-the-record.png", "avatar_saved"),
+  makeAchievement("character_random", "На удачу", "Создай образ с помощью случайного подбора.", 5, "Творчество", "assets/achievements/first-look.png", "character_randomized"),
   makeAchievement("letter_from_nowhere", "Письмо из ниоткуда", "Открой письмо, которое появится после знакомства со всеми вожатыми.", 10, "Тайны", "assets/achievements/letter-from-nowhere.png", "letter_opened", [1], [], "Кажется, кто-то оставил тебе послание…"),
   makeAchievement("curiosity_fires", "Любопытство не порок", "Впервые нажми кнопку «Костры» во втором блоке сайта.", 10, "Тайны", "assets/achievements/squirrel-compass-clover.png", "fires_button_clicked", [1], [], "Не всё интересное находится в центре внимания."),
   makeAchievement("maze_portal", "Выход найден!", "Впервые доберись до портала.", 5, "Игры", "assets/achievements/portal-found.png", "maze_won"),
@@ -39,7 +39,7 @@ export const ACHIEVEMENT_CATALOG = Object.freeze([
 const byCode = new Map(ACHIEVEMENT_CATALOG.map(item => [item.code, item]));
 
 export function normalizeAchievement(raw = {}) {
-  const definition = byCode.get(String(raw.code || ""));
+  const definition = byCode.get(String(raw.code || raw.achievement_code || raw.achievementCode || ""));
   if (!definition) return raw;
   const unlocked = raw.unlocked === true;
   const secret = raw.secret === true || (definition.secret && !unlocked);
@@ -54,4 +54,16 @@ export function normalizeAchievement(raw = {}) {
     rewards: definition.rewards,
     secret,
   };
+}
+
+export function normalizeAchievementList(records = []) {
+  if (!Array.isArray(records)) return [];
+  const codeOf = raw => String(raw?.code || raw?.achievement_code || raw?.achievementCode || "");
+  const hasAnyCode = records.some(raw => Boolean(codeOf(raw)));
+  // Older deployed API versions returned the full ordered progress list without
+  // the achievement code. Recover by catalog order only for a complete response.
+  if (!hasAnyCode && records.length === ACHIEVEMENT_CATALOG.length) {
+    return records.map((raw, index) => normalizeAchievement({ ...raw, code: ACHIEVEMENT_CATALOG[index].code }));
+  }
+  return records.map(normalizeAchievement);
 }
