@@ -104,24 +104,35 @@ test("sending a friend request rejects self, an existing friendship and an exist
   assert.equal(mock.calls.filter(call => call.queryText?.includes("INSERT INTO friend_requests")).length, 0);
 });
 
-test("incoming and outgoing requests resolve the matching person's profile", async () => {
+test("incoming and outgoing requests resolve the matching person's profile in one YDB query", async () => {
   const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM friend_requests") && queryText.includes("recipient_id")) {
-      return result([{ id: REQUEST_ID, sender_id: FRIEND_ID, recipient_id: USER_ID, created_at: new Date() }]);
-    }
-    if (queryText.includes("FROM friend_requests") && queryText.includes("sender_id")) {
-      return result([{ id: REQUEST_ID, sender_id: USER_ID, recipient_id: FRIEND_ID, created_at: new Date() }]);
-    }
-    if (queryText.includes("FROM participants")) {
-      return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
+    if (queryText.includes("FROM friend_requests AS r") && queryText.includes("INNER JOIN participants AS p")) {
+      const incoming = queryText.includes("r.recipient_id =");
+      return result([{
+        id: REQUEST_ID,
+        sender_id: incoming ? FRIEND_ID : USER_ID,
+        recipient_id: incoming ? USER_ID : FRIEND_ID,
+        created_at: new Date(),
+        person_id: FRIEND_ID,
+        person_nickname: "Ромашка",
+        person_full_name: "Рома",
+        person_avatar_url: null,
+      }]);
     }
     throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
   const incoming = await repository.listFriendRequests({ direction: "incoming" }, { userId: USER_ID });
-  const outgoing = await repository.listFriendRequests({ direction: "outgoing" }, { userId: USER_ID });
   assert.equal(incoming.results[0].person.nickname, "Ромашка");
+  assert.equal(incoming.results[0].person.id, FRIEND_ID);
+  assert.equal(mock.calls.length, 1);
+
+  mock.calls.length = 0;
+  const outgoing = await repository.listFriendRequests({ direction: "outgoing" }, { userId: USER_ID });
   assert.equal(outgoing.results[0].person.id, FRIEND_ID);
+  assert.equal(mock.calls.length, 1);
+  assert.match(mock.calls[0].queryText, /INNER JOIN participants/);
+  assert.match(mock.calls[0].queryText, /LIMIT 50/);
 });
 
 test("friend list returns the other participant for either side of the canonical pair", async () => {
