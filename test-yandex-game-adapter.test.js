@@ -115,15 +115,22 @@ test("stereogram page's inline module parses as JavaScript", () => {
 });
 
 
-test("find-differences hotspot rendering uses query-all for both overlay layers", () => {
-  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
-  assert.match(difference, /\$\$\('\.hotspots'\)\.forEach/);
-  assert.doesNotMatch(difference, /\$\('\.hotspots'\)\.forEach/,
+test("find-differences initializes and synchronizes both hotspot overlays with query-all", () => {
+  assert.ok(difference.includes("const " + "$" + " = (selector) => [...document.querySelectorAll(selector)]"));
+  const hotspotLoops = difference.match(/\$\$\('\.hotspots'\)\.forEach/g) || [];
+  assert.equal(hotspotLoops.length, 2, "render and syncFound must both iterate over both overlays");
+  assert.doesNotMatch(difference, /^  \$\('\.hotspots'\)\.forEach/gm,
     "single-element query helper must not be used as an array");
 });
 
+test("secret letter loads the Yandex tracker even when the lazy module has not initialized yet", () => {
+  assert.match(index, /async function submitLetterAchievement\(\)/);
+  assert.match(index, /await import\(moduleUrl\)/);
+  assert.match(index, /tracker\.track\('letter_opened','letter-opened-once-v1'\)/);
+});
+
 test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
-  assert.ok(index.includes("GorizontAchievements?.track('letter_opened','letter-opened-once-v1')"));
+  assert.ok(index.includes("tracker.track('letter_opened','letter-opened-once-v1')"));
   assert.ok(achievementCatalog.includes('makeAchievement("letter_from_nowhere"'));
   assert.ok(achievementCatalog.includes('"letter_opened"'));
   assert.ok(economyRepository.includes('"letter_opened"'));
