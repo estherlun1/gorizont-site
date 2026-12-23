@@ -151,6 +151,11 @@ test("login sets two HttpOnly cookies and never returns raw session tokens", asy
   assert.ok(cookies.some(value => value.startsWith("__Host-gorizont_refresh=")));
   assert.equal(result.headers["access-control-allow-credentials"], "true");
   assert.equal(result.headers["cache-control"], "no-store");
+  assert.equal(result.headers["x-content-type-options"], "nosniff");
+  assert.equal(result.headers["x-frame-options"], "DENY");
+  assert.equal(result.headers["referrer-policy"], "no-referrer");
+  assert.equal(result.headers["content-security-policy"], "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  assert.match(result.headers["strict-transport-security"], /^max-age=31536000$/);
 });
 
 test("login endpoint returns 429 with Retry-After after the username bucket is exhausted", async () => {
