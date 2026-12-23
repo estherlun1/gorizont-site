@@ -14,6 +14,7 @@ on:
       - "notifications-yandex.test.js"
       - "social-yandex.js"
       - "achievement-tracker-yandex.js"
+      - "achievement-tracker-yandex.test.js"
       - "yandex-social.test.js"
       - ".github/workflows/test-yandex-api-client.yml"
   workflow_dispatch:
@@ -35,4 +36,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run adapter tests
-        run: node --test api-client.test.js yandex-api-config.test.js notifications-yandex.test.js yandex-social.test.js && node --check notifications-yandex.js && node --check social-yandex.js && node --check achievement-tracker-yandex.js
+        run: node --test api-client.test.js yandex-api-config.test.js notifications-yandex.test.js yandex-social.test.js achievement-tracker-yandex.test.js && node --check notifications-yandex.js && node --check social-yandex.js && node --check achievement-tracker-yandex.js
