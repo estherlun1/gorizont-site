@@ -80,7 +80,9 @@ jobs:
           {
             echo "## Yandex test achievement recovery"
             echo
-            echo "The script verifies the original 8/8 map result and its existing +20 reward before restoring achievement events."
+            echo "The script first repairs and verifies the missing one-time secret-letter event for the confirmed active test participant."
+            echo
+            echo "It verifies the original 8/8 map result and its existing +20 reward before restoring map achievement events."
             echo
             echo "Stereogram recovery runs only when all four answer rows are already persisted."
             echo
