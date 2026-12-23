@@ -328,7 +328,8 @@ export function createYdbEconomyRepository(sql) {
       const now = new Date();
       return runSerializable(sql, async (tx) => {
         const context = firstRow(await tx`
-          SELECT p.status, p.access_role,
+          SELECT p.status AS participant_status,
+                 p.access_role AS participant_access_role,
                  staff.role AS staff_role, staff.is_active AS staff_active,
                  prior.event_type AS prior_event_type
           FROM participants AS p
@@ -342,7 +343,7 @@ export function createYdbEconomyRepository(sql) {
           LIMIT 1
         `);
         if (context?.prior_event_type) return { unlocked: [], duplicate: true };
-        if (!context || asText(context.status) !== "active") {
+        if (!context || asText(context.participant_status) !== "active") {
           const error = new Error("Participant is not active");
           error.code = "PARTICIPANT_NOT_ACTIVE";
           throw error;
@@ -352,7 +353,7 @@ export function createYdbEconomyRepository(sql) {
         `);
         const mode = access?.mode ?? "open_all";
         const privileged = context.staff_active === true && ["admin", "creator"].includes(asText(context.staff_role));
-        assertParticipantGameAccess(mode, asText(context.access_role), privileged);
+        assertParticipantGameAccess(mode, asText(context.participant_access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
