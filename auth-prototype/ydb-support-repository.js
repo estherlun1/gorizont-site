@@ -108,15 +108,24 @@ async function requireActiveAdmin(tx, adminId) {
     throw httpDomainError("Недостаточно прав.", "FORBIDDEN");
   }
 }
-async function fetchReplies(tx, requestIds) {
+async function fetchReplies(sql, requestIds) {
   if (!requestIds.length) return [];
-  const found = rows(await tx`
-    SELECT id, request_id, author_id, author_role, message, created_at
-    FROM developer_request_replies VIEW idx_developer_request_replies_request_created
-    WHERE request_id IN ${requestIds.map(id => new Uuid(id))}
-    ORDER BY created_at ASC
-  `);
-  return found.map(replyRow);
+  // Do not interpolate a JavaScript array of UUID wrappers into an IN clause.
+  // The YDB JS driver can infer an out-of-range int64 for this shape. Fetch
+  // each request's replies with a scalar UUID parameter instead.
+  const found = [];
+  for (const id of requestIds) {
+    const result = await sql`
+      SELECT id, request_id, author_id, author_role, message, created_at
+      FROM developer_request_replies VIEW idx_developer_request_replies_request_created
+      WHERE request_id = ${new Uuid(id)}
+      ORDER BY created_at ASC
+    `;
+    found.push(...rows(result));
+  }
+  return found.map(replyRow).sort((a, b) =>
+    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
 }
 
 export function createYdbSupportRepository(sql) {
@@ -220,12 +229,14 @@ export function createYdbSupportRepository(sql) {
       `);
       const requests = requestRows.map(requestRow);
       const participantIds = [...new Set(requests.map(item => item.participant_id))];
-      const participantRows = participantIds.length
-        ? rows(await sql`
-            SELECT id, full_name, nickname, username FROM participants
-            WHERE id IN ${participantIds.map(id => new Uuid(id))}
-          `)
-        : [];
+      const participantRows = [];
+      for (const id of participantIds) {
+        const person = firstRow(await sql`
+          SELECT id, full_name, nickname, username FROM participants
+          WHERE id = ${new Uuid(id)} LIMIT 1
+        `);
+        if (person) participantRows.push(person);
+      }
       const participants = participantRows.map(person => ({
         id: asId(person.id), full_name: asText(person.full_name),
         nickname: asText(person.nickname), username: asText(person.username),
