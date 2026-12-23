@@ -116,7 +116,7 @@ test("stereogram page's inline module parses as JavaScript", () => {
 
 
 test("find-differences hotspot rendering uses query-all for both overlay layers", () => {
-  assert.ok(difference.includes("const " + "$" + " = (selector) => [...document.querySelectorAll(selector)]"));
+  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
   assert.match(difference, /\$\$\('\.hotspots'\)\.forEach/);
   assert.doesNotMatch(difference, /\$\('\.hotspots'\)\.forEach/,
     "single-element query helper must not be used as an array");
