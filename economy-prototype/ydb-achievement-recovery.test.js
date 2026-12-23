@@ -10,6 +10,15 @@ test("achievement recovery is hard-bound to the isolated Yandex test database an
   assert.match(source, /Refusing achievement recovery outside the isolated gorizont-test database/);
 });
 
+test("reported secret letter opening is recovered once with the same browser idempotency key", () => {
+  assert.match(source, /const username = "lunni"/);
+  assert.match(source, /const letterEventKey = "letter-opened-once-v1"/);
+  assert.match(source, /event: "letter_opened"/);
+  assert.match(source, /isUnlocked\(sql, participantId, "letter_from_nowhere"\)/);
+  assert.match(source, /letter: letterRecovery/);
+  assert.match(source, /extra_reward_issued: false/);
+});
+
 test("map recovery requires a completed 8-of-8 result and its existing 20-point reward", () => {
   assert.match(source, /completed = \$\{true\}/);
   assert.match(source, /score = \$\{8\}/);
