@@ -59,7 +59,7 @@ jobs:
           npm --prefix auth-prototype install --ignore-scripts --no-audit --no-fund
 
       - name: Verify economy repository before touching YDB data
-        run: node --test economy-prototype/ydb-economy-repository.test.js
+        run: node --check economy-prototype/ydb-achievement-recovery.js && node --test economy-prototype/ydb-economy-repository.test.js
 
       - name: Recover only confirmed map and stereogram achievements
         shell: bash
