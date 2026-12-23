@@ -113,6 +113,7 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
+  assert.equal(mock.calls.length, 8, "one achievement event should use eight YDB statements");
   assert.ok(mock.calls.some(call => call.queryText.includes(
     "FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")));
   assert.equal(mock.calls.filter(call =>
