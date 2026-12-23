@@ -319,6 +319,53 @@ try {
   assert.equal(achievementCodes.some(code => String(code).startsWith("ci_")), false,
     "Synthetic CI achievement fixtures must never appear in participant profiles.");
 
+  const backpackCard = achievements.data.achievements.find(item => item.code === "backpack_repeat");
+  assert.equal(backpackCard?.name, "Собираемся снова");
+  assert.equal(backpackCard?.icon_path, "assets/achievements/pack-again.png");
+
+  const secretDefinitions = await sql`
+    SELECT code, is_active, is_secret, reward_points, criteria
+    FROM achievements
+    WHERE code IN (
+      ${"backpack_wrong_item"}, ${"letter_from_nowhere"},
+      ${"curiosity_fires"}, ${"maze_recovery"}
+    )
+  `;
+  const secretByCode = new Map((secretDefinitions?.[0] ?? [])
+    .map(row => [textValue(row.code), row]));
+  const expectedSecretEvents = new Map([
+    ["backpack_wrong_item", ["backpack_forbidden_attempt", 5]],
+    ["letter_from_nowhere", ["letter_opened", 10]],
+    ["curiosity_fires", ["fires_button_clicked", 10]],
+    ["maze_recovery", ["maze_recovery", 10]],
+  ]);
+  assert.equal(secretByCode.size, expectedSecretEvents.size,
+    "All four legacy secret achievement definitions must exist in YDB.");
+  for (const [code, [event, reward]] of expectedSecretEvents) {
+    const definition = secretByCode.get(code);
+    assert.equal(definition.is_active, true, code + " must remain active.");
+    assert.equal(definition.is_secret, true, code + " must remain secret.");
+    assert.equal(Number(definition.reward_points), reward);
+    const criteria = JSON.parse(textValue(definition.criteria));
+    assert.equal(criteria.event, event);
+    assert.deepEqual(criteria.thresholds, [1]);
+  }
+
+  const repeatRows = await sql`
+    SELECT id, name, reward_points, icon_path, is_active, criteria
+    FROM achievements WHERE code = ${"backpack_repeat"} LIMIT 1
+  `;
+  const repeatDefinition = repeatRows?.[0]?.[0];
+  assert.ok(repeatDefinition, "The live backpack-repeat definition must exist.");
+  assert.equal(repeatDefinition.is_active, true);
+  assert.equal(textValue(repeatDefinition.name), "Собираемся снова");
+  assert.equal(textValue(repeatDefinition.icon_path), "assets/achievements/pack-again.png");
+  assert.equal(Number(repeatDefinition.reward_points), 15);
+  const repeatCriteria = JSON.parse(textValue(repeatDefinition.criteria));
+  assert.equal(repeatCriteria.event, "backpack_completed");
+  assert.deepEqual(repeatCriteria.thresholds, [10, 25, 50]);
+  assert.deepEqual(repeatCriteria.rewards, [5, 10, 15]);
+
   const supportBefore = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);
   assert.equal(supportBefore.data?.success, true);
@@ -439,10 +486,7 @@ try {
   assert.deepEqual(duplicateAchievement.data?.unlocked, [],
     "Replaying the final event key must not announce or reward a level again.");
 
-  const backpackDefinition = await sql`
-    SELECT id FROM achievements WHERE code = ${"backpack_repeat"} LIMIT 1
-  `;
-  const backpackAchievementId = backpackDefinition?.[0]?.[0]?.id;
+  const backpackAchievementId = repeatDefinition?.id;
   assert.ok(backpackAchievementId, "The real backpack-repeat achievement definition must exist.");
   const backpackProgress = await sql`
     SELECT progress, level FROM achievement_progress
