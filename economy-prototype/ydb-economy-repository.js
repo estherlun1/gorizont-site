@@ -417,7 +417,7 @@ export function createYdbEconomyRepository(sql) {
           const rewards = criteria.rewards ?? [achievementRewardPoints];
           const current = progressById.get(achievementId) ?? null;
           const oldProgress = Number(current?.progress ?? 0);
-          const oldLevel = Number(current?.progress_level ?? 0);
+          const oldLevel = Number(current?.level ?? 0);
           const nextProgress = oldProgress + 1;
           const nextLevel = getAchievementLevel(nextProgress, thresholds);
           await tx`
