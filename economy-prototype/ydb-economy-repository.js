@@ -371,19 +371,21 @@ export function createYdbEconomyRepository(sql) {
                   ${input.eventKey}, ${"{}"}, ${now})
         `;
 
+        // Use two scalar reads instead of a LEFT JOIN. The live YDB result
+        // for this join omitted matching active achievement definitions, which
+        // silently recorded the event without advancing progress or unlocking it.
         const defs = await tx`
-          SELECT a.id, a.code, a.name, a.reward_points, a.criteria, a.icon_path,
-                 p.progress AS progress, p.level AS progress_level
-          FROM achievements AS a
-          LEFT JOIN (
-            SELECT achievement_id, progress, level
-            FROM achievement_progress WHERE participant_id = ${participantId}
-          ) AS p
-            ON p.achievement_id = a.id
-          WHERE a.is_active = true
+          SELECT id, code, name, reward_points, criteria, icon_path
+          FROM achievements
+          WHERE is_active = true
         `;
-        const progressById = new Map((defs?.[0] ?? [])
-          .map(row => [String(row.id), row]));
+        const progressRows = await tx`
+          SELECT achievement_id, progress, level
+          FROM achievement_progress
+          WHERE participant_id = ${participantId}
+        `;
+        const progressById = new Map((progressRows?.[0] ?? [])
+          .map(row => [String(row.achievement_id), row]));
         const matching = [];
         for (const achievement of defs?.[0] ?? []) {
           const criteriaValue = achievement.criteria instanceof Uint8Array
