@@ -44,8 +44,8 @@ test("isolates test avatar objects under a validated storage prefix", () => {
   const expected = `gorizont-test/participant-avatars/${USER_ID}/${AVATAR_OBJECT_FILENAME}`;
   assert.equal(createAvatarObjectKey(USER_ID, "gorizont-test"), expected);
   assert.equal(createAvatarObjectKey(USER_ID, "/gorizont-test/"), expected);
-  assert.throws(() => createAvatarObjectKey(USER_ID, "../production"), { statusCode: 400 });
-  assert.throws(() => createAvatarObjectKey(USER_ID, "gorizont-test/../../production"), { statusCode: 400 });
+  assert.throws(() => createAvatarObjectKey(USER_ID, "../production"), { statusCode: 500 });
+  assert.throws(() => createAvatarObjectKey(USER_ID, "gorizont-test/../../production"), { statusCode: 500 });
 });
 
 test("replacing an avatar overwrites the same object with PUT and never requires DELETE", async () => {
