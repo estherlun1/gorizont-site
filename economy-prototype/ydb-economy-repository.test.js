@@ -167,9 +167,9 @@ test("own wallet balance and recent history are fetched concurrently", async () 
     peak = Math.max(peak, active);
     await new Promise(resolve => setTimeout(resolve, 15));
     active -= 1;
-    if (queryText.includes("FROM participants")) return result([{ status: "active" }]);
+    if (queryText.includes("FROM participants")) return result([{ status: new TextEncoder().encode("active") }]);
     if (queryText.includes("GROUP BY wallet_type")) {
-      return result([{ wallet_type: "regular", balance: 120 }, { wallet_type: "winter_test", balance: 5 }]);
+      return result([{ wallet_type: new TextEncoder().encode("regular"), balance: 120 }, { wallet_type: new TextEncoder().encode("winter_test"), balance: 5 }]);
     }
     if (queryText.includes("LIMIT 200")) {
       return result([{ id: "00000000-0000-4000-8000-000000000003", amount: 20,
