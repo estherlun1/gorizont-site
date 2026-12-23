@@ -342,7 +342,7 @@ export function createYdbSocialRepository(sql) {
           ON p.participant_id = ${userId} AND p.achievement_id = a.id
         LEFT JOIN (
           SELECT achievement_id, MAX(level) AS level
-          FROM participant_achievements VIEW idx_participant_achievements_participant
+          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
           WHERE participant_id = ${userId}
           GROUP BY achievement_id
         ) AS earned
@@ -411,7 +411,7 @@ export function createYdbSocialRepository(sql) {
         `,
         sql`
           SELECT achievement_id, level, earned_at
-          FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${friendId}
+          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement WHERE participant_id = ${friendId}
         `,
       ]);
       const personRow = firstRow(personResult);
