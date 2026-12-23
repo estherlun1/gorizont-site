@@ -329,7 +329,8 @@ export function createYdbEconomyRepository(sql) {
           LEFT JOIN staff_profiles AS staff ON staff.user_id = p.id
           LEFT JOIN (
             SELECT participant_id, event_type
-            FROM achievement_event_keys WHERE event_key = ${input.eventKey}
+            FROM achievement_event_keys
+            WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
           ) AS prior ON prior.participant_id = p.id
           WHERE p.id = ${participantId}
           LIMIT 1
@@ -468,7 +469,9 @@ export function createYdbEconomyRepository(sql) {
       const privileged = new Map(staffRows
         .filter(row => row.is_active === true && ["admin", "creator"].includes(row.role))
         .map(row => [String(row.user_id), row.role]));
-      const participants = (peopleResult?.[0] ?? []).map(row => {
+      const isCiFixture = username => /^(?:ci_(?:economy|e2e|social|social_admin|dup|reg|staff)_|ci_[0-9a-f]{16}$)/i
+        .test(String(username ?? ""));
+      const participants = (peopleResult?.[0] ?? []).filter(row => !isCiFixture(row.username)).map(row => {
         const id = String(row.id);
         const staffRole = privileged.get(id) ?? null;
         return {

@@ -44,6 +44,28 @@ test("admin participant refresh does not scan and aggregate the whole point ledg
   assert.equal(mock.calls.some(call => call.queryText.includes("FROM point_transactions")), false);
 });
 
+test("admin participant list hides known CI accounts without hiding ordinary usernames", async () => {
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
+      return result([{ role: "admin", is_active: true }]);
+    }
+    if (queryText.includes("FROM participants")) {
+      return result([
+        { id: PARTICIPANT_ID, full_name: "Лесная ель", username: "forest", status: "active", access_role: "participant" },
+        { id: "00000000-0000-4000-8000-000000000003", full_name: "CI Economy Participant", username: "ci_economy_ab12cd34", status: "active", access_role: "participant" },
+        { id: "00000000-0000-4000-8000-000000000004", full_name: "CI Auth Participant", username: "ci_0123456789abcdef", status: "active", access_role: "participant" },
+        { id: "00000000-0000-4000-8000-000000000005", full_name: "Кира", username: "ci_kira", status: "active", access_role: "participant" },
+      ]);
+    }
+    if (queryText.includes("SELECT user_id, role, is_active FROM staff_profiles")) return result([]);
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.listAdminParticipants({}, { userId: ADMIN_ID });
+
+  assert.deepEqual(response.participants.map(person => person.username), ["forest", "ci_kira"]);
+});
+
 test("admin participant history gets complete wallet totals and only the latest 200 rows", async () => {
   const mock = createMockSql((queryText) => {
     if (queryText.includes("FROM staff_profiles")) {
@@ -85,7 +107,8 @@ test("achievement event reads progress and earned achievements in batches", asyn
   const calls = [];
   const mock = createMockSql((queryText) => {
     if (queryText.includes("FROM participants AS p")) {
-      assert.match(queryText, /FROM achievement_event_keys WHERE event_key/);
+      assert.match(queryText, /FROM achievement_event_keys[\s\S]*WHERE participant_id = .*AND event_key =/);
+      assert.match(queryText, /LEFT JOIN \([\s\S]*FROM achievement_event_keys[\s\S]*participant_id = .*AND event_key =/);
       return result([{
         status: "active", access_role: "participant", mode: "open_all",
         staff_role: null, staff_active: null, prior_event_type: null,

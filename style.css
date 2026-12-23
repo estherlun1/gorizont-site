@@ -176,7 +176,8 @@ footer .par a{color:#7fe0d0;font-size:14px;line-height:1.5}
 .play-em{font-size:150px;line-height:1;transform:rotate(8deg);filter:drop-shadow(0 8px 12px #0004)}
 @media(max-width:860px){.play{padding:28px}.play-em{font-size:90px}}
 
-\n/* Приветственная обложка — отдельная объёмная карточка, не сливающаяся с фоном сайта */
+
+/* Приветственная обложка — отдельная объёмная карточка, не сливающаяся с фоном сайта */
 .hero{
   background:#e1e5e3;
   border:1px solid rgba(18,48,47,.07);

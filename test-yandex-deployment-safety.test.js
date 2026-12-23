@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
+const read = name => readFile(new URL("./" + name, import.meta.url), "utf8")
+  .then(source => source.replace(/\r\n/g, "\n"));
 const [deploy, acl, manifest, pushDeploy, pushDispatch, ydbIndexes] = await Promise.all([
   read(".github/workflows/deploy-yandex-test-stack.yml"),
   read(".github/workflows/apply-ydb-runtime-acl.yml"),

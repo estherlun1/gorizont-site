@@ -341,7 +341,8 @@ try {
 
   const adminParticipants = await request("/api/v1/admin/participants", { testSession });
   assert.equal(adminParticipants.response.status, 200, "Admin participant list must open: " + adminParticipants.raw);
-  assert.ok(adminParticipants.data?.participants?.some(item => item.id === syntheticUserId));
+  assert.ok(!adminParticipants.data?.participants?.some(item => item.id === syntheticUserId),
+    "CI fixture accounts must not appear in the admin participant list");
 
   const awardKey = "ci-e2e-award-" + username;
   const award = await request("/api/v1/economy/admin/award", {

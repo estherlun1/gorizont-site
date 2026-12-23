@@ -19,7 +19,11 @@ on:
       - "find-difference.html"
       - "maze.html"
       - "stereograms.html"
+      - "legends-new.html"
+      - "index-v9-backup.html"
       - "index.html"
+      - "style.css"
+      - "test-literal-html-escapes.test.js"
       - "api-client.js"
       - ".github/workflows/test-yandex-game-adapter.yml"
   workflow_dispatch:
@@ -51,4 +55,4 @@ jobs:
           node --check game-rewards-yandex.js
           node --check api-client.js
       - name: Run Yandex game integration contract tests
-        run: node --test test-yandex-game-adapter.test.js
+        run: node --test test-yandex-game-adapter.test.js test-literal-html-escapes.test.js
