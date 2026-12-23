@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
-const [deploy, acl, manifest, pushDeploy, pushDispatch] = await Promise.all([
+const [deploy, acl, manifest, pushDeploy, pushDispatch, ydbIndexes] = await Promise.all([
   read(".github/workflows/deploy-yandex-test-stack.yml"),
   read(".github/workflows/apply-ydb-runtime-acl.yml"),
   read("docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md"),
   read(".github/workflows/deploy-yandex-push-worker.yml"),
   read(".github/workflows/dispatch-yandex-push-delivery.yml"),
+  read("scripts/apply-ydb-test-indexes.sh"),
 ]);
 
 test("test-stack deployment requires explicit approval and is locked to the test database", () => {
@@ -23,7 +24,12 @@ test("test-stack deployment requires explicit approval and is locked to the test
   assert.doesNotMatch(deploy, /supabase|production|gorizont-deti\.ru/i);
 });
 
-test("test deployment reports the exact required GitHub Actions variable and secrets", () => {
+
+test("test deployment proves the achievement index can be queried before publishing functions", () => {
+  assert.match(ydbIndexes, /FROM participant_achievements VIEW idx_participant_achievements_participant/);
+  assert.match(ydbIndexes, /table query execute --type data --file "\$achievement_probe"/);
+});
+\ntest("test deployment reports the exact required GitHub Actions variable and secrets", () => {
   assert.match(deploy, /Missing GitHub Actions Repository Variable: GORIZONT_TEST_ALLOWED_ORIGIN/);
   assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_RATE_LIMIT_HMAC_KEY/);
   assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_CSRF_HMAC_KEY/);
