@@ -132,6 +132,46 @@ test("incoming and outgoing requests use indexed YDB reads and resolve profiles 
   assert.equal(mock.calls.length, 2);
   assert.match(mock.calls[0].queryText, /idx_friend_requests_sender_status_created/);
 });
+test("friend-request profile lookups stay within batches of twenty", async () => {
+  const requests = Array.from({ length: 50 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-${String(index + 200).padStart(12, "0")}`,
+    sender_id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+    recipient_id: USER_ID,
+    created_at: new Date(Date.now() - index * 1000),
+  }));
+  let activeProfiles = 0;
+  let maximumConcurrentProfiles = 0;
+  let profileReads = 0;
+  const mock = createMockSql(async (queryText, values) => {
+    if (queryText.includes("FROM friend_requests VIEW idx_friend_requests_recipient_status_created")) {
+      return result(requests);
+    }
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
+      activeProfiles += 1;
+      maximumConcurrentProfiles = Math.max(maximumConcurrentProfiles, activeProfiles);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      activeProfiles -= 1;
+      profileReads += 1;
+      const id = String(values[0]);
+      return result([{ id, nickname: "Участник", full_name: "Тест", avatar_url: null }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+
+  const response = await repository.listFriendRequests(
+    { direction: "incoming" },
+    { userId: USER_ID },
+  );
+
+  assert.equal(response.results.length, 50);
+  assert.equal(profileReads, 50);
+  assert.equal(maximumConcurrentProfiles, 20,
+    "a full 50-request page must be split into batches of at most twenty lookups");
+  assert.equal(response.results[0].person.id, requests[0].sender_id);
+  assert.equal(response.results[49].person.id, requests[49].sender_id);
+});
+
 test("friend list reads both indexed directions and loads profiles in bounded batches", async () => {
   let highSide = false;
   const mock = createMockSql((queryText, values) => {
