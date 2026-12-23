@@ -158,6 +158,11 @@ function response(statusCode, payload, origin = "", allowedOrigins = [], cookies
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "content-security-policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "strict-transport-security": "max-age=31536000",
     "vary": "Origin",
   };
   if (origin && allowedOrigins.includes(origin)) {
