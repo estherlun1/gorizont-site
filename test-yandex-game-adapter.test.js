@@ -117,7 +117,7 @@ test("stereogram page's inline module parses as JavaScript", () => {
 
 test("find-differences initializes, marks both overlays and hints with query-all", () => {
   assert.ok(difference.includes("const " + "$" + " = (selector) => document.querySelector(selector)"));
-  assert.ok(difference.includes("const " + "$" + " = (selector) => [...document.querySelectorAll(selector)]"));
+  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
   const layerLoops = difference.match(/\$\$\('\.hotspots'\)\.forEach/g) || [];
   assert.equal(layerLoops.length, 4, "render, checkSpot, syncFound and hint highlighting must iterate over both image layers");
   const checkStart = difference.indexOf("function checkSpot(spot)");
