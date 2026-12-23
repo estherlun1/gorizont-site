@@ -2,7 +2,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # OIDC subject for test/yandex-full-site uses immutable GitHub owner/repository IDs.
 # The pre-deploy suite covers reward idempotency, social refreshes, auth hot paths and achievement event delivery.
 # This deployment also verifies the tracker bridge and the YDB-backed wallet fast paths.
-# Current test release also covers protected admin nickname edits, larger adjustments, and verified achievement repair.
+# One-off achievement repair remains in a separately confirmed workflow.
 # The release is gated on all repository tests and live Auth/App permission smoke checks.
 # Achievement tracking now has an account-scoped durable retry queue and a browser-adapter regression test.
 # Keep the full-map and campfire event sources wired into the durable queue.
@@ -48,6 +48,10 @@ on:
       - auth-prototype/password-reset-core.test.js
       - auth-prototype/profile-core.js
       - auth-prototype/profile-core.test.js
+      - auth-prototype/avatar-storage.js
+      - auth-prototype/avatar-storage.test.js
+      - avatar-function/index.js
+      - avatar-function/index.test.js
       - database/ydb/schema/013_social_support_notification_indexes.yql
       - auth-prototype/ydb-admin-nickname.test.js
       - auth-prototype/ydb-repository.test.js
@@ -64,8 +68,6 @@ on:
       - memory-game.html
       - economy-prototype/ydb-economy-repository.js
       - economy-prototype/ydb-economy-repository.test.js
-      - economy-prototype/ydb-achievement-recovery.js
-      - economy-prototype/ydb-achievement-recovery.test.js
       - scripts/apply-ydb-test-indexes.sh
       - database/ydb/schema/014_participant_achievements_index.yql
       - achievement-tracker-entry.js
@@ -115,6 +117,7 @@ jobs:
       APP_API_RUNTIME_SERVICE_ACCOUNT_ID: ajepu2gibl0v08v4kvjs
       AVATAR_RUNTIME_SERVICE_ACCOUNT_ID: aje56djkuam467nvcdjs
       AVATAR_STORAGE_BUCKET: gorizont-avatars
+      AVATAR_OBJECT_PREFIX: gorizont-test
       AVATAR_PUBLIC_BASE_URL: https://storage.yandexcloud.net/gorizont-avatars
       API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID: ${{ vars.API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID }}
       AUTH_RATE_LIMIT_HMAC_KEY: ${{ secrets.AUTH_RATE_LIMIT_HMAC_KEY }}
@@ -190,7 +193,7 @@ jobs:
           AUTH_TEST_PID=$!
           npm --prefix economy-prototype test > "$RUNNER_TEMP/install-logs/economy-test.log" 2>&1 &
           ECONOMY_TEST_PID=$!
-          node --test api-client.test.js auth-ui-yandex.test.js yandex-social.test.js achievement-tracker-yandex.test.js yandex-game-rewards.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
+          node --test api-client.test.js auth-ui-yandex.test.js yandex-social.test.js achievement-tracker-yandex.test.js yandex-game-rewards.test.js yandex-app-ui.test.js test-yandex-api-gateway-template.test.js test-yandex-game-adapter.test.js test-yandex-deployment-safety.test.js yandex-api-config.test.js auth-prototype/avatar-storage.test.js avatar-function/index.test.js > "$RUNNER_TEMP/install-logs/ui-test.log" 2>&1 &
           UI_TEST_PID=$!
           AUTH_TEST_STATUS=0; ECONOMY_TEST_STATUS=0; UI_TEST_STATUS=0
           wait "$AUTH_TEST_PID" || AUTH_TEST_STATUS=$?
@@ -423,7 +426,7 @@ jobs:
           echo "::add-mask::$AUTH_CSRF_HMAC_KEY"
           AUTH_FUNCTION_ENV="YDB_CONNECTION_STRING=$YDB_CONNECTION_STRING,AUTH_ALLOWED_ORIGINS=$AUTH_ALLOWED_ORIGINS,AUTH_RATE_LIMIT_HMAC_KEY=$AUTH_RATE_LIMIT_HMAC_KEY,AUTH_CSRF_HMAC_KEY=$AUTH_CSRF_HMAC_KEY,AUTH_ALLOW_BEARER_TEST_SESSIONS=true"
           APP_FUNCTION_ENV="$AUTH_FUNCTION_ENV,AVATAR_STORAGE_FUNCTION_ID=$AVATAR_FUNCTION_ID"
-          AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL"
+          AVATAR_FUNCTION_ENV="AVATAR_STORAGE_BUCKET=$AVATAR_STORAGE_BUCKET,AVATAR_PUBLIC_BASE_URL=$AVATAR_PUBLIC_BASE_URL,AVATAR_OBJECT_PREFIX=$AVATAR_OBJECT_PREFIX"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AUTH_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$AUTH_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-auth.zip --environment "$AUTH_FUNCTION_ENV"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$APP_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 512m --execution-timeout 60s --service-account-id "$APP_API_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-app.zip --environment "$APP_FUNCTION_ENV"
           yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" serverless function version create --function-id "$AVATAR_FUNCTION_ID" --runtime nodejs22 --entrypoint index.handler --memory 256m --execution-timeout 30s --service-account-id "$AVATAR_RUNTIME_SERVICE_ACCOUNT_ID" --source-path dist/gorizont-avatar.zip --environment "$AVATAR_FUNCTION_ENV"
@@ -495,24 +498,4 @@ jobs:
             echo
             echo "### Sequential App API request timings (site/access)"
             cat "$app_timings"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Recover verified missing achievement events in gorizont-test
-        shell: bash
-        env:
-          YDB_ACCESS_TOKEN_CREDENTIALS: ${{ steps.yandex-iam.outputs.token }}
-        run: |
-          set -euo pipefail
-          [[ -n "$YDB_ACCESS_TOKEN_CREDENTIALS" ]] || {
-            echo "::error::Yandex IAM token is required for the guarded recovery."
-            exit 1
-          }
-          echo "::add-mask::$YDB_ACCESS_TOKEN_CREDENTIALS"
-          node economy-prototype/ydb-achievement-recovery.js | tee "$RUNNER_TEMP/achievement-recovery.json"
-          {
-            echo "## Verified achievement recovery"
-            echo
-            echo "This step uses only confirmed YDB evidence and does not issue duplicate daily-game or stereogram completion rewards."
-            echo
-            cat "$RUNNER_TEMP/achievement-recovery.json"
           } >> "$GITHUB_STEP_SUMMARY"
