@@ -131,18 +131,20 @@ test("incoming and outgoing requests use indexed YDB reads and resolve profiles 
   assert.equal(mock.calls.length, 2);
   assert.match(mock.calls[0].queryText, /idx_friend_requests_sender_status_created/);
 });
-test("friend list resolves both sides with joined queries and caps the combined list", async () => {
+test("friend list reads both indexed directions and loads profiles in bounded batches", async () => {
   let highSide = false;
-  const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM participant_friends VIEW idx_participant_friends_user_high_created AS f")) {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("FROM participant_friends VIEW idx_participant_friends_user_high_created")) {
       return highSide
-        ? result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null, created_at: new Date() }])
+        ? result([{ participant_id: FRIEND_ID, created_at: new Date() }])
         : result();
     }
-    if (queryText.includes("FROM participant_friends AS f")) {
-      return highSide ? result() : result([
-        { id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null, created_at: new Date() },
-      ]);
+    if (queryText.includes("FROM participant_friends") && queryText.includes("WHERE user_low =")) {
+      return highSide ? result() : result([{ participant_id: FRIEND_ID, created_at: new Date() }]);
+    }
+    if (queryText.includes("FROM participants WHERE id =")) {
+      assert.ok(values[0] instanceof Uuid);
+      return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
     }
     throw new Error("Unexpected query: " + queryText);
   });
@@ -150,20 +152,20 @@ test("friend list resolves both sides with joined queries and caps the combined 
   const lowSideResponse = await repository.listFriends({}, { userId: USER_ID });
   assert.equal(lowSideResponse.results.length, 1);
   assert.equal(lowSideResponse.results[0].id, FRIEND_ID);
-  assert.equal(mock.calls.length, 2);
-  assert.ok(mock.calls.every(call => call.queryText.includes("INNER JOIN participants")));
-  assert.ok(mock.calls.every(call => call.queryText.includes("LIMIT 100")));
-  assert.match(mock.calls[1].queryText, /AS f\s+INNER JOIN participants AS p ON p\.id = f\.user_low/,
-    "the indexed JOIN must use an explicit correlation name as required by YDB");
+  assert.equal(mock.calls.length, 3);
+  assert.match(mock.calls[0].queryText, /FROM participant_friends/);
+  assert.match(mock.calls[1].queryText, /idx_participant_friends_user_high_created/);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants WHERE id =")).length, 1);
+  assert.ok(mock.calls.every(call => !call.queryText.includes(" IN ")));
 
   highSide = true;
   mock.calls.length = 0;
   const highSideResponse = await repository.listFriends({}, { userId: USER_ID });
   assert.equal(highSideResponse.results.length, 1);
   assert.equal(highSideResponse.results[0].id, FRIEND_ID);
-  assert.equal(mock.calls.length, 2);
+  assert.equal(mock.calls.length, 3);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants WHERE id =")).length, 1);
 });
-
 test("accepting a pending request adds the normalized friendship and notifies the sender", async () => {
   const mock = createMockSql((queryText, values) => {
     if (queryText.includes("FROM friend_requests")) {
