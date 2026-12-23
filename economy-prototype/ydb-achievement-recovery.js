@@ -61,27 +61,27 @@ try {
 
   // The original event key exists, but its achievement progress was not applied.
   // Replay under a dedicated repair key, and never issue the 10-point reward twice.
-  const letterDefinition = firstRow(await sql\`
+  const letterDefinition = firstRow(await sql`
     SELECT id, reward_points FROM achievements
-    WHERE code = \${"letter_from_nowhere"} AND is_active = \${true}
+    WHERE code = ${"letter_from_nowhere"} AND is_active = ${true}
     LIMIT 1
-  \`);
+  `);
   if (!letterDefinition) throw new Error("Active secret letter achievement definition is missing.");
   const letterWasUnlocked = await isUnlocked(sql, participantId, "letter_from_nowhere");
   const letterEventKey = "letter-opened-once-v1";
-  const existingLetterEventKey = firstRow(await sql\`
+  const existingLetterEventKey = firstRow(await sql`
     SELECT event_type FROM achievement_event_keys
-    WHERE participant_id = \${participantId} AND event_key = \${letterEventKey}
+    WHERE participant_id = ${participantId} AND event_key = ${letterEventKey}
     LIMIT 1
-  \`);
+  `);
   const letterRewardIdempotencyKey =
     "achievement:" + String(participantId) + ":letter_from_nowhere:1";
-  const priorLetterReward = firstRow(await sql\`
+  const priorLetterReward = firstRow(await sql`
     SELECT amount FROM point_transactions
-    WHERE participant_id = \${participantId}
-      AND idempotency_key = \${letterRewardIdempotencyKey}
+    WHERE participant_id = ${participantId}
+      AND idempotency_key = ${letterRewardIdempotencyKey}
     LIMIT 1
-  \`);
+  `);
   let letterRecovery;
   if (letterWasUnlocked) {
     letterRecovery = {
@@ -94,11 +94,11 @@ try {
     const repairEventKey = existingLetterEventKey
       ? "letter-opened-repair-v1"
       : letterEventKey;
-    const existingRepairKey = firstRow(await sql\`
+    const existingRepairKey = firstRow(await sql`
       SELECT event_type FROM achievement_event_keys
-      WHERE participant_id = \${participantId} AND event_key = \${repairEventKey}
+      WHERE participant_id = ${participantId} AND event_key = ${repairEventKey}
       LIMIT 1
-    \`);
+    `);
     let response = { unlocked: [], duplicate: Boolean(existingRepairKey) };
     if (!existingRepairKey) {
       response = await repository.recordAchievementEvent({
@@ -107,24 +107,24 @@ try {
       }, principal, { suppressReward: Boolean(priorLetterReward) });
     }
     const afterUnlocked = await isUnlocked(sql, participantId, "letter_from_nowhere");
-    const verifiedLetterKey = firstRow(await sql\`
+    const verifiedLetterKey = firstRow(await sql`
       SELECT event_type FROM achievement_event_keys
-      WHERE participant_id = \${participantId} AND event_key = \${repairEventKey}
+      WHERE participant_id = ${participantId} AND event_key = ${repairEventKey}
       LIMIT 1
-    \`);
-    const verifiedLetterEvent = firstRow(await sql\`
+    `);
+    const verifiedLetterEvent = firstRow(await sql`
       SELECT id FROM achievement_events
-      WHERE participant_id = \${participantId}
-        AND event_type = \${"letter_opened"}
-        AND event_key = \${repairEventKey}
+      WHERE participant_id = ${participantId}
+        AND event_type = ${"letter_opened"}
+        AND event_key = ${repairEventKey}
       LIMIT 1
-    \`);
-    const verifiedLetterReward = firstRow(await sql\`
+    `);
+    const verifiedLetterReward = firstRow(await sql`
       SELECT amount FROM point_transactions
-      WHERE participant_id = \${participantId}
-        AND idempotency_key = \${letterRewardIdempotencyKey}
+      WHERE participant_id = ${participantId}
+        AND idempotency_key = ${letterRewardIdempotencyKey}
       LIMIT 1
-    \`);
+    `);
     const expectedLetterReward = Number(letterDefinition.reward_points ?? 0);
     const rewardVerified = expectedLetterReward === 0
       ? true
