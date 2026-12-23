@@ -129,7 +129,7 @@ test("stereogram page's inline module parses as JavaScript", () => {
 
 test("find-differences hotspot rendering uses the declared query-all helper", () => {
   assert.equal(difference.includes("$$$("), false, "undefined $$$ selector must not break game initialization");
-  assert.equal(difference.includes("$$$("), false, "undefined $$$ selector must not break game initialization");
+  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
 });
 
 test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
