@@ -126,10 +126,14 @@ test("find-differences initializes, marks and hints both hotspot overlays with q
   assert.doesNotMatch(difference, /^  \$\('\.hotspots'\)\.forEach/gm,
     "single-element query helper must not be used as an array");
 });
-test("secret letter loads the Yandex tracker even when the lazy module has not initialized yet", () => {
+test("secret letter loads the Yandex tracker and visibly reports achievement delivery", () => {
   assert.match(index, /async function submitLetterAchievement\(\)/);
   assert.match(index, /await import\(moduleUrl\)/);
   assert.match(index, /tracker\.track\('letter_opened','letter-opened-once-v1'\)/);
+  assert.match(index, /id="mysteryLetterAchievementStatus"[^>]+aria-live="polite"/);
+  assert.match(index, /Достижение «Письмо из ниоткуда» получено!/);
+  assert.match(index, /Событие сохранено в очереди и будет отправлено позже/);
+  assert.match(index, /Проверь, что ты вошла в аккаунт/);
 });
 
 test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
