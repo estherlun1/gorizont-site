@@ -112,7 +112,7 @@ test("incoming and outgoing requests use indexed YDB reads and resolve profiles 
     if (queryText.includes("FROM friend_requests VIEW idx_friend_requests_sender_status_created")) {
       return result([{ id: REQUEST_ID, sender_id: USER_ID, recipient_id: FRIEND_ID, created_at: new Date() }]);
     }
-    if (queryText.includes("FROM participants WHERE id =")) {
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
       return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
     }
     throw new Error("Unexpected query: " + queryText);
@@ -155,7 +155,7 @@ test("friend list reads both indexed directions and loads profiles in bounded ba
   assert.equal(mock.calls.length, 3);
   assert.match(mock.calls[0].queryText, /FROM participant_friends/);
   assert.match(mock.calls[1].queryText, /idx_participant_friends_user_high_created/);
-  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants WHERE id =")).length, 1);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")).length, 1);
   assert.ok(mock.calls.every(call => !call.queryText.includes(" IN ")));
 
   highSide = true;
@@ -164,7 +164,7 @@ test("friend list reads both indexed directions and loads profiles in bounded ba
   assert.equal(highSideResponse.results.length, 1);
   assert.equal(highSideResponse.results[0].id, FRIEND_ID);
   assert.equal(mock.calls.length, 3);
-  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants WHERE id =")).length, 1);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")).length, 1);
 });
 test("accepting a pending request adds the normalized friendship and notifies the sender", async () => {
   const mock = createMockSql((queryText, values) => {
