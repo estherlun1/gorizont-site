@@ -402,6 +402,7 @@ try {
     });
     assert.equal(response.response.status, 200,
       "Achievement event " + attempt + " must return HTTP 200: " + response.raw);
+    // This endpoint returns { unlocked, duplicate } without a generic success flag.
     assert.ok(Array.isArray(response.data?.unlocked));
 
     const backpackRepeat = response.data.unlocked.filter(item => item.code === "backpack_repeat");
