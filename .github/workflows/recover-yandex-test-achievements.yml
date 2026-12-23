@@ -51,7 +51,10 @@ jobs:
           node-version: "22"
 
       - name: Install pinned YDB dependencies
-        run: npm --prefix economy-prototype install --ignore-scripts --no-audit --no-fund
+        run: |
+          set -euo pipefail
+          npm --prefix economy-prototype install --ignore-scripts --no-audit --no-fund
+          npm --prefix auth-prototype install --ignore-scripts --no-audit --no-fund
 
       - name: Recover only confirmed map and stereogram achievements
         shell: bash
