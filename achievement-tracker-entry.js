@@ -15,7 +15,7 @@ const bridge = {
 
 window.GorizontAchievements = bridge;
 
-import("./achievement-tracker-yandex.js?v=20261223-verified-session-v1")
+import("./achievement-tracker-yandex.js?v=20261223-silent-background-sync-v1")
   .then(() => {
     const loaded = window.GorizontAchievements;
     if (!loaded || loaded === bridge || typeof loaded.track !== "function") {
