@@ -86,6 +86,13 @@ jobs:
           "${YDB[@]}" table query execute --type data --format pretty \
             --query 'SELECT code, name, is_active FROM achievements WHERE code IN ("ci_two_level", "ci_stereogram_depth");' \
             | tee "$RUNNER_TEMP/fixture-after.txt"
+          active_fixture_count="$("${YDB[@]}" table query execute --type data --format json \
+            --query 'SELECT COUNT(*) AS total FROM achievements WHERE is_active = true AND ((code = "ci_two_level" AND name = "CI Two Level" AND description = "Synthetic achievement") OR (code = "ci_stereogram_depth" AND name = "Тайна глубины" AND description = "Синтетическое достижение для проверки стереокартинок."));' \
+            | jq -r '.[] | .[]? | .total // empty' | head -n1)"
+          [[ "${active_fixture_count:-0}" == "0" ]] || {
+            echo "::error::A synthetic achievement fixture is still active; refusing to report a clean catalog."
+            exit 1
+          }
 
           echo "=== Current active achievement catalog: code, name, reward, event criteria ==="
           "${YDB[@]}" table query execute --type data --format pretty \
