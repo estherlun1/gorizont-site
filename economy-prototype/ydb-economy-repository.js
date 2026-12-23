@@ -374,6 +374,7 @@ export function createYdbEconomyRepository(sql) {
         // Use two scalar reads instead of a LEFT JOIN. The live YDB result
         // for this join omitted matching active achievement definitions, which
         // silently recorded the event without advancing progress or unlocking it.
+        // Keep this read shape covered by the real YDB recovery and unit suites.
         const defs = await tx`
           SELECT id, code, name, reward_points, criteria, icon_path
           FROM achievements
