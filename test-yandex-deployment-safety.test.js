@@ -26,7 +26,7 @@ test("test-stack deployment requires explicit approval and is locked to the test
 
 
 test("test deployment proves the achievement index can be queried before publishing functions", () => {
-  assert.match(ydbIndexes, /FROM participant_achievements VIEW idx_participant_achievements_participant/);
+  assert.match(ydbIndexes, /FROM participant_achievements VIEW idx_participant_achievements_participant_achievement/);
   assert.match(ydbIndexes, /table query execute --type data --file "\$achievement_probe"/);
   assert.match(ydbIndexes, /Verified participant_achievements index is queryable/);
 });
