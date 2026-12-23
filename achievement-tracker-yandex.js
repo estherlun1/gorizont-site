@@ -12,6 +12,7 @@ import { api } from "./api-client.js";
   const retryTimers = new Map();
   const waiters = new Map();
   let statusNotice = null;
+  let toastStack = null;
 
   function readQueues() {
     try {
@@ -84,9 +85,9 @@ import { api } from "./api-client.js";
       statusNotice.setAttribute("role", "status");
       statusNotice.setAttribute("aria-live", "polite");
       statusNotice.style.cssText =
-        "position:fixed;z-index:99999;right:18px;bottom:18px;max-width:min(380px,calc(100vw - 36px));" +
-        "padding:12px 15px;border-radius:14px;box-shadow:0 8px 28px #142b2040;" +
-        "font:600 13px/1.45 Arial,sans-serif;transition:opacity .2s";
+        "position:fixed;z-index:100320;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));" +
+        "max-width:min(390px,calc(100vw - 32px));padding:12px 15px;border-radius:14px;" +
+        "box-shadow:0 8px 28px #142b2040;font:600 13px/1.45 Arial,sans-serif;transition:opacity .2s";
       document.body.append(statusNotice);
     }
     statusNotice.style.background = kind === "success" ? "#244d3b" : "#8a4d35";
@@ -99,31 +100,74 @@ import { api } from "./api-client.js";
     }, 9000);
   }
 
+  function getToastStack() {
+    if (toastStack) return toastStack;
+    toastStack = document.createElement("div");
+    toastStack.className = "gorizont-achievement-toast-stack";
+    toastStack.setAttribute("aria-live", "polite");
+    toastStack.setAttribute("aria-relevant", "additions");
+    toastStack.style.cssText =
+      "position:fixed;z-index:100300;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));" +
+      "display:flex;flex-direction:column;align-items:stretch;gap:9px;" +
+      "width:min(390px,calc(100vw - 32px));pointer-events:none";
+    document.body.appendChild(toastStack);
+    return toastStack;
+  }
+
+  function achievementIconUrl(iconPath) {
+    const relativePath = String(iconPath || "").replace(/^\\/+/, "");
+    const pagePath = String(window.location.pathname || "");
+    const basePath = pagePath.startsWith("/gorizont-site/") ? "/gorizont-site/" : "/";
+    return new URL(basePath + relativePath, window.location.origin).href;
+  }
+
   function toast(item) {
+    const stack = getToastStack();
     const node = document.createElement("div");
-    node.style.cssText = "position:fixed;z-index:99999;right:18px;bottom:18px;max-width:min(360px,calc(100vw - 36px));padding:13px 16px;border-radius:16px;background:#244d3b;color:#fff8e8;box-shadow:0 8px 30px #142b2090;font:700 14px/1.4 Arial,sans-serif;display:flex;align-items:center;gap:10px";
+    node.className = "gorizont-achievement-toast";
+    node.setAttribute("role", "status");
+    node.style.cssText =
+      "display:flex;align-items:center;gap:11px;width:100%;min-width:0;padding:12px 15px;" +
+      "border:1px solid #d7bd87;border-radius:17px;background:linear-gradient(145deg,#285440,#1d4034);" +
+      "color:#fff8e8;box-shadow:0 10px 32px #101e1870;font:600 13px/1.35 Inter,Arial,sans-serif;" +
+      "pointer-events:auto;opacity:1;transition:opacity .2s";
+    const fallback = document.createElement("span");
+    fallback.textContent = "🏅";
+    fallback.style.cssText =
+      "flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;font-size:35px";
     if (item.icon_path) {
       const image = document.createElement("img");
-      let iconPath = String(item.icon_path);
-      while (iconPath.startsWith("/")) iconPath = iconPath.slice(1);
-      image.src = new URL("/gorizont-site/" + iconPath, window.location.origin).href;
+      image.src = achievementIconUrl(item.icon_path);
       image.alt = "";
-      image.style.cssText = "width:54px;height:54px;object-fit:contain";
+      image.style.cssText = "flex:0 0 48px;width:48px;height:48px;object-fit:contain";
       image.onerror = () => {
         image.remove();
-        const fallback = document.createElement("span");
-        fallback.textContent = "🏅";
-        fallback.style.fontSize = "38px";
         node.prepend(fallback);
       };
       node.appendChild(image);
+    } else {
+      node.appendChild(fallback);
     }
-    const label = document.createElement("span");
-    label.textContent = "Достижение открыто: " + item.name +
-      " · +" + item.reward_points + " горизонтиков";
-    node.appendChild(label);
-    document.body.appendChild(node);
-    window.setTimeout(() => node.remove(), 7000);
+    const copy = document.createElement("span");
+    copy.style.cssText = "display:flex;flex-direction:column;gap:3px;min-width:0";
+    const heading = document.createElement("strong");
+    heading.textContent = "Достижение получено!";
+    heading.style.cssText =
+      "font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#f4d99e";
+    const name = document.createElement("span");
+    name.textContent = item.name || "Новое достижение";
+    name.style.cssText = "font-size:15px;font-weight:800;overflow-wrap:anywhere";
+    copy.appendChild(heading);
+    copy.appendChild(name);
+    if (Number(item.level) > 1) {
+      const level = document.createElement("small");
+      level.textContent = "Уровень " + Number(item.level);
+      level.style.cssText = "color:#dce9d7;font-size:11px";
+      copy.appendChild(level);
+    }
+    node.appendChild(copy);
+    stack.appendChild(node);
+    window.setTimeout(() => node.remove(), 7500);
   }
 
   function isRetryable(error) {
@@ -190,8 +234,13 @@ import { api } from "./api-client.js";
           const result = await recordWithRetry(job);
           queue.shift();
           persistQueues();
-          (result.unlocked || []).forEach(toast);
-          if ((result.unlocked || []).length) {
+          const unlocked = Array.isArray(result.unlocked) ? result.unlocked : [];
+          unlocked.forEach(item => {
+            // Celebrate the unlock itself; balance refresh happens independently.
+            toast(item);
+            window.dispatchEvent(new CustomEvent("gorizont:achievement-unlocked", { detail: item }));
+          });
+          if (unlocked.length) {
             window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
           }
           resolveWaiters(participantId, job.key, result);
