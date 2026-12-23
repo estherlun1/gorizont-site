@@ -48,16 +48,16 @@ test("all daily-reward games use Yandex only and contain no Supabase fallback", 
     ["backpack", backpack], ["memory", memory], ["find-difference", difference], ["maze", maze],
   ]) {
     assert.match(source, /getYandexGameRewards/, name + " must load Yandex rewards");
-    assert.doesNotMatch(source, /supabase|SUPABASE|esm\\.sh\\/@supabase/i, name + " must not contain a legacy backend path");
+    assert.doesNotMatch(source, /supabase|SUPABASE|esm\.sh\/@supabase/i, name + " must not contain a legacy backend path");
   }
-  assert.match(backpack, /complete\\("backpack"/);
-  assert.match(memory, /submitDailyReward\\("memory_/);
-  assert.match(difference, /submitDailyReward\\('find_difference_'/);
-  assert.match(maze, /\\.complete\\('maze',score,\\[\\],completionKey\\)/);
+  assert.match(backpack, /complete\("backpack"/);
+  assert.match(memory, /submitDailyReward\("memory_/);
+  assert.match(difference, /submitDailyReward\('find_difference_'/);
+  assert.match(maze, /\.complete\('maze',score,\[\],completionKey\)/);
 });
 test("paid find-differences hints use Yandex economy API only", () => {
-  assert.match(difference, /rewards\\.hint\\(\\s*"find_difference"/);
-  assert.doesNotMatch(difference, /supabase|SUPABASE|esm\\.sh\\/@supabase/i);
+  assert.match(difference, /rewards\.hint\(\s*"find_difference"/);
+  assert.doesNotMatch(difference, /supabase|SUPABASE|esm\.sh\/@supabase/i);
 });
 test("Yandex preview selection is recognized and the loader awaits adapter readiness", async () => {
   const storage = {
@@ -73,7 +73,7 @@ test("Yandex preview selection is recognized and the loader awaits adapter readi
 });
 
 test("Yandex adapter has a bounded contract and rejects malformed treasure-map completions", () => {
-  assert.match(rewardModule, /api\.completeDailyGame/);
+  assert.match(rewardModule, /api\.completeDailyGame/);\n  assert.match(rewardModule, /suppliedIdempotencyKey/);
   assert.match(rewardModule, /api\.useGameHint/);
   assert.match(rewardModule, /itemIds\.length !== 8/);
   assert.match(rewardModule, /gorizont:map-hunt-completed/);
