@@ -1,22 +1,4 @@
-import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
-const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-let supabasePromise = null;
-async function getSupabase() {
-  if (!supabasePromise) {
-    supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
-      createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: false,
-          storageKey: "gorizont-auth-session"
-        }
-      })
-    );
-  }
-  return supabasePromise;
-}
+import { getYandexGameRewards } from "./yandex-game-rewards-client.js";
 
 (function () {
   var TOWEL = '<svg viewBox="0 0 40 40"><rect x="8" y="3" width="24" height="34" rx="3" fill="#8fbcec"/><rect x="8" y="12" width="24" height="5" fill="#fff"/><rect x="8" y="23" width="24" height="5" fill="#fff"/></svg>';
@@ -128,52 +110,9 @@ var packedItems = [];
     if (message) message.textContent = "Проверяем результат и начисляем горизонтики...";
 
     try {
-      if (isYandexPreviewSelected()) {
-        const rewards = await getYandexGameRewards();
-        const result = await rewards.complete("backpack", packedItems.length, packedItems.slice());
-        if (message) message.textContent = rewards.resultMessage(result);
-        return;
-      }
-
-      var supabase = await getSupabase();
-      var sessionResult = await supabase.auth.getSession();
-      var session = sessionResult.data && sessionResult.data.session;
-
-      if (!session || !session.access_token) {
-        if (message) {
-          message.textContent = "Рюкзак собран! Чтобы получить горизонтики, войди в аккаунт и сыграй ещё раз.";
-        }
-        return;
-      }
-
-      var response = await fetch(SUPABASE_URL + "/functions/v1/complete-game", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPABASE_PUBLISHABLE_KEY,
-          "Authorization": "Bearer " + session.access_token
-        },
-        body: JSON.stringify({
-          item_ids: packedItems.slice(),
-          idempotency_key: completionKey
-        })
-      });
-
-      var result = await response.json().catch(function () { return {}; });
-
-      if (!response.ok) {
-        throw new Error(result.error || "Не удалось проверить результат.");
-      }
-
-      if (result.status === "awarded") {
-        if (message) message.textContent = "Отлично! Тебе начислено " + result.points_awarded + " горизонтиков Горизонта! ⭐";
-      } else if (result.status === "daily_limit" || result.daily_limit) {
-        if (message) message.textContent = "Рюкзак собран! Награду за эту игру сегодня ты уже получил. Попробуй снова завтра.";
-      } else if (result.status === "duplicate_request") {
-        if (message) message.textContent = "Результат уже принят сервером. Начислено горизонтиков: " + result.points_awarded + ".";
-      } else {
-        if (message) message.textContent = "Рюкзак собран! Сервер обработал результат.";
-      }
+      const rewards = await getYandexGameRewards();
+      const result = await rewards.complete("backpack", packedItems.length, packedItems.slice(), completionKey);
+      if (message) message.textContent = rewards.resultMessage(result);
     } catch (error) {
       console.error("Backpack reward error:", error);
       if (message) message.textContent = "Рюкзак собран, но не удалось отправить результат. Не закрывай страницу и попробуй обновить игру позже.";
