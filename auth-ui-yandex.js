@@ -25,6 +25,16 @@ import { api } from "./api-client.js";
   let previousFocus = null;
   let savedOverflow = "";
 
+  function persistParticipantCache(participant) {
+    try { globalThis.localStorage?.setItem("gorizont-participant", JSON.stringify(participant)); }
+    catch { /* The Yandex session is server-backed; this cache is optional. */ }
+  }
+
+  function clearParticipantCache() {
+    try { globalThis.localStorage?.removeItem("gorizont-participant"); }
+    catch { /* The Yandex session is server-backed; this cache is optional. */ }
+  }
+
   function setStatus(message, isError = false) {
     if (!status) return;
     status.textContent = message || "";
@@ -217,7 +227,7 @@ import { api } from "./api-client.js";
         };
         input.value = result.nickname;
         $("authProfileNick").textContent = "@" + result.nickname;
-        localStorage.setItem("gorizont-participant", JSON.stringify(currentUser.participant));
+        persistParticipantCache(currentUser.participant);
         renderAccountChrome(currentUser);
         statusNode.textContent = "Игровой ник успешно изменён.";
         window.dispatchEvent(new CustomEvent("gorizont:participant-updated", {
@@ -271,7 +281,7 @@ import { api } from "./api-client.js";
     void loadOwnWallet();
     ensurePasswordChangePanel();
     profile.querySelector(".auth-avatar-edit")?.setAttribute("hidden", "");
-    localStorage.setItem("gorizont-participant", JSON.stringify(participant || staff));
+    persistParticipantCache(participant || staff);
     window.dispatchEvent(new CustomEvent("gorizont:auth-changed", {
       detail: { participant: participant || null, staff: staff || null, backend: "yandex" },
     }));
@@ -349,7 +359,7 @@ import { api } from "./api-client.js";
         await api.changePassword({ current_password: current, new_password: next });
         api.clearLocalAuthState();
         currentUser = null;
-        localStorage.removeItem("gorizont-participant");
+        clearParticipantCache();
         profile.hidden = true;
         showLogin();
         setStatus("Пароль изменён. Войди с новым паролем.");
