@@ -32,3 +32,10 @@ test("recovery reports the live state of all secret achievements", () => {
   assert.match(source, /active_secret_achievements: secretStatus/);
   assert.match(source, /matching_events:/);
 });
+
+test("recovery verifies profile achievements and the idempotent map achievement reward ledger", () => {
+  assert.match(source, /socialRepository\.getOwnAchievements/);
+  assert.match(source, /profile_achievements:/);
+  assert.match(source, /achievement:.*map_complete/);
+  assert.match(source, /ledger_found:/);
+});
