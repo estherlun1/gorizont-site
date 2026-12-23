@@ -241,9 +241,11 @@
   <div class="personality-lock" id="personalityLock" aria-live="polite"></div>
 </div>
 <button class="wood-button green" id="saveAvatar" type="button">Сохранить аватарку</button><button class="wood-button" id="again">Собрать ещё один образ</button></section></main>
+<script type="module" src="../game-rewards-entry.js?v=20261223-character-reward"></script>
 <script type="module">
 import "../yandex-test-mode.js";
 import { api } from "../api-client.js";
+import { getYandexGameRewards } from "../yandex-game-rewards-client.js";
 const USE_YANDEX = true;
 const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
@@ -551,6 +553,16 @@ document.getElementById('finish').onclick=async()=>{
   await Promise.all(files.filter(Boolean).map(file=>{const im=image(file);if(im.complete&&im.naturalWidth)return Promise.resolve();return new Promise(resolve=>{im.addEventListener('load',resolve,{once:true});im.addEventListener('error',resolve,{once:true})})}));
   window.GorizontAchievements?.track('character_completed');
   document.getElementById('game').classList.add('hidden');document.getElementById('result').classList.remove('hidden');renderPersonality();draw();
+  const rewardStatus=document.getElementById('personalityStatus');
+  if(rewardStatus){rewardStatus.hidden=false;rewardStatus.textContent='Проверяем прохождение и начисляем горизонтики…';}
+  try{
+    const rewards=await getYandexGameRewards();
+    const reward=await rewards.complete('character_builder',1,[]);
+    if(rewardStatus)rewardStatus.textContent=rewards.resultMessage(reward);
+  }catch(rewardError){
+    console.error('Character builder reward error:',rewardError);
+    if(rewardStatus)rewardStatus.textContent=rewardError.message||'Образ готов, но не удалось отправить награду. Попробуй позже.';
+  }
  }finally{button.disabled=false;updateFinishButton()}
 };
 document.getElementById('again').onclick=()=>{
