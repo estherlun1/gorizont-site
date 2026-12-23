@@ -72,27 +72,6 @@ async function participantById(tx, id) {
   `);
 }
 
-async function mapRequests(sql, requestRows, personColumn) {
-  const result = [];
-  for (const request of requestRows) {
-    const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
-    const person = firstRow(await sql`
-      SELECT id, nickname, full_name, avatar_url
-      FROM participants WHERE id = ${uuid(personId)} LIMIT 1
-    `);
-    result.push({
-      id: asId(request.id),
-      sender_id: asId(request.sender_id),
-      recipient_id: asId(request.recipient_id),
-      created_at: request.created_at,
-      person: person ? {
-        id: asId(person.id), nickname: asText(person.nickname),
-        full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
-      } : null,
-    });
-  }
-  return result;
-}
 
 export function createYdbSocialRepository(sql) {
   if (typeof sql !== "function" || typeof sql.begin !== "function") {
@@ -213,22 +192,44 @@ export function createYdbSocialRepository(sql) {
       const userId = requireUser(principal);
       const direction = input?.direction;
       if (!["incoming", "outgoing"].includes(direction)) fail("Неизвестный тип заявок.", 400);
+      // Join participant details in the same indexed request lookup. The old
+      // implementation performed one extra YDB round trip per request (N+1).
+      // A hard cap keeps the social panel responsive for accounts with long histories.
       const requestRows = direction === "incoming"
         ? rows(await sql`
-            SELECT id, sender_id, recipient_id, created_at
-            FROM friend_requests VIEW idx_friend_requests_recipient_status_created
-            WHERE recipient_id = ${userId} AND status = ${"pending"}
-            ORDER BY created_at DESC
+            SELECT r.id, r.sender_id, r.recipient_id, r.created_at,
+                   p.id AS person_id, p.nickname AS person_nickname,
+                   p.full_name AS person_full_name, p.avatar_url AS person_avatar_url
+            FROM friend_requests AS r
+            INNER JOIN participants AS p ON p.id = r.sender_id
+            WHERE r.recipient_id = ${userId} AND r.status = ${"pending"}
+            ORDER BY r.created_at DESC
+            LIMIT 50
           `)
         : rows(await sql`
-            SELECT id, sender_id, recipient_id, created_at
-            FROM friend_requests VIEW idx_friend_requests_sender_status_created
-            WHERE sender_id = ${userId} AND status = ${"pending"}
-            ORDER BY created_at DESC
+            SELECT r.id, r.sender_id, r.recipient_id, r.created_at,
+                   p.id AS person_id, p.nickname AS person_nickname,
+                   p.full_name AS person_full_name, p.avatar_url AS person_avatar_url
+            FROM friend_requests AS r
+            INNER JOIN participants AS p ON p.id = r.recipient_id
+            WHERE r.sender_id = ${userId} AND r.status = ${"pending"}
+            ORDER BY r.created_at DESC
+            LIMIT 50
           `);
       return {
         success: true,
-        results: await mapRequests(sql, requestRows, direction === "incoming" ? "sender_id" : "recipient_id"),
+        results: requestRows.map(request => ({
+          id: asId(request.id),
+          sender_id: asId(request.sender_id),
+          recipient_id: asId(request.recipient_id),
+          created_at: request.created_at,
+          person: request.person_id ? {
+            id: asId(request.person_id),
+            nickname: asText(request.person_nickname),
+            full_name: asText(request.person_full_name),
+            avatar_url: asText(request.person_avatar_url),
+          } : null,
+        })),
       };
     },
 
