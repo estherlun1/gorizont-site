@@ -62,7 +62,7 @@ try {
   // The original event key exists, but its achievement progress was not applied.
   // Replay under a dedicated repair key, and never issue the 10-point reward twice.
   const letterDefinition = firstRow(await sql`
-    SELECT id, reward_points FROM achievements
+    SELECT id, reward_points, criteria FROM achievements
     WHERE code = ${"letter_from_nowhere"} AND is_active = ${true}
     LIMIT 1
   `);
@@ -126,6 +126,35 @@ try {
       LIMIT 1
     `);
     const expectedLetterReward = Number(letterDefinition.reward_points ?? 0);
+    const letterAchievementId = new Uuid(String(letterDefinition.id));
+    const letterProgress = firstRow(await sql`
+      SELECT progress, level FROM achievement_progress
+      WHERE participant_id = ${participantId} AND achievement_id = ${letterAchievementId}
+      LIMIT 1
+    `);
+    const letterEarned = firstRow(await sql`
+      SELECT id, level FROM participant_achievements
+      WHERE participant_id = ${participantId} AND achievement_id = ${letterAchievementId}
+      LIMIT 1
+    `);
+    const letterCriteriaText = asText(letterDefinition.criteria);
+    const letterCriteria = letterCriteriaText ? JSON.parse(letterCriteriaText) : letterDefinition.criteria;
+    console.log("SECRET_LETTER_REPAIR_DIAGNOSTIC " + JSON.stringify({
+      response_duplicate: response.duplicate === true,
+      response_unlocked: (response.unlocked ?? []).map(item => item.code),
+      criterion_event: letterCriteria?.event ?? null,
+      progress: letterProgress ? Number(letterProgress.progress) : null,
+      progress_level: letterProgress ? Number(letterProgress.level) : null,
+      earned: Boolean(letterEarned),
+      earned_level: letterEarned ? Number(letterEarned.level) : null,
+      original_key_found: Boolean(existingLetterEventKey),
+      repair_key_found: Boolean(verifiedLetterKey),
+      repair_event_found: Boolean(verifiedLetterEvent),
+      achievement_unlocked: afterUnlocked,
+      prior_reward: priorLetterReward ? Number(priorLetterReward.amount) : null,
+      current_reward: verifiedLetterReward ? Number(verifiedLetterReward.amount) : null,
+      expected_reward: expectedLetterReward,
+    }));
     const rewardVerified = expectedLetterReward === 0
       ? true
       : Boolean(verifiedLetterReward) &&
