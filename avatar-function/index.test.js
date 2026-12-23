@@ -17,6 +17,7 @@ function invoke(body, options = {}) {
     env: {
       AVATAR_STORAGE_BUCKET: "gorizont-avatars",
       AVATAR_PUBLIC_BASE_URL: "https://storage.yandexcloud.net/gorizont-avatars",
+      AVATAR_OBJECT_PREFIX: "gorizont-test",
     },
     upload: async input => {
       calls.push(input);
@@ -53,6 +54,7 @@ test("Avatar Function accepts internal upload payload and uses its own runtime c
   assert.equal(fixture.calls.length, 1);
   assert.equal(fixture.calls[0].userId, USER_ID);
   assert.equal(fixture.calls[0].bucket, "gorizont-avatars");
+  assert.equal(fixture.calls[0].objectPrefix, "gorizont-test");
   assert.equal(fixture.calls[0].event.isBase64Encoded, true);
   assert.equal(fixture.calls[0].context.token.access_token, "avatar-runtime-iam-token");
 });
