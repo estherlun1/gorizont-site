@@ -149,8 +149,10 @@ function render() {
 function checkSpot(spot) {
   if (found.has(spot.id)) return;
   found.add(spot.id);
-  $$('.hotspots .spot').forEach((button, index) => {
-    if (levels[levelIndex].spots[index]?.id === spot.id) button.classList.add('found');
+  $('.hotspots').forEach((layer) => {
+    [...layer.children].forEach((button, index) => {
+      if (levels[levelIndex].spots[index]?.id === spot.id) button.classList.add('found');
+    });
   });
   count.textContent = found.size;
   status.textContent = `Отличие найдено! ${spot.label}.`;
