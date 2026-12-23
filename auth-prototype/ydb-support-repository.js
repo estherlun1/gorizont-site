@@ -223,24 +223,25 @@ export function createYdbSupportRepository(sql) {
       const adminId = requireUser(principal);
       await requireActiveAdmin(sql, adminId);
       const requestRows = rows(await sql`
-        SELECT id, participant_id, category, topic, description, attachment_url,
-               status, admin_note, created_at, updated_at
-        FROM developer_requests VIEW idx_developer_requests_created ORDER BY created_at DESC LIMIT 200
+        SELECT r.id, r.participant_id, r.category, r.topic, r.description, r.attachment_url,
+               r.status, r.admin_note, r.created_at, r.updated_at,
+               p.id AS person_id, p.full_name AS person_full_name,
+               p.nickname AS person_nickname, p.username AS person_username
+        FROM developer_requests AS r
+        INNER JOIN participants AS p ON p.id = r.participant_id
+        ORDER BY r.created_at DESC LIMIT 200
       `);
       const requests = requestRows.map(requestRow);
-      const participantIds = [...new Set(requests.map(item => item.participant_id))];
-      const participantRows = [];
-      for (const id of participantIds) {
-        const person = firstRow(await sql`
-          SELECT id, full_name, nickname, username FROM participants
-          WHERE id = ${new Uuid(id)} LIMIT 1
-        `);
-        if (person) participantRows.push(person);
+      const participantsById = new Map();
+      for (const row of requestRows) {
+        const id = asId(row.person_id);
+        if (!id || participantsById.has(id)) continue;
+        participantsById.set(id, {
+          id, full_name: asText(row.person_full_name),
+          nickname: asText(row.person_nickname), username: asText(row.person_username),
+        });
       }
-      const participants = participantRows.map(person => ({
-        id: asId(person.id), full_name: asText(person.full_name),
-        nickname: asText(person.nickname), username: asText(person.username),
-      }));
+      const participants = [...participantsById.values()];
       const replies = await fetchReplies(sql, requests.map(item => item.id));
       return { success: true, requests, participants, replies };
     },
