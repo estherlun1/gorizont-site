@@ -203,61 +203,73 @@ nextButton.addEventListener('click', () => {
   found.clear();
   render();
 });
+let hintRequestInFlight = false;
+
 async function showNextHint() {
+  if (hintRequestInFlight) return;
   const remaining = levels[levelIndex].spots.filter((spot) => !found.has(spot.id));
   if (!remaining.length) return;
+
+  const button = $("#hint-btn");
   const nextNumber = hintsUsed + 1;
   const cost = nextHintCost();
+  hintRequestInFlight = true;
+  if (button) button.disabled = true;
 
-  if (cost > 0) {
-    const rewards = await getYandexGameRewards();
-    if (!pendingHintRequest) {
-      pendingHintRequest = { idempotency_key: makeHintId(), hint_number: nextNumber };
-    }
-    const button = $("#hint-btn");
-    button.disabled = true;
-    try {
-      const result = await rewards.hint("find_difference", hintAttemptId, pendingHintRequest.hint_number, pendingHintRequest.idempotency_key);
+  try {
+    if (cost > 0) {
+      const rewards = await getYandexGameRewards();
+      if (!pendingHintRequest) {
+        pendingHintRequest = { idempotency_key: makeHintId(), hint_number: nextNumber };
+      }
+      const result = await rewards.hint(
+        "find_difference",
+        hintAttemptId,
+        pendingHintRequest.hint_number,
+        pendingHintRequest.idempotency_key,
+      );
       if (result.status === "insufficient_funds") {
-        status.textContent = "Не хватает горизонтиков: следующая подсказка стоит " + result.cost + ", а у тебя " + result.balance + ".";
+        status.textContent = "Не хватает горизонтиков: следующая подсказка стоит " +
+          result.cost + ", а у тебя " + result.balance + ".";
         return;
       }
       hintsUsed = Math.max(hintsUsed, Number(result.hint_number) || nextNumber);
       pendingHintRequest = null;
       syncHintButton();
-      status.textContent = "Списано " + (result.cost || 0) + " горизонтиков. Осталось: " + result.balance + ".";
-    } catch (error) {
-      status.textContent = error.message || "Не удалось применить подсказку. Попробуй ещё раз.";
-      return;
-    } finally {
-      button.disabled = false;
+    } else {
+      hintsUsed = nextNumber;
+      syncHintButton();
     }
-  } else {
-    hintsUsed = nextNumber;
-    syncHintButton();
-    status.textContent = "Подсказка " + nextNumber + " из 2 — бесплатно.";
-  }
 
-  const target = remaining[0];
-  const currentSpots = levels[levelIndex].spots;
-  // Подсвечиваем соответствующую точку на ОБЕИХ картинках.
-  // $ возвращает массив элементов; одиночный $ здесь использовать нельзя.
-  $$('.hotspots').forEach((layer) => {
-    [...layer.querySelectorAll('.spot')].forEach((button, index) => {
-      if (currentSpots[index]?.id === target.id) {
-        button.classList.remove('hint');
-        // Перезапуск анимации, если пользователь нажал подсказку повторно.
-        void button.offsetWidth;
-        button.classList.add('hint');
-      }
+    const target = remaining[0];
+    const currentSpots = levels[levelIndex].spots;
+    // Highlight the matching spot independently in both image overlays.
+    $$('.hotspots').forEach((layer) => {
+      [...layer.querySelectorAll('.spot')].forEach((spotButton, index) => {
+        if (currentSpots[index]?.id === target.id) {
+          spotButton.classList.remove('hint');
+          void spotButton.offsetWidth;
+          spotButton.classList.add('hint');
+        }
+      });
     });
-  });
-  const prefix = cost > 0 ? "Списано " + cost + " горизонтиков. " : "";
-  status.textContent = prefix + "Подсказка: отличие находится в области «" + target.label + "». Ищи мигающий кружок на любой из картинок.";
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => {
-    $$('.spot.hint').forEach((button) => button.classList.remove('hint'));
-  }, 3000);
+
+    const prefix = cost > 0
+      ? "Списано " + cost + " горизонтиков. "
+      : "Подсказка " + nextNumber + " из 2 — бесплатно. ";
+    status.textContent = prefix +
+      "Подсказка: отличие находится в области «" + target.label +
+      "». Ищи мигающий кружок на любой из картинок.";
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      $$('.spot.hint').forEach((spotButton) => spotButton.classList.remove('hint'));
+    }, 3000);
+  } catch (error) {
+    status.textContent = error.message || "Не удалось применить подсказку. Попробуй ещё раз.";
+  } finally {
+    hintRequestInFlight = false;
+    if (button) button.disabled = false;
+  }
 }
 $('#hint-btn').addEventListener('click', showNextHint);
 
