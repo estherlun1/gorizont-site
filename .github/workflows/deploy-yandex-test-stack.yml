@@ -33,6 +33,22 @@ on:
       - auth-prototype/ydb-repository.js
       - auth-prototype/ydb-social-repository.js
       - auth-prototype/ydb-social-repository.test.js
+      - auth-prototype/ydb-support-repository.js
+      - auth-prototype/ydb-support-repository.test.js
+      - auth-prototype/ydb-notifications-repository.js
+      - auth-prototype/ydb-notifications-repository.test.js
+      - auth-prototype/ydb-app-session-repository.js
+      - auth-prototype/ydb-app-session-repository.test.js
+      - auth-prototype/ydb-social-support-integration.js
+      - auth-prototype/cookie-session.js
+      - auth-prototype/cookie-session.test.js
+      - auth-prototype/session-core.js
+      - auth-prototype/session-core.test.js
+      - auth-prototype/password-reset-core.js
+      - auth-prototype/password-reset-core.test.js
+      - auth-prototype/profile-core.js
+      - auth-prototype/profile-core.test.js
+      - database/ydb/schema/013_social_support_notification_indexes.yql
       - auth-prototype/ydb-admin-nickname.test.js
       - auth-prototype/ydb-repository.test.js
       - deployment/yandex/api-gateway.openapi.template.yaml
