@@ -39,7 +39,9 @@ test("main and game pages load Yandex reward adapters directly in the Yandex-onl
   assert.match(rewardEntry, /yandex-test-mode\.js/);
   assert.match(rewardEntry, /game-rewards-yandex\.js/);
   assert.match(rewardEntry, /GorizontYandexGameRewardsReady/);
-  assert.match(characterPage, /import "\.\.\/yandex-test-mode\.js"/);\n  assert.match(characterPage, /const USE_YANDEX = true/);\n  assert.match(characterPage, /achievement-tracker-entry\\.js/);
+  assert.match(characterPage, /import "\.\.\/yandex-test-mode\.js"/);
+  assert.match(characterPage, /const USE_YANDEX = true/);
+  assert.match(characterPage, /achievement-tracker-entry\.js/);
   assert.doesNotMatch(characterPage, /achievement-tracker\.js\?v=20261125-achievements-fixed/);
 });
 
