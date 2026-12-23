@@ -50,8 +50,8 @@ import { api } from "./api-client.js";
     }
   }
 
-  async function complete(gameSlug, score, itemIds = []) {
-    const idempotencyKey = window.crypto?.randomUUID?.() ||
+  async function complete(gameSlug, score, itemIds = [], suppliedIdempotencyKey = null) {
+    const idempotencyKey = suppliedIdempotencyKey || window.crypto?.randomUUID?.() ||
       ("gorizont-game-" + Date.now() + "-" + Math.random().toString(36).slice(2));
     const result = await retryWithSameKey(() =>
       api.completeDailyGame(gameSlug, score, itemIds, idempotencyKey)
