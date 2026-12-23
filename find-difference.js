@@ -1,37 +1,14 @@
-import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
+import { getYandexGameRewards } from "./yandex-game-rewards-client.js";
 // Координаты отличий указаны в процентах относительно каждой картинки.
-const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-let supabasePromise = null;
-async function getSupabase() {
- if (!supabasePromise) {
-  supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
-   createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
-   })
-  );
- }
- return supabasePromise;
-}
 async function submitDailyReward(gameSlug, score, statusElement) {
- try {
-  if (isYandexPreviewSelected()) {
-   const rewards = await getYandexGameRewards();
-   const result = await rewards.complete(gameSlug, score, []);
-   statusElement.textContent = rewards.resultMessage(result);
-   return;
+  try {
+    const rewards = await getYandexGameRewards();
+    const result = await rewards.complete(gameSlug, score, []);
+    statusElement.textContent = rewards.resultMessage(result);
+  } catch (error) {
+    console.error("Yandex daily reward:", error);
+    statusElement.textContent = error.message || "Не удалось начислить горизонтики. Проверь подключение и попробуй ещё раз.";
   }
-  const supabase = await getSupabase();
-  const {data:{session}} = await supabase.auth.getSession();
-  if(!session?.access_token){statusElement.textContent="Войди в аккаунт, чтобы получить горизонтики.";return;}
-  const response=await fetch(SUPABASE_URL+"/functions/v1/complete-daily-game",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify({game_slug:gameSlug,score,idempotency_key:crypto.randomUUID()})});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.error||"Не удалось подтвердить результат");
-  if(result.status==="awarded")statusElement.textContent="Начислено "+result.points_awarded+" горизонтиков!";
-  else if(result.status==="daily_limit")statusElement.textContent="Ты уже получил(а) награду за эту игру сегодня.";
-  else if(result.status==="duplicate_request")statusElement.textContent=result.points_awarded>0?"Награда уже начислена: "+result.points_awarded+" горизонтиков.":"Результат уже был отправлен.";
-  else statusElement.textContent="Результат принят.";
- } catch(error) { console.error("Daily reward:",error);statusElement.textContent="Не удалось начислить горизонтики. Проверь подключение и попробуй ещё раз."; }
 }
 
 const levels = [
@@ -231,68 +208,14 @@ async function showNextHint() {
   const cost = nextHintCost();
 
   if (cost > 0) {
-    if (isYandexPreviewSelected()) {
-      const rewards = await getYandexGameRewards();
-      if (!pendingHintRequest) {
-        pendingHintRequest = {
-          idempotency_key: makeHintId(),
-          hint_number: nextNumber
-        };
-      }
-      const button = $("#hint-btn");
-      button.disabled = true;
-      try {
-        const result = await rewards.hint(
-          "find_difference", hintAttemptId, pendingHintRequest.hint_number,
-          pendingHintRequest.idempotency_key,
-        );
-        if (result.status === "insufficient_funds") {
-          status.textContent = "Не хватает горизонтиков: следующая подсказка стоит " + result.cost + ", а у тебя " + result.balance + ".";
-          return;
-        }
-        hintsUsed = Math.max(hintsUsed, Number(result.hint_number) || nextNumber);
-        pendingHintRequest = null;
-        syncHintButton();
-        status.textContent = "Списано " + (result.cost || 0) + " горизонтиков. Осталось: " + result.balance + ".";
-      } catch (error) {
-        status.textContent = error.message || "Не удалось применить подсказку. Попробуй ещё раз.";
-        return;
-      } finally {
-        button.disabled = false;
-      }
-      return;
-    }
-    const supabase = await getSupabase();
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) {
-      status.textContent = "Первые две подсказки бесплатны. Для следующих войди в аккаунт: они стоят 5, затем 10 горизонтиков.";
-      return;
-    }
+    const rewards = await getYandexGameRewards();
     if (!pendingHintRequest) {
-      pendingHintRequest = {
-        idempotency_key: makeHintId(),
-        hint_number: nextNumber
-      };
+      pendingHintRequest = { idempotency_key: makeHintId(), hint_number: nextNumber };
     }
-    const button = $('#hint-btn');
+    const button = $("#hint-btn");
     button.disabled = true;
     try {
-      const response = await fetch(SUPABASE_URL + "/functions/v1/use-game-hint", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPABASE_PUBLISHABLE_KEY,
-          "Authorization": "Bearer " + session.access_token
-        },
-        body: JSON.stringify({
-          game_slug: "find_difference",
-          attempt_id: hintAttemptId,
-          hint_number: pendingHintRequest.hint_number,
-          idempotency_key: pendingHintRequest.idempotency_key
-        })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Не удалось применить подсказку.");
+      const result = await rewards.hint("find_difference", hintAttemptId, pendingHintRequest.hint_number, pendingHintRequest.idempotency_key);
       if (result.status === "insufficient_funds") {
         status.textContent = "Не хватает горизонтиков: следующая подсказка стоит " + result.cost + ", а у тебя " + result.balance + ".";
         return;
