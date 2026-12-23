@@ -49,9 +49,8 @@ export function createAvatarObjectKey(userId, objectPrefix = "") {
   ) {
     throw httpError("Некорректный идентификатор профиля.", 500);
   }
-  const prefix = typeof objectPrefix === "string"
-    ? objectPrefix.trim().replace(/^\\/+|\\/+$/g, "")
-    : "";
+  const rawPrefix = typeof objectPrefix === "string" ? objectPrefix.trim() : "";
+  const prefix = rawPrefix.split("/").filter(Boolean).join("/");
   const segments = prefix ? prefix.split("/") : [];
   if (segments.some(segment =>
     segment === "." || segment === ".." || !/^[A-Za-z0-9._-]+$/.test(segment)
