@@ -10,6 +10,10 @@ function json(statusCode, payload) {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "strict-transport-security": "max-age=31536000",
     },
     body: JSON.stringify(payload),
   };
