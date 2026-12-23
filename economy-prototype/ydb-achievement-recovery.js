@@ -21,6 +21,7 @@ const driver = new Driver(connectionString, {
   secureOptions: credentialsProvider.secureOptions,
 });
 const firstRow = result => result?.[0]?.[0] ?? null;
+const asText = value => value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value);
 const rows = result => result?.[0] ?? [];
 
 async function isUnlocked(sql, participantId, code) {
@@ -48,7 +49,7 @@ try {
   const participant = firstRow(await sql`
     SELECT id, status FROM participants WHERE username = ${username} LIMIT 1
   `);
-  if (!participant || participant.status !== "active") {
+  if (!participant || asText(participant.status) !== "active") {
     throw new Error("The target participant account is not active.");
   }
   const participantId = new Uuid(String(participant.id));
