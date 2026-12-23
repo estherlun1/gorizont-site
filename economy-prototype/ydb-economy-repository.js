@@ -321,14 +321,28 @@ export function createYdbEconomyRepository(sql) {
       const participantId = requirePrincipal(principal);
       const now = new Date();
       return runSerializable(sql, async (tx) => {
-        const previous = firstRow(await tx`
-          SELECT event_type FROM achievement_event_keys
-          WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+        const context = firstRow(await tx`
+          SELECT p.status, p.access_role, access.mode,
+                 staff.role AS staff_role, staff.is_active AS staff_active,
+                 prior.event_type AS prior_event_type
+          FROM participants AS p
+          LEFT JOIN site_access_settings AS access ON access.id = ${true}
+          LEFT JOIN staff_profiles AS staff ON staff.user_id = p.id
+          LEFT JOIN achievement_event_keys AS prior
+            ON prior.participant_id = p.id AND prior.event_key = ${input.eventKey}
+          WHERE p.id = ${participantId}
           LIMIT 1
         `);
-        if (previous) return { unlocked: [], duplicate: true };
-
-        const accessContext = await getParticipantAccess(tx, participantId);
+        if (context?.prior_event_type) return { unlocked: [], duplicate: true };
+        if (!context || context.status !== "active") {
+          const error = new Error("Participant is not active");
+          error.code = "PARTICIPANT_NOT_ACTIVE";
+          throw error;
+        }
+        const mode = context.mode ?? "open_all";
+        const privileged = context.staff_active === true && ["admin", "creator"].includes(context.staff_role);
+        assertParticipantGameAccess(mode, context.access_role, privileged);
+        const accessContext = { walletType: resolveWalletType(mode) };
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
           VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
@@ -340,9 +354,15 @@ export function createYdbEconomyRepository(sql) {
         `;
 
         const defs = await tx`
-          SELECT id, code, name, reward_points, criteria, icon_path
-          FROM achievements WHERE is_active = true
+          SELECT a.id, a.code, a.name, a.reward_points, a.criteria, a.icon_path,
+                 p.progress AS progress, p.level AS progress_level
+          FROM achievements AS a
+          LEFT JOIN achievement_progress AS p
+            ON p.participant_id = ${participantId} AND p.achievement_id = a.id
+          WHERE a.is_active = true
         `;
+        const progressById = new Map((defs?.[0] ?? [])
+          .map(row => [String(row.id), row]));
         const matching = [];
         for (const achievement of defs?.[0] ?? []) {
           const criteriaValue = achievement.criteria instanceof Uint8Array
@@ -352,19 +372,13 @@ export function createYdbEconomyRepository(sql) {
         }
         if (!matching.length) return { unlocked: [], duplicate: false };
 
-        // Fetch the participant's progress and earned rows once per event rather
-        // than issuing two additional SELECTs for every matching achievement.
-        const progressResult = await tx`
-          SELECT achievement_id, progress, level
-          FROM achievement_progress WHERE participant_id = ${participantId}
-        `;
-        // Use the participant-leading index to keep this per-user lookup bounded.
+        // The definitions query already joined this participant's progress.
+        // Only earned rows need the participant-leading index lookup.
         const earnedResult = await tx`
           SELECT id, achievement_id
-          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement WHERE participant_id = ${participantId}
+          FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
+          WHERE participant_id = ${participantId}
         `;
-        const progressById = new Map((progressResult?.[0] ?? [])
-          .map(row => [String(row.achievement_id), row]));
         const earnedById = new Map((earnedResult?.[0] ?? [])
           .map(row => [String(row.achievement_id), row]));
 
@@ -379,7 +393,7 @@ export function createYdbEconomyRepository(sql) {
           const rewards = criteria.rewards ?? [achievementRewardPoints];
           const current = progressById.get(achievementId) ?? null;
           const oldProgress = Number(current?.progress ?? 0);
-          const oldLevel = Number(current?.level ?? 0);
+          const oldLevel = Number(current?.progress_level ?? 0);
           const nextProgress = oldProgress + 1;
           const nextLevel = getAchievementLevel(nextProgress, thresholds);
           await tx`
