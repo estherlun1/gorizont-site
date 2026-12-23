@@ -192,10 +192,10 @@ export function createYdbSocialRepository(sql) {
         `,
         sql`
           SELECT p.id, p.nickname, p.full_name, p.avatar_url, f.created_at
-          FROM participant_friends VIEW idx_participant_friends_user_high_created AS f
-          INNER JOIN participants AS p ON p.id = f.user_low
-          WHERE f.user_high = ${userId}
-          ORDER BY f.created_at DESC
+          FROM participant_friends VIEW idx_participant_friends_user_high_created
+          INNER JOIN participants AS p ON p.id = user_low
+          WHERE user_high = ${userId}
+          ORDER BY created_at DESC
           LIMIT 100
         `,
       ]);
