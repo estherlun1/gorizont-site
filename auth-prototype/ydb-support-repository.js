@@ -114,14 +114,18 @@ async function fetchReplies(sql, requestIds) {
   // The YDB JS driver can infer an out-of-range int64 for this shape. Fetch
   // each request's replies with a scalar UUID parameter instead.
   const found = [];
-  for (const id of requestIds) {
-    const result = await sql`
+  // Avoid a large Promise.all against serverless YDB. Twenty concurrent
+  // scalar-UUID reads per batch keep the admin queue responsive without an
+  // unsupported UUID-array IN binding or an unbounded connection burst.
+  for (let offset = 0; offset < requestIds.length; offset += 20) {
+    const batch = requestIds.slice(offset, offset + 20);
+    const replyRows = await Promise.all(batch.map(async id => rows(await sql`
       SELECT id, request_id, author_id, author_role, message, created_at
       FROM developer_request_replies VIEW idx_developer_request_replies_request_created
       WHERE request_id = ${new Uuid(id)}
       ORDER BY created_at ASC
-    `;
-    found.push(...rows(result));
+    `)));
+    for (const result of replyRows) found.push(...result);
   }
   return found.map(replyRow).sort((a, b) =>
     new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
