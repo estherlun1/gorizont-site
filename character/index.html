@@ -247,16 +247,6 @@ import "../yandex-test-mode.js";
 import { api } from "../api-client.js";
 import { getYandexGameRewards } from "../yandex-game-rewards-client.js";
 const USE_YANDEX = true;
-const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-// Load Supabase lazily: the character builder must remain interactive even if the SDK CDN is unavailable.
-let supabase = null;
-const supabaseReady = USE_YANDEX ? Promise.resolve(null) : import("https://esm.sh/@supabase/supabase-js@2").then(({createClient}) => {
-  supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
-  });
-  return supabase;
-});
 const ROOT='assets/new/';
 const CHARACTER_LIST=[
  {id:'wolf',name:'Волк',gender:'male',icon:'characters/wolf/icon.webp'},
@@ -577,31 +567,14 @@ saveAvatarButton.addEventListener('click', async ()=>{
   const originalLabel=saveAvatarButton.textContent;
   saveAvatarButton.textContent='Сохраняем...';
   try{
-    await supabaseReady;
     await ensurePersonalityLoaded();
-    let participantId = null;
-    let existingConfig = {};
-    if (USE_YANDEX) {
-      const current = await api.me();
-      participantId = current?.participant?.id ?? null;
-      existingConfig = current?.participant?.avatar_config || {};
-      if (!participantId) {
-        saveAvatarButton.textContent = 'Открываем вход...';
-        window.location.href = '../index.html?auth_backend=yandex&auth=login';
-        return;
-      }
-    } else {
-      const {data:{session},error:sessionError}=await supabase.auth.getSession();
-      if(sessionError) throw sessionError;
-      participantId = session?.user?.id ?? null;
-      if(!participantId){
-        saveAvatarButton.textContent='Открываем вход...';
-        window.location.href='../index.html?auth=login';
-        return;
-      }
-      const {data:existingRow,error:existingRowError}=await supabase.from('participants').select('avatar_config').eq('id',participantId).maybeSingle();
-      if(existingRowError) throw existingRowError;
-      existingConfig=existingRow?.avatar_config||{};
+    const current = await api.me();
+    const participantId = current?.participant?.id ?? null;
+    const existingConfig = current?.participant?.avatar_config || {};
+    if (!participantId) {
+      saveAvatarButton.textContent = 'Открываем вход...';
+      window.location.href = '../index.html?auth_backend=yandex&auth=login';
+      return;
     }
     const existingPersonality=existingConfig.personality||{};
     const legacyMood={explorer:'curious',creator:'dreamy',energizer:'determined',social:'sociable',guardian:'calm',inventor:'thoughtful'};
@@ -651,18 +624,9 @@ saveAvatarButton.addEventListener('click', async ()=>{
       blob=new Blob([webpBuffer],{type:'image/webp'});
     }
     if(blob.type!=='image/webp') throw new Error('Браузер не смог подготовить аватарку. Обнови страницу и попробуй ещё раз.');
-    let avatarUrl;
-    if (USE_YANDEX) {
-      const uploaded = await api.uploadAvatar(blob);
-      avatarUrl = uploaded?.profile?.avatar_url;
-      if (!avatarUrl) throw new Error('Сервис аватаров не вернул адрес сохранённого изображения.');
-    } else {
-      const path=`${participantId}/avatar.webp`;
-      const {error:uploadError}=await supabase.storage.from('participant-avatars').upload(path,blob,{contentType:'image/webp',upsert:true,cacheControl:'3600'});
-      if(uploadError) throw uploadError;
-      const {data:{publicUrl}}=supabase.storage.from('participant-avatars').getPublicUrl(path);
-      avatarUrl=`${publicUrl}?v=${Date.now()}`;
-    }
+    const uploaded = await api.uploadAvatar(blob);
+    const avatarUrl = uploaded?.profile?.avatar_url;
+    if (!avatarUrl) throw new Error('Сервис аватаров не вернул адрес сохранённого изображения.');
     const avatarConfig={
       version:2,
       character:selectedCharacter,
@@ -674,12 +638,7 @@ saveAvatarButton.addEventListener('click', async ()=>{
       personality:savedPersonality,
       personality_changed_at:personalityChangedAt
     };
-    if (USE_YANDEX) {
-      await api.updateAvatarConfig(avatarConfig);
-    } else {
-      const {error:updateError}=await supabase.from('participants').update({avatar_url:avatarUrl,avatar_config:avatarConfig}).eq('id',participantId);
-      if(updateError) throw updateError;
-    }
+    await api.updateAvatarConfig(avatarConfig);
     window.GorizontAchievements?.track('avatar_saved');
     renderPersonality();
     saveAvatarButton.textContent='Аватарка сохранена ✓';
@@ -699,22 +658,9 @@ saveAvatarButton.addEventListener('click', async ()=>{
 
 async function restoreSavedAvatar(){
   try{
-    await supabaseReady;
-    let config;
-    if (USE_YANDEX) {
-      const current = await api.me();
-      if (!current?.participant?.id) return;
-      config = current.participant.avatar_config;
-    } else {
-      const {data:{session}}=await supabase.auth.getSession();
-      if(!session?.user?.id) return;
-      const {data:profile,error}=await supabase.from('participants')
-        .select('avatar_config')
-        .eq('id',session.user.id)
-        .maybeSingle();
-      if(error||!profile?.avatar_config) return;
-      config=profile.avatar_config;
-    }
+    const current = await api.me();
+    if (!current?.participant?.id) return;
+    const config = current.participant.avatar_config;
     if (!config) return;
     if(config.personality?.primary&&config.personality?.secondary){
       const legacyMood={explorer:'curious',creator:'dreamy',energizer:'determined',social:'sociable',guardian:'calm',inventor:'thoughtful'};
