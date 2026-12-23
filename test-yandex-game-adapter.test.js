@@ -40,7 +40,9 @@ test("main and game pages load Yandex reward adapters directly in the Yandex-onl
   assert.match(rewardEntry, /game-rewards-yandex\.js/);
   assert.match(rewardEntry, /GorizontYandexGameRewardsReady/);
   assert.match(characterPage, /import "\.\.\/yandex-test-mode\.js"/);
-  assert.match(characterPage, /const USE_YANDEX = true/);
+  assert.doesNotMatch(characterPage, /supabase|SUPABASE|esm\\.sh\\/@supabase/i);
+  assert.match(characterPage, /api\\.uploadAvatar\\(blob\\)/);
+  assert.match(characterPage, /api\\.updateAvatarConfig\\(avatarConfig\\)/);
   assert.match(characterPage, /game-rewards-entry\.js/);
   assert.match(characterPage, /rewards\.complete\('character_builder',1,\[\]\)/);
   assert.match(characterPage, /achievement-tracker-entry\.js/);
