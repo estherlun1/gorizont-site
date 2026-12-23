@@ -160,31 +160,35 @@ export function createYdbSocialRepository(sql) {
 
     async listFriends(_input = {}, principal) {
       const userId = requireUser(principal);
-      const lowLinks = rows(await sql`
-        SELECT user_low, user_high, created_at
-        FROM participant_friends
-        WHERE user_low = ${userId}
-      `);
-      const highLinks = rows(await sql`
-        SELECT user_low, user_high, created_at
-        FROM participant_friends VIEW idx_participant_friends_user_high_created
-        WHERE user_high = ${userId}
-      `);
-      const links = [...lowLinks, ...highLinks].sort((a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-      const results = [];
-      for (const link of links) {
-        const otherId = asId(link.user_low) === asId(userId) ? link.user_high : link.user_low;
-        const person = firstRow(await sql`
-          SELECT id, nickname, full_name, avatar_url
-          FROM participants WHERE id = ${uuid(otherId)} LIMIT 1
-        `);
-        if (person) results.push({
-          id: asId(person.id), nickname: asText(person.nickname),
-          full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
-        });
-      }
+      // Resolve both sides of the canonical friendship pair with joins instead
+      // of issuing one profile lookup per friend (N+1 round trips).
+      const [lowLinks, highLinks] = await Promise.all([
+        sql`
+          SELECT p.id, p.nickname, p.full_name, p.avatar_url, f.created_at
+          FROM participant_friends AS f
+          INNER JOIN participants AS p ON p.id = f.user_high
+          WHERE f.user_low = ${userId}
+          ORDER BY f.created_at DESC
+          LIMIT 100
+        `,
+        sql`
+          SELECT p.id, p.nickname, p.full_name, p.avatar_url, f.created_at
+          FROM participant_friends VIEW idx_participant_friends_user_high_created AS f
+          INNER JOIN participants AS p ON p.id = f.user_low
+          WHERE f.user_high = ${userId}
+          ORDER BY f.created_at DESC
+          LIMIT 100
+        `,
+      ]);
+      const results = [...rows(lowLinks), ...rows(highLinks)]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(0, 100)
+        .map(person => ({
+          id: asId(person.id),
+          nickname: asText(person.nickname),
+          full_name: asText(person.full_name),
+          avatar_url: asText(person.avatar_url),
+        }));
       return { success: true, results };
     },
 
