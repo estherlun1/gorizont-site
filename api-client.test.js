@@ -831,3 +831,35 @@ test("achievement event client sends the YDB event and stable idempotency key", 
     event_key: "stable-map-achievement-event-123456",
   });
 });
+
+
+test("Yandex test session works in memory when browser session storage is blocked", async () => {
+  const calls = [];
+  const api = createApiClient({
+    baseUrl: "https://api.example.test/api/v1",
+    testSessionMode: true,
+    storage: null,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url).endsWith("/auth/login")) {
+        return jsonResponse(200, {
+          success: true,
+          test_session: {
+            access_token: "access_token_123456789012345",
+            refresh_token: "refresh_token_123456789012345",
+          },
+        });
+      }
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(200, { success: true, user: { participant: { id: "p-1" } } });
+      }
+      return jsonResponse(200, { success: true });
+    },
+  });
+
+  await api.login({ username: "child", password: "password" });
+  const user = await api.me();
+  assert.equal(user.participant.id, "p-1");
+  assert.equal(calls[1].options.headers.get("Authorization"),
+    "Bearer access_token_123456789012345");
+});
