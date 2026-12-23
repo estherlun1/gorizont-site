@@ -11,11 +11,15 @@ const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
 if (!process.env.YDB_ACCESS_TOKEN_CREDENTIALS) throw new Error("YDB_ACCESS_TOKEN_CREDENTIALS is required");
 
-const credentialsProvider = new EnvironCredentialsProvider(connectionString);
-const driver = new Driver(connectionString, {
-  credentialsProvider,
-  secureOptions: credentialsProvider.secureOptions,
-});
+function createDriver() {
+  const credentialsProvider = new EnvironCredentialsProvider(connectionString);
+  return new Driver(connectionString, {
+    credentialsProvider,
+    secureOptions: credentialsProvider.secureOptions,
+  });
+}
+const driver = createDriver();
+const auxiliaryDrivers = [];
 
 const participantId = randomUUID();
 const gameId = randomUUID();
@@ -90,12 +94,17 @@ try {
        ${new Uuid(adminId)}, ${now}, ${"regular"})
   `;
 
+  console.log("progress: opening independent YDB clients for concurrent penalty requests");
+  const penaltyDrivers = [createDriver(), createDriver()];
+  auxiliaryDrivers.push(...penaltyDrivers);
+  await Promise.all(penaltyDrivers.map(item => item.ready()));
+  const penaltyRepositories = penaltyDrivers.map(item => createYdbEconomyRepository(query(item)));
   const penaltyCalls = [
-    repository.deductRegularPoints({
+    penaltyRepositories[0].deductRegularPoints({
       participantId, adminId, amount: 80, idempotencyKey: "ci-penalty-a-" + suffix,
       transactionId: randomUUID(), now,
     }, { userId: adminId }),
-    repository.deductRegularPoints({
+    penaltyRepositories[1].deductRegularPoints({
       participantId, adminId: participantId, amount: 80, idempotencyKey: "ci-penalty-b-" + suffix,
       transactionId: randomUUID(), now,
     }, { userId: adminId }),
@@ -108,12 +117,21 @@ try {
   const penaltyFailure = penaltyFailures[0].reason;
   assert.ok(penaltyFailure, "competing penalty must fail");
   console.log("Concurrent penalty loser:", penaltyFailure?.code ?? "no-code", penaltyFailure?.message ?? String(penaltyFailure));
+  console.log("Concurrent penalty error details:", JSON.stringify({
+    name: penaltyFailure?.name,
+    code: penaltyFailure?.code,
+    causeCode: penaltyFailure?.cause?.code,
+    causeMessage: penaltyFailure?.cause?.message,
+    message: penaltyFailure?.message,
+  }));
+  console.log("progress: concurrent penalties settled; verifying wallet balance with bounded query");
   const [penaltyBalanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
     FROM point_transactions VIEW idx_point_transactions_participant_created
     WHERE participant_id = ${new Uuid(participantId)} AND wallet_type = ${"regular"}
-  `;
+  `.timeout(15000);
   assert.equal(Number(penaltyBalanceRows?.[0]?.balance), 20, "concurrent penalties must not overspend");
+  console.log("progress: concurrency balance verified");
 
   const awardKey = "ci-admin-award-" + suffix;
   fixtureKeys.push(awardKey);
@@ -347,6 +365,14 @@ try {
   await cleanupStep("participant_fixture", () =>
     sql`DELETE FROM participants WHERE id = ${participant}`);
 
+  for (const [index, auxiliaryDriver] of auxiliaryDrivers.entries()) {
+    try {
+      await auxiliaryDriver.close();
+    } catch (error) {
+      cleanupErrors.push(`auxiliary_driver_close_${index + 1}`);
+      console.error("YDB auxiliary driver close failed:", error?.message || "unknown error");
+    }
+  }
   try {
     await driver.close();
   } catch (error) {
