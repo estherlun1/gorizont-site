@@ -84,21 +84,23 @@ test("achievement event reads progress and earned achievements in batches", asyn
   const ACHIEVEMENT_ID = "00000000-0000-4000-8000-000000000004";
   const calls = [];
   const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM achievement_event_keys")) return result();
-    if (queryText.includes("FROM participants")) {
-      return result([{ status: "active", access_role: "participant" }]);
+    if (queryText.includes("FROM participants AS p")) {
+      assert.match(queryText, /LEFT JOIN site_access_settings/);
+      assert.match(queryText, /LEFT JOIN achievement_event_keys/);
+      return result([{
+        status: "active", access_role: "participant", mode: "open_all",
+        staff_role: null, staff_active: null, prior_event_type: null,
+      }]);
     }
-    if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
-    if (queryText.includes("FROM staff_profiles")) return result([]);
-    if (queryText.includes("FROM achievements")) {
+    if (queryText.includes("FROM achievements AS a")) {
+      assert.match(queryText, /LEFT JOIN achievement_progress/);
       return result([{
         id: ACHIEVEMENT_ID, code: "first_backpack", name: "Первый рюкзак",
         reward_points: 15,
         criteria: JSON.stringify({ event: "backpack_completed", thresholds: [1], rewards: [15] }),
-        icon_path: "assets/achievements/pack-again.png",
+        icon_path: "assets/achievements/pack-again.png", progress: 0, progress_level: 0,
       }]);
     }
-    if (queryText.includes("FROM achievement_progress")) return result();
     if (queryText.includes("FROM participant_achievements")) return result();
     return result();
   });
@@ -114,12 +116,11 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.ok(mock.calls.some(call => call.queryText.includes(
     "FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")));
   assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("FROM achievement_progress")).length, 1);
+    call.queryText.includes("FROM achievement_progress")).length, 0);
+  assert.equal(mock.calls.filter(call =>
+    call.queryText.includes("LEFT JOIN achievement_progress")).length, 1);
   assert.equal(mock.calls.filter(call =>
     call.queryText.includes("FROM participant_achievements")).length, 1);
-  assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("FROM achievement_progress") &&
-    call.queryText.includes("achievement_id =")).length, 0);
 });
 
 
