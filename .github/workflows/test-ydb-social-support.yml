@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - "auth-prototype/ydb-social-support-integration.js"
       - "auth-prototype/ydb-social-repository.js"
@@ -41,7 +42,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: ${{ github.ref_name }}
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
