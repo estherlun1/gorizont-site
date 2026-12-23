@@ -324,7 +324,8 @@ test("personal achievements return progress and hide locked secret achievement d
   const secretId = "00000000-0000-4000-8000-000000000008";
   const mock = createMockSql(queryText => {
     assert.match(queryText, /FROM participant_achievements VIEW idx_participant_achievements_participant_achievement/);
-    assert.match(queryText, /LEFT JOIN achievement_progress/);
+    assert.match(queryText, /LEFT JOIN \(/);
+    assert.match(queryText, /FROM achievement_progress WHERE participant_id/);
     return result([
       {
         id: achievementId, name: "Первые шаги", description: "Начни играть",
