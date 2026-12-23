@@ -290,6 +290,11 @@ test("friend profile returns character, combined balance and visible achievement
         reward_points: 20, category: "secret", icon_path: null,
         is_secret: true, hint: "Ищи подсказки", sort_order: 2, criteria: "{}",
       },
+      {
+        id: "00000000-0000-4000-8000-000000000009",
+        code: "ci_stereogram_depth", name: "Тайна глубины",
+        is_secret: false, sort_order: 3,
+      },
     ]);
     if (queryText.includes("FROM achievement_progress")) {
       return result([{ achievement_id: ACH_ID, progress: 5, level: 1 }]);
@@ -396,6 +401,11 @@ test("personal achievements return progress and hide locked secret achievement d
         id: secretId, code: "letter_from_nowhere", name: "Тайный герой", description: "Скрытый текст",
         reward_points: 20, category: "secret", icon_path: null,
         is_secret: true, hint: "Попробуй исследовать", sort_order: 2, criteria: "{}",
+        progress: 0, progress_level: 0, earned_level: null,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000009",
+        code: "ci_stereogram_depth", name: "Тайна глубины", is_secret: false,
         progress: 0, progress_level: 0, earned_level: null,
       },
     ]);
