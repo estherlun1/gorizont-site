@@ -240,7 +240,7 @@ async function showNextHint() {
   const currentSpots = levels[levelIndex].spots;
   // Подсвечиваем соответствующую точку на ОБЕИХ картинках.
   // $ возвращает массив элементов; одиночный $ здесь использовать нельзя.
-  $$$('.hotspots').forEach((layer) => {
+  $('.hotspots').forEach((layer) => {
     [...layer.querySelectorAll('.spot')].forEach((button, index) => {
       if (currentSpots[index]?.id === target.id) {
         button.classList.remove('hint');
