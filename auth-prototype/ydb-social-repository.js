@@ -387,6 +387,8 @@ export function createYdbSocialRepository(sql) {
         ORDER BY a.sort_order
       `;
       const achievements = rows(result)
+        // Synthetic CI definitions may remain in gorizont-test for repeatable integration tests;
+        // never expose them as participant achievements, even if a fixture is accidentally active.
         .filter(definition => !asText(definition.code)?.startsWith("ci_"))
         .map(definition => {
         const id = asId(definition.id);
@@ -451,6 +453,8 @@ export function createYdbSocialRepository(sql) {
       const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
       const earnedById = new Map(rows(earnedResult).map(row => [asId(row.achievement_id), row]));
       const achievements = rows(achievementResult)
+        // Synthetic CI definitions may remain in gorizont-test for repeatable integration tests;
+        // never expose them as participant achievements, even if a fixture is accidentally active.
         .filter(definition => !asText(definition.code)?.startsWith("ci_"))
         .map(definition => {
         const id = asId(definition.id);
