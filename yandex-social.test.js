@@ -74,6 +74,9 @@ test("achievement event tracker retries transient failures and preserves a durab
   assert.match(source, /stable event key makes every retry safe/);
   assert.match(source, /gorizont-yandex-achievement-queue-v1/);
   assert.match(source, /Never send a queued achievement under a different account/);
+  assert.match(source, /async function flush\(participantId, \{ notifyOnFailure = false \} = \{\}\)/);
+  assert.match(source, /if \(notifyOnFailure\)\s*\{\s*showNotice\(/);
+  assert.match(source, /flush\(participantId, \{ notifyOnFailure: true \}\)/);
 });
 
 
