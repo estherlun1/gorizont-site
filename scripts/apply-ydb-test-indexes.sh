@@ -60,16 +60,54 @@ apply_index friend_requests idx_friend_requests_recipient_status_created \
 apply_index participant_friends idx_participant_friends_user_high_created \
   'ALTER TABLE participant_friends ADD INDEX idx_participant_friends_user_high_created GLOBAL SYNC ON (user_high, created_at)'
 
-# Verify the achievement index with the same explicit VIEW syntax used by the API.
-# scheme describe alone can report an index that the query engine cannot resolve.
+# Wait until YDB publishes the background index build, then verify the exact
+# VIEW query used by the app. A schema entry alone does not mean reads can use it.
+achievement_index="idx_participant_achievements_participant"
 achievement_probe="$RUNNER_TEMP/ydb-achievement-index-probe.yql"
+achievement_probe_log="$RUNNER_TEMP/ydb-achievement-index-probe.log"
+achievement_operations="$RUNNER_TEMP/ydb-index-operations.txt"
 cat > "$achievement_probe" <<'YQL'
 SELECT participant_id, achievement_id
 FROM participant_achievements VIEW idx_participant_achievements_participant
 LIMIT 1;
 YQL
-"$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
-  table query execute --type data --file "$achievement_probe"
+index_ready=false
+for attempt in $(seq 1 60); do
+  if "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
+      table query execute --type data --file "$achievement_probe" > "$achievement_probe_log" 2>&1; then
+    index_ready=true
+    break
+  fi
+
+  "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
+    operation list buildindex > "$achievement_operations" 2>&1 || true
+  operation_line="$(grep -F "$achievement_index" "$achievement_operations" | tail -n 1 || true)"
+  if [[ -z "$operation_line" ]]; then
+    echo "::error::YDB lists the achievement index in schema, but no build operation is visible and the indexed query fails."
+    cat "$achievement_probe_log"
+    cat "$achievement_operations"
+    exit 1
+  fi
+  if grep -Eiq 'FAILED|ERROR|CANCELLED|CANCELED' <<< "$operation_line"; then
+    echo "::error::YDB achievement index build did not complete successfully."
+    echo "$operation_line"
+    exit 1
+  fi
+  if grep -Eiq 'SUCCESS' <<< "$operation_line"; then
+    echo "::error::YDB reports the achievement index build complete, but the indexed query still fails."
+    cat "$achievement_probe_log"
+    echo "$operation_line"
+    exit 1
+  fi
+  echo "Waiting for YDB achievement index build ($attempt/60)."
+  sleep 10
+done
+[[ "$index_ready" == true ]] || {
+  echo "::error::Timed out waiting for the participant achievements index to become queryable."
+  cat "$achievement_probe_log"
+  cat "$achievement_operations"
+  exit 1
+}
 echo "Verified participant_achievements index is queryable."
 
 echo "All YDB participant, support, notification and social indexes are ready."
