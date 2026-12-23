@@ -67,9 +67,8 @@ import { api } from "./api-client.js";
   }
 
   async function resolveParticipantId() {
-    const cachedUser = api.getCurrentUser();
-    const cachedId = currentParticipantId(cachedUser);
-    if (cachedId) return cachedId;
+    // A cached profile or localStorage value is not proof of a live session.
+    // Always ask the Yandex API before an event is queued or submitted.
     const user = await api.me();
     return currentParticipantId(user);
   }
@@ -220,17 +219,13 @@ import { api } from "./api-client.js";
   async function track(event, eventKey) {
     if (!event) return { skipped: true };
     let participantId;
-    // A game page may start with no in-memory API user. The stored profile is
-    // only a durable queue namespace; flush() still confirms the API session
-    // with /auth/me before any event can be sent.
-    participantId = currentParticipantId(api.getCurrentUser()) || storedParticipantId();
-    if (!participantId) {
-      try {
-        participantId = await resolveParticipantId();
-      } catch (error) {
-        showNotice("Не удалось проверить вход. Повтори действие после восстановления связи, чтобы сохранить достижение.");
-        return { error: String(error?.message || error), pending: false };
-      }
+    // Verify the live Yandex session before persisting anything locally.
+    // A stale gorizont-participant value must never create a false "saved later" notice.
+    try {
+      participantId = await resolveParticipantId();
+    } catch (error) {
+      showNotice("Не удалось проверить вход. Войди в аккаунт и повтори действие после восстановления связи.");
+      return { error: String(error?.message || error), pending: false };
     }
     if (!participantId) {
       showNotice("Чтобы сохранить достижение, сначала войди в аккаунт участника.");
