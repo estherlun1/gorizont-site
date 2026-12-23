@@ -108,9 +108,11 @@ test("achievement event reads progress and earned achievements in batches", asyn
   const mock = createMockSql((queryText) => {
     if (queryText.includes("FROM participants AS p")) {
       assert.match(queryText, /FROM achievement_event_keys[\s\S]*WHERE participant_id = .*AND event_key =/);
+      assert.match(queryText, /p\.status AS participant_status/);
+      assert.match(queryText, /p\.access_role AS participant_access_role/);
       assert.match(queryText, /LEFT JOIN \([\s\S]*FROM achievement_event_keys[\s\S]*participant_id = .*AND event_key =/);
       return result([{
-        status: new TextEncoder().encode("active"), access_role: new TextEncoder().encode("participant"), mode: "open_all",
+        participant_status: new TextEncoder().encode("active"), participant_access_role: new TextEncoder().encode("participant"), mode: "open_all",
         staff_role: null, staff_active: null, prior_event_type: null,
       }]);
     }
