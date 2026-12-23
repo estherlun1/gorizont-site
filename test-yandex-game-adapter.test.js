@@ -43,40 +43,21 @@ test("main and game pages load Yandex reward adapters directly in the Yandex-onl
   assert.doesNotMatch(characterPage, /achievement-tracker\.js\?v=20261125-achievements-fixed/);
 });
 
-test("Yandex-only test branch fails closed in backpack, memory and find-differences when the adapter is unavailable", () => {
+test("all daily-reward games use Yandex only and contain no Supabase fallback", () => {
   for (const [name, source] of [
-    ["backpack", backpack],
-    ["memory", memory],
-    ["find-difference", difference],
-    ["maze", maze],
+    ["backpack", backpack], ["memory", memory], ["find-difference", difference], ["maze", maze],
   ]) {
-    const yandex = source.indexOf("isYandexPreviewSelected()");
-    const requireAdapter = source.indexOf("getYandexGameRewards()");
-    const legacy = source.indexOf("supabase.auth.getSession");
-    assert.notEqual(yandex, -1, name + " must detect Yandex preview");
-    assert.notEqual(requireAdapter, -1, name + " must await the Yandex reward adapter");
-    assert.notEqual(legacy, -1, name + " must retain legacy Supabase mode");
-    assert.ok(yandex < legacy, name + " must choose Yandex before legacy Supabase");
-    assert.ok(requireAdapter < legacy, name + " must resolve Yandex adapter before legacy Supabase");
+    assert.match(source, /getYandexGameRewards/, name + " must load Yandex rewards");
+    assert.doesNotMatch(source, /supabase|SUPABASE|esm\\.sh\\/@supabase/i, name + " must not contain a legacy backend path");
   }
-  assert.match(backpack, /complete\("backpack"/);
-  assert.match(memory, /submitDailyReward\("memory_/);
-  assert.match(difference, /submitDailyReward\('find_difference_'/);
+  assert.match(backpack, /complete\\("backpack"/);
+  assert.match(memory, /submitDailyReward\\("memory_/);
+  assert.match(difference, /submitDailyReward\\('find_difference_'/);
+  assert.match(maze, /\\.complete\\('maze',score,\\[\\],completionKey\\)/);
 });
-test("maze completion chooses the awaited Yandex reward endpoint in preview mode", () => {
-  assert.match(maze, /getYandexGameRewards/);
-  assert.match(maze, /\.complete\('maze',score,\[\]\)/);
-  assert.match(maze, /supabase\.auth\.getSession/);
-});
-test("paid find-differences hints await Yandex economy API in preview mode", () => {
-  const hintStart = difference.indexOf('if (cost > 0)');
-  assert.notEqual(hintStart, -1);
-  const yandex = difference.indexOf("getYandexGameRewards()", hintStart);
-  const legacy = difference.indexOf("supabase.auth.getSession", hintStart);
-  assert.notEqual(yandex, -1);
-  assert.notEqual(legacy, -1);
-  assert.ok(yandex < legacy);
-  assert.match(difference, /rewards\.hint\(\s*"find_difference"/);
+test("paid find-differences hints use Yandex economy API only", () => {
+  assert.match(difference, /rewards\\.hint\\(\\s*"find_difference"/);
+  assert.doesNotMatch(difference, /supabase|SUPABASE|esm\\.sh\\/@supabase/i);
 });
 test("Yandex preview selection is recognized and the loader awaits adapter readiness", async () => {
   const storage = {
