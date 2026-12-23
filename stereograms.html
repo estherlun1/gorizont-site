@@ -139,7 +139,7 @@ async function answerYandex(tile,button,imageNumber,selected){
   if((result.unlocked||[]).some(item=>item.code==="stereograms_master"))return true;
   try{
    const state=await withStereogramRetry(()=>api.myAchievements());
-   return (state.achievements||[]).some(item=>item.name==="Тайна глубины"&&item.unlocked===true);
+   return (state.achievements||[]).some(item=>item.code==="stereograms_master"&&item.unlocked===true);
   }catch(error){
    console.warn("Could not verify the secret stereogram achievement:",error);
    return false;

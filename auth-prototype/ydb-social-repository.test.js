@@ -225,12 +225,12 @@ test("friend profile returns character, combined balance and visible achievement
     if (queryText.includes("FROM point_transactions")) return result([{ balance: 135 }]);
     if (queryText.includes("FROM achievements")) return result([
       {
-        id: ACH_ID, name: "Первый шаг", description: "Начало пути",
+        id: ACH_ID, code: "map_first_item", name: "Первый шаг", description: "Начало пути",
         reward_points: 10, category: "games", icon_path: "assets/achievements/first-look.png",
         is_secret: false, hint: null, sort_order: 1, criteria: JSON.stringify({ thresholds: [1, 5, 10] }),
       },
       {
-        id: SECRET_ID, name: "Тайна", description: "Секрет",
+        id: SECRET_ID, code: "letter_from_nowhere", name: "Тайна", description: "Секрет",
         reward_points: 20, category: "secret", icon_path: null,
         is_secret: true, hint: "Ищи подсказки", sort_order: 2, criteria: "{}",
       },
@@ -254,10 +254,10 @@ test("friend profile returns character, combined balance and visible achievement
   )), "friend balance must use the participant-scoped ledger index");
   assert.equal(response.achievements.length, 2);
   assert.equal(response.achievements[0].unlocked, true);
+  assert.equal(response.achievements[0].code, "map_first_item");
   assert.equal(response.achievements[0].progress, 5);
-  assert.deepEqual(response.achievements[0].thresholds, [1, 5, 10]);
-  assert.equal(response.achievements[1].name, "Секретное достижение");
-  assert.equal(response.achievements[1].description, "Ищи подсказки");
+  assert.equal(response.achievements[1].secret, true);
+  assert.equal(response.achievements[1].code, "letter_from_nowhere");
 });
 
 test("friend profile is not exposed to a participant without a friendship link", async () => {
@@ -323,19 +323,21 @@ test("personal achievements return progress and hide locked secret achievement d
   const achievementId = "00000000-0000-4000-8000-000000000007";
   const secretId = "00000000-0000-4000-8000-000000000008";
   const mock = createMockSql(queryText => {
+    assert.match(queryText, /SELECT a\.id, a\.code, a\.is_secret/);
+    assert.doesNotMatch(queryText, /a\.description|a\.icon_path|a\.criteria/);
     assert.match(queryText, /FROM participant_achievements VIEW idx_participant_achievements_participant_achievement/);
     assert.match(queryText, /LEFT JOIN \(/);
     assert.match(queryText, /FROM achievement_progress WHERE participant_id/);
     return result([
       {
-        id: achievementId, name: "Первые шаги", description: "Начни играть",
+        id: achievementId, code: "map_first_item", name: "Первые шаги", description: "Начни играть",
         reward_points: 10, category: "games", icon_path: "assets/achievements/first.png",
         is_secret: false, hint: null, sort_order: 1,
         criteria: JSON.stringify({ thresholds: [1, 5] }),
         progress: 3, progress_level: 0, earned_level: null,
       },
       {
-        id: secretId, name: "Тайный герой", description: "Скрытый текст",
+        id: secretId, code: "letter_from_nowhere", name: "Тайный герой", description: "Скрытый текст",
         reward_points: 20, category: "secret", icon_path: null,
         is_secret: true, hint: "Попробуй исследовать", sort_order: 2, criteria: "{}",
         progress: 0, progress_level: 0, earned_level: null,
@@ -346,10 +348,10 @@ test("personal achievements return progress and hide locked secret achievement d
   const response = await repository.getOwnAchievements({}, { userId: USER_ID });
   assert.equal(response.achievements.length, 2);
   assert.equal(mock.calls.length, 1);
-  assert.equal(response.achievements[0].name, "Первые шаги");
+  assert.equal(response.achievements[0].code, "map_first_item");
   assert.equal(response.achievements[0].progress, 3);
-  assert.deepEqual(response.achievements[0].thresholds, [1, 5]);
-  assert.equal(response.achievements[1].name, "Секретное достижение");
-  assert.equal(response.achievements[1].description, "Попробуй исследовать");
+  assert.equal(response.achievements[1].name, undefined);
+  assert.equal(response.achievements[1].description, undefined);
   assert.equal(response.achievements[1].secret, true);
+  assert.equal(response.achievements[1].code, "letter_from_nowhere");
 });

@@ -1,4 +1,5 @@
 import { api } from "./api-client.js";
+import { normalizeAchievement } from "./achievement-catalog.js";
 
 (() => {
   "use strict";
@@ -204,7 +205,7 @@ import { api } from "./api-client.js";
     heading.textContent = "Достижения";
     heading.style.cssText = "margin:16px 0 9px;color:#315846;font-size:16px";
     card.appendChild(heading);
-    renderAchievementGrid(card, data.achievements || [], true);
+    renderAchievementGrid(card, (data.achievements || []).map(normalizeAchievement), true);
     out.appendChild(card);
   }
 
@@ -303,7 +304,7 @@ import { api } from "./api-client.js";
     const request = (async () => {
       try {
         const data = await api.myAchievements();
-        renderAchievementGrid(target, data.achievements || [], true);
+        renderAchievementGrid(target, (data.achievements || []).map(normalizeAchievement), true);
       } catch (error) {
         if (!hasPreviousGrid) {
           target.textContent = "Не удалось загрузить достижения. " + (error?.message || "Попробуй позже.");

@@ -332,8 +332,7 @@ export function createYdbSocialRepository(sql) {
     async getOwnAchievements(_input = {}, principal) {
       const userId = requireUser(principal);
       const result = await sql`
-        SELECT a.id, a.name, a.description, a.reward_points, a.category, a.icon_path,
-               a.is_secret, a.hint, a.sort_order, a.criteria,
+        SELECT a.id, a.code, a.is_secret,
                p.progress AS progress,
                p.level AS progress_level,
                earned.level AS earned_level
@@ -355,24 +354,13 @@ export function createYdbSocialRepository(sql) {
       `;
       const achievements = rows(result).map(definition => {
         const id = asId(definition.id);
-        let criteria = definition.criteria ?? "{}";
-        if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
-        if (typeof criteria === "string") {
-          try { criteria = JSON.parse(criteria); } catch { criteria = {}; }
-        }
-        const thresholds = Array.isArray(criteria?.thresholds) && criteria.thresholds.length
-          ? criteria.thresholds : [1];
         const unlocked = definition.earned_level !== null && definition.earned_level !== undefined;
         const secret = definition.is_secret === true && !unlocked;
         return {
-          id, name: secret ? "Секретное достижение" : asText(definition.name),
-          description: secret ? (asText(definition.hint) ?? "Здесь скрыта маленькая тайна.") : (asText(definition.description) ?? ""),
-          icon_path: asText(definition.icon_path),
-          reward_points: Number(definition.reward_points ?? 0),
+          id, code: asText(definition.code),
           secret, unlocked,
           level: Number(definition.earned_level ?? definition.progress_level ?? 0),
           progress: Number(definition.progress ?? 0),
-          thresholds,
         };
       });
       return { success: true, achievements };
@@ -403,8 +391,7 @@ export function createYdbSocialRepository(sql) {
           WHERE participant_id = ${friendId}
         `,
         sql`
-          SELECT id, name, description, reward_points, category, icon_path,
-                 is_secret, hint, sort_order, criteria
+          SELECT id, code, is_secret
           FROM achievements WHERE is_active = ${true}
           ORDER BY sort_order
         `,
@@ -431,25 +418,13 @@ export function createYdbSocialRepository(sql) {
         const id = asId(definition.id);
         const progress = progressById.get(id);
         const earned = earnedById.get(id);
-        let criteria = definition.criteria ?? "{}";
-        if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
-        if (typeof criteria === "string") {
-          try { criteria = JSON.parse(criteria); } catch { criteria = {}; }
-        }
-        const thresholds = Array.isArray(criteria?.thresholds) && criteria.thresholds.length
-          ? criteria.thresholds : [1];
         const unlocked = Boolean(earned);
         const secret = definition.is_secret === true && !unlocked;
         const level = Number(earned?.level ?? progress?.level ?? 0);
         return {
-          id, name: secret ? "Секретное достижение" : asText(definition.name),
-          description: secret ? (asText(definition.hint) ?? "Здесь скрыта маленькая тайна.") : (asText(definition.description) ?? ""),
-          reward_points: Number(definition.reward_points ?? 0),
-          category: asText(definition.category),
-          icon_path: asText(definition.icon_path),
+          id, code: asText(definition.code),
           secret,
-          hint: secret ? "" : (asText(definition.hint) ?? ""),
-          unlocked, level, progress: Number(progress?.progress ?? 0), thresholds,
+          unlocked, level, progress: Number(progress?.progress ?? 0),
         };
       });
 
