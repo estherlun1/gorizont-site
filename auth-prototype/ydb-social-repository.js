@@ -6,21 +6,29 @@ function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
 
 async function mapRequests(sql, requestRows, personColumn) {
-  return Promise.all(requestRows.map(async request => {
-    const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
-    const person = firstRow(await sql`
-      SELECT id, nickname, full_name, avatar_url
-      FROM participants WHERE id = ${uuid(personId)} LIMIT 1
-    `);
-    return {
-      id: asId(request.id), sender_id: asId(request.sender_id),
-      recipient_id: asId(request.recipient_id), created_at: request.created_at,
-      person: person ? {
-        id: asId(person.id), nickname: asText(person.nickname),
-        full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
-      } : null,
-    };
-  }));
+  const mapped = [];
+  // Friend-request lists are capped at 50. Keep profile lookups bounded so a
+  // full page cannot create an unbounded burst against serverless YDB.
+  for (let offset = 0; offset < requestRows.length; offset += 20) {
+    const batch = requestRows.slice(offset, offset + 20);
+    const profiles = await Promise.all(batch.map(async request => {
+      const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
+      const person = firstRow(await sql`
+        SELECT id, nickname, full_name, avatar_url
+        FROM participants WHERE id = ${uuid(personId)} LIMIT 1
+      `);
+      return {
+        id: asId(request.id), sender_id: asId(request.sender_id),
+        recipient_id: asId(request.recipient_id), created_at: request.created_at,
+        person: person ? {
+          id: asId(person.id), nickname: asText(person.nickname),
+          full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
+        } : null,
+      };
+    }));
+    mapped.push(...profiles);
+  }
+  return mapped;
 }
 
 function asId(value) { return value == null ? null : String(value); }
