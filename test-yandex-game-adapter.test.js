@@ -124,3 +124,14 @@ test("secret letter achievement event is connected from the page to the Yandex e
   assert.ok(achievementCatalog.includes('"letter_opened"'));
   assert.ok(economyRepository.includes('"letter_opened"'));
 });
+
+
+test("legacy game reward entry points are Yandex-only and cannot double-submit map hunt", async () => {
+  const dailyRewards = await read("daily-game-rewards.js");
+  const mapRewards = await read("map-hunt-rewards.js");
+  assert.match(dailyRewards, /getYandexGameRewards/);
+  assert.match(dailyRewards, /rewards\.complete\(gameSlug, score, \[\]\)/);
+  assert.doesNotMatch(dailyRewards, /supabase|SUPABASE|esm\.sh\/@supabase/i);
+  assert.doesNotMatch(mapRewards, /addEventListener|supabase|SUPABASE|fetch\(/i);
+  assert.match(rewardModule, /addEventListener\("gorizont:map-hunt-completed"/);
+});
