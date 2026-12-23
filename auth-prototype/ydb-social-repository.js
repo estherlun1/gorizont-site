@@ -331,28 +331,27 @@ export function createYdbSocialRepository(sql) {
 
     async getOwnAchievements(_input = {}, principal) {
       const userId = requireUser(principal);
-      const [definitionsResult, progressResult, earnedResult] = await Promise.all([
-        sql`
-          SELECT id, name, description, reward_points, category, icon_path,
-                 is_secret, hint, sort_order, criteria
-          FROM achievements WHERE is_active = ${true}
-          ORDER BY sort_order
-        `,
-        sql`
-          SELECT achievement_id, progress, level
-          FROM achievement_progress WHERE participant_id = ${userId}
-        `,
-        sql`
-          SELECT achievement_id, level, earned_at
-          FROM participant_achievements VIEW idx_participant_achievements_participant WHERE participant_id = ${userId}
-        `,
-      ]);
-      const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
-      const earnedById = new Map(rows(earnedResult).map(row => [asId(row.achievement_id), row]));
-      const achievements = rows(definitionsResult).map(definition => {
+      const result = await sql`
+        SELECT a.id, a.name, a.description, a.reward_points, a.category, a.icon_path,
+               a.is_secret, a.hint, a.sort_order, a.criteria,
+               p.progress AS progress,
+               p.level AS progress_level,
+               earned.level AS earned_level
+        FROM achievements AS a
+        LEFT JOIN achievement_progress AS p
+          ON p.participant_id = ${userId} AND p.achievement_id = a.id
+        LEFT JOIN (
+          SELECT achievement_id, MAX(level) AS level
+          FROM participant_achievements VIEW idx_participant_achievements_participant
+          WHERE participant_id = ${userId}
+          GROUP BY achievement_id
+        ) AS earned
+          ON earned.achievement_id = a.id
+        WHERE a.is_active = ${true}
+        ORDER BY a.sort_order
+      `;
+      const achievements = rows(result).map(definition => {
         const id = asId(definition.id);
-        const progress = progressById.get(id);
-        const earned = earnedById.get(id);
         let criteria = definition.criteria ?? "{}";
         if (criteria instanceof Uint8Array) criteria = new TextDecoder().decode(criteria);
         if (typeof criteria === "string") {
@@ -360,7 +359,7 @@ export function createYdbSocialRepository(sql) {
         }
         const thresholds = Array.isArray(criteria?.thresholds) && criteria.thresholds.length
           ? criteria.thresholds : [1];
-        const unlocked = Boolean(earned);
+        const unlocked = definition.earned_level !== null && definition.earned_level !== undefined;
         const secret = definition.is_secret === true && !unlocked;
         return {
           id, name: secret ? "Секретное достижение" : asText(definition.name),
@@ -368,8 +367,8 @@ export function createYdbSocialRepository(sql) {
           icon_path: asText(definition.icon_path),
           reward_points: Number(definition.reward_points ?? 0),
           secret, unlocked,
-          level: Number(earned?.level ?? progress?.level ?? 0),
-          progress: Number(progress?.progress ?? 0),
+          level: Number(definition.earned_level ?? definition.progress_level ?? 0),
+          progress: Number(definition.progress ?? 0),
           thresholds,
         };
       });

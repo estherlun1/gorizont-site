@@ -323,35 +323,32 @@ test("personal achievements return progress and hide locked secret achievement d
   const achievementId = "00000000-0000-4000-8000-000000000007";
   const secretId = "00000000-0000-4000-8000-000000000008";
   const mock = createMockSql(queryText => {
-    if (queryText.includes("FROM achievements")) return result([
+    assert.match(queryText, /FROM participant_achievements VIEW idx_participant_achievements_participant/);
+    assert.match(queryText, /LEFT JOIN achievement_progress/);
+    return result([
       {
         id: achievementId, name: "Первые шаги", description: "Начни играть",
         reward_points: 10, category: "games", icon_path: "assets/achievements/first.png",
-        is_secret: false, hint: null, sort_order: 1, criteria: JSON.stringify({ thresholds: [1, 5] }),
+        is_secret: false, hint: null, sort_order: 1,
+        criteria: JSON.stringify({ thresholds: [1, 5] }),
+        progress: 3, progress_level: 0, earned_level: null,
       },
       {
         id: secretId, name: "Тайный герой", description: "Скрытый текст",
         reward_points: 20, category: "secret", icon_path: null,
         is_secret: true, hint: "Попробуй исследовать", sort_order: 2, criteria: "{}",
+        progress: 0, progress_level: 0, earned_level: null,
       },
     ]);
-    if (queryText.includes("FROM achievement_progress")) return result([
-      { achievement_id: achievementId, progress: 3, level: 0 },
-    ]);
-    if (queryText.includes("FROM participant_achievements")) return result([
-      { achievement_id: achievementId, level: 0, earned_at: null },
-    ]);
-    throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
   const response = await repository.getOwnAchievements({}, { userId: USER_ID });
   assert.equal(response.achievements.length, 2);
+  assert.equal(mock.calls.length, 1);
   assert.equal(response.achievements[0].name, "Первые шаги");
   assert.equal(response.achievements[0].progress, 3);
   assert.deepEqual(response.achievements[0].thresholds, [1, 5]);
   assert.equal(response.achievements[1].name, "Секретное достижение");
   assert.equal(response.achievements[1].description, "Попробуй исследовать");
   assert.equal(response.achievements[1].secret, true);
-  assert.ok(mock.calls.some(call => call.queryText.includes(
-    "FROM participant_achievements VIEW idx_participant_achievements_participant")));
 });

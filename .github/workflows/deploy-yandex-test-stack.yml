@@ -31,6 +31,8 @@ on:
       - auth-prototype/rate-limit-core.js
       - auth-prototype/rate-limit-core.test.js
       - auth-prototype/ydb-repository.js
+      - auth-prototype/ydb-social-repository.js
+      - auth-prototype/ydb-social-repository.test.js
       - auth-prototype/ydb-admin-nickname.test.js
       - auth-prototype/ydb-repository.test.js
       - deployment/yandex/api-gateway.openapi.template.yaml
