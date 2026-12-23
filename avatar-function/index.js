@@ -55,6 +55,7 @@ export function createAvatarStorageHandler({
         userId: body.user_id,
         bucket: env.AVATAR_STORAGE_BUCKET,
         publicBaseUrl: env.AVATAR_PUBLIC_BASE_URL,
+        objectPrefix: env.AVATAR_OBJECT_PREFIX ?? "",
       });
       return json(200, {
         success: true,
