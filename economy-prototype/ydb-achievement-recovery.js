@@ -3,6 +3,7 @@ import { EnvironCredentialsProvider } from "@ydbjs/auth/environ";
 import { query } from "@ydbjs/query";
 import { Uuid } from "@ydbjs/value/primitive";
 import { createYdbEconomyRepository } from "./ydb-economy-repository.js";
+import { createYdbSocialRepository } from "../auth-prototype/ydb-social-repository.js";
 
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString ||
@@ -42,6 +43,7 @@ try {
   await driver.ready();
   const sql = query(driver);
   const repository = createYdbEconomyRepository(sql);
+  const socialRepository = createYdbSocialRepository(sql);
 
   const participant = firstRow(await sql`
     SELECT id, status FROM participants WHERE username = ${username} LIMIT 1
@@ -51,6 +53,8 @@ try {
   }
   const participantId = new Uuid(String(participant.id));
   const principal = { userId: String(participant.id) };
+  // Exercise the same YDB query shape as the participant profile achievement tab.
+  const profileAchievements = await socialRepository.getOwnAchievements({}, principal);
 
   const mapGame = firstRow(await sql`
     SELECT id FROM games WHERE slug = ${"map_hunt"} LIMIT 1
@@ -81,6 +85,25 @@ try {
       break;
     }
   }
+
+  const mapAchievement = firstRow(await sql`
+    SELECT id, reward_points FROM achievements
+    WHERE code = ${"map_complete"} AND is_active = true LIMIT 1
+  `);
+  const mapAchievementEarned = mapAchievement ? firstRow(await sql`
+    SELECT level FROM participant_achievements
+    WHERE participant_id = ${participantId}
+      AND achievement_id = ${new Uuid(String(mapAchievement.id))}
+    LIMIT 1
+  `) : null;
+  const mapAchievementLevel = Number(mapAchievementEarned?.level ?? 1);
+  const mapAchievementLedger = firstRow(await sql`
+    SELECT amount, idempotency_key
+    FROM point_transactions
+    WHERE participant_id = ${participantId}
+      AND idempotency_key = ${"achievement:" + String(participantId) + ":map_complete:" + mapAchievementLevel}
+    LIMIT 1
+  `);
 
   let mapRecovery = { status: "skipped", reason: "No exact completed 8/8 result with a matching 20-point reward was found." };
   if (verifiedMapResult) {
@@ -256,7 +279,19 @@ try {
     recovery: "completed",
     database: "gorizont-test",
     participant: username,
+    profile_achievements: {
+      success: profileAchievements.success === true,
+      count: profileAchievements.achievements?.length ?? 0,
+      unlocked_count: profileAchievements.achievements?.filter(item => item.unlocked).length ?? 0,
+    },
     map: mapRecovery,
+    map_achievement_reward: {
+      expected_amount: Number(mapAchievement?.reward_points ?? 0),
+      earned_level: mapAchievementEarned ? Number(mapAchievementEarned.level) : null,
+      ledger_found: Boolean(mapAchievementLedger),
+      ledger_amount: mapAchievementLedger ? Number(mapAchievementLedger.amount) : null,
+      idempotency_key: mapAchievementLedger?.idempotency_key ?? null,
+    },
     stereograms: stereogramRecovery,
     final: {
       map_complete_unlocked: mapUnlocked,
