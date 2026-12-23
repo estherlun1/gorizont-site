@@ -61,9 +61,16 @@ test("all daily-reward games use Yandex only and contain no Supabase fallback", 
   assert.match(difference, /submitDailyReward\('find_difference_'/);
   assert.match(maze, /\.complete\('maze',score,\[\],completionKey\)/);
 });
-test("paid find-differences hints use Yandex economy API only", () => {
+test("paid find-differences hints use Yandex economy API only and guard duplicate requests", () => {
   assert.match(difference, /rewards\.hint\(\s*"find_difference"/);
   assert.doesNotMatch(difference, /supabase|SUPABASE|esm\.sh\/@supabase/i);
+  assert.match(difference, /let hintRequestInFlight = false/);
+  const start = difference.indexOf("async function showNextHint()");
+  const end = difference.indexOf("$('#hint-btn').addEventListener", start);
+  const handler = difference.slice(start, end);
+  assert.match(handler, /if \(hintRequestInFlight\) return/);
+  assert.match(handler, /try \{[\s\S]*await getYandexGameRewards\(\)[\s\S]*rewards\.hint/);
+  assert.match(handler, /finally \{[\s\S]*hintRequestInFlight = false[\s\S]*button\.disabled = false/);
 });
 test("Yandex preview selection is recognized and the loader awaits adapter readiness", async () => {
   const storage = {
