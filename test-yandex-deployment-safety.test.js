@@ -29,7 +29,8 @@ test("test deployment proves the achievement index can be queried before publish
   assert.match(ydbIndexes, /FROM participant_achievements VIEW idx_participant_achievements_participant/);
   assert.match(ydbIndexes, /table query execute --type data --file "\$achievement_probe"/);
 });
-\ntest("test deployment reports the exact required GitHub Actions variable and secrets", () => {
+
+test("test deployment reports the exact required GitHub Actions variable and secrets", () => {
   assert.match(deploy, /Missing GitHub Actions Repository Variable: GORIZONT_TEST_ALLOWED_ORIGIN/);
   assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_RATE_LIMIT_HMAC_KEY/);
   assert.match(deploy, /Missing GitHub Actions Repository Secret: AUTH_CSRF_HMAC_KEY/);
