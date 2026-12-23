@@ -11,6 +11,7 @@ const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
 const [
   index, backpackPage, memoryPage, differencePage, mazePage,
   rewardEntry, rewardModule, backpack, memory, difference, maze, stereograms, characterPage,
+  achievementCatalog, economyRepository,
 ] = await Promise.all([
   read("index.html"),
   read("backpack.html"),
@@ -25,6 +26,8 @@ const [
   read("maze.html"),
   read("stereograms.html"),
   read("character/index.html"),
+  read("achievement-catalog.js"),
+  read("economy-prototype/ydb-economy-repository.js"),
 ]);
 
 test("main and game pages load Yandex reward adapters directly in the Yandex-only test branch", () => {
@@ -121,4 +124,16 @@ test("stereogram page's inline module parses as JavaScript", () => {
     .replace(/^import\s+[^;]+?\s+from\s+["'][^"']+["'];?\s*/gm, "")
     .replace(/^import\s+["'][^"']+["'];?\s*/gm, "");
   assert.doesNotThrow(() => new vm.Script(source, { filename: "stereograms-inline-module.js" }));
+});
+
+
+test("find-differences hotspot rendering uses the declared query-all helper", () => {
+  assert.doesNotMatch(difference, /\\$\\$\\$\\(/, "undefined $$$ selector must not break game initialization");
+  assert.match(difference, /const \\$\\$ = \\(selector\\) => \\[\\.\\.\\.document\\.querySelectorAll\\(selector\\)\\]/);
+});
+
+test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
+  assert.match(index, /GorizontAchievements\\?\\.track\\('letter_opened','letter-opened-once-v1'\\)/);
+  assert.match(achievementCatalog, /makeAchievement\\("letter_from_nowhere"[\\s\\S]*?"letter_opened"/);
+  assert.match(economyRepository, /"letter_opened"/);
 });
