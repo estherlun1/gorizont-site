@@ -115,7 +115,7 @@ import { api } from "./api-client.js";
   }
 
   function achievementIconUrl(iconPath) {
-    const relativePath = String(iconPath || "").replace(/^\\/+/, "");
+    const relativePath = String(iconPath || "").split("/").filter(Boolean).join("/");
     const pagePath = String(window.location.pathname || "");
     const basePath = pagePath.startsWith("/gorizont-site/") ? "/gorizont-site/" : "/";
     return new URL(basePath + relativePath, window.location.origin).href;
