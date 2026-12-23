@@ -2536,12 +2536,29 @@ main {
   ].filter(item => item.el && data[item.key]);
 
 
-  if(localStorage.getItem('gorizont-letter-cycle-version')!=='2'){
-    localStorage.removeItem('gorizont-letter-discovered');
-    localStorage.removeItem('gorizont-visited-counselors');
-    localStorage.setItem('gorizont-letter-cycle-version','2');
+  function readLetterStorage(key,fallback=null){
+    try{
+      const value=window.localStorage.getItem(key);
+      return value===null?fallback:value;
+    }catch(_){return fallback;}
   }
-  const visitedCounselors=new Set(JSON.parse(localStorage.getItem('gorizont-visited-counselors')||'[]'));
+  function writeLetterStorage(key,value){
+    try{window.localStorage.setItem(key,value);return true;}catch(_){return false;}
+  }
+  function removeLetterStorage(key){
+    try{window.localStorage.removeItem(key);return true;}catch(_){return false;}
+  }
+  if(readLetterStorage('gorizont-letter-cycle-version')!=='2'){
+    removeLetterStorage('gorizont-letter-discovered');
+    removeLetterStorage('gorizont-visited-counselors');
+    writeLetterStorage('gorizont-letter-cycle-version','2');
+  }
+  let storedVisited=[];
+  try{
+    const parsed=JSON.parse(readLetterStorage('gorizont-visited-counselors','[]'));
+    if(Array.isArray(parsed))storedVisited=parsed;
+  }catch(_){}
+  const visitedCounselors=new Set(storedVisited);
   const letterTrigger=document.getElementById('mysteryLetterTrigger');
   const letterModal=document.getElementById('mysteryLetterModal');
   const letterText=document.getElementById('mysteryLetterText');
@@ -2581,7 +2598,7 @@ main {
     const notification=document.getElementById('mysteryLetterNotificationImage');
     if(notification)notification.src=letterFrames[0];
     visitedCounselors.clear();
-    localStorage.removeItem('gorizont-visited-counselors');
+    removeLetterStorage('gorizont-visited-counselors');
   }
   async function submitLetterAchievement(){
     const status=document.getElementById('mysteryLetterAchievementStatus');
@@ -2612,7 +2629,7 @@ main {
   function openLetter(){
     if(!letterModal.hidden)return;
     let saved=null;
-    try{saved=JSON.parse(localStorage.getItem('gorizont-participant')||'null');}catch(_){}
+    try{saved=JSON.parse(readLetterStorage('gorizont-participant','null')||'null');}catch(_){}
     const personality=saved?.avatar_config?.personality?.primary||'default';
     letterText.textContent=letterLines[personality]||letterLines.default;
     letterText.hidden=true;
@@ -2652,7 +2669,7 @@ main {
   const portraitKeys={anya:'anya',maxim:'maxim',lera:'lera',ilya:'ilya'};
   function markCounselorVisited(key){
     visitedCounselors.add(key);
-    localStorage.setItem('gorizont-visited-counselors',JSON.stringify([...visitedCounselors]));
+    writeLetterStorage('gorizont-visited-counselors',JSON.stringify([...visitedCounselors]));
     if(visitedCounselors.size>=4)revealLetter();
   }
   stage.addEventListener('click',event=>{
