@@ -882,7 +882,7 @@ export function createYdbEconomyRepository(sql) {
         else balance += amount;
       }
       const transactions = (result?.[0] ?? []).map(row => ({
-        id: String(row.id), amount: Number(row.amount), wallet_type: row.wallet_type,
+        id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
         transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at,
       }));
