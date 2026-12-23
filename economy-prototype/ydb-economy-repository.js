@@ -327,33 +327,39 @@ export function createYdbEconomyRepository(sql) {
       const participantId = requirePrincipal(principal);
       const now = new Date();
       return runSerializable(sql, async (tx) => {
-        const context = firstRow(await tx`
-          SELECT p.status AS participant_status,
-                 p.access_role AS participant_access_role,
-                 staff.role AS staff_role, staff.is_active AS staff_active,
-                 prior.event_type AS prior_event_type
-          FROM participants AS p
-          LEFT JOIN staff_profiles AS staff ON staff.user_id = p.id
-          LEFT JOIN (
-            SELECT participant_id, event_type
-            FROM achievement_event_keys
-            WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
-          ) AS prior ON prior.participant_id = p.id
-          WHERE p.id = ${participantId}
+        const priorEvent = firstRow(await tx`
+          SELECT event_type
+          FROM achievement_event_keys
+          WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
           LIMIT 1
         `);
-        if (context?.prior_event_type) return { unlocked: [], duplicate: true };
-        if (!context || asText(context.participant_status) !== "active") {
+        if (priorEvent?.event_type) return { unlocked: [], duplicate: true };
+
+        // Keep these lookups scalar and index-friendly. YDB's JOIN projection
+        // previously returned an incomplete participant context for this path.
+        const participant = firstRow(await tx`
+          SELECT status, access_role
+          FROM participants
+          WHERE id = ${participantId}
+          LIMIT 1
+        `);
+        if (!participant || asText(participant.status) !== "active") {
           const error = new Error("Participant is not active");
           error.code = "PARTICIPANT_NOT_ACTIVE";
           throw error;
         }
+        const staff = firstRow(await tx`
+          SELECT role, is_active
+          FROM staff_profiles
+          WHERE user_id = ${participantId}
+          LIMIT 1
+        `);
         const access = firstRow(await tx`
           SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
         `);
         const mode = access?.mode ?? "open_all";
-        const privileged = context.staff_active === true && ["admin", "creator"].includes(asText(context.staff_role));
-        assertParticipantGameAccess(mode, asText(context.participant_access_role), privileged);
+        const privileged = staff?.is_active === true && ["admin", "creator"].includes(asText(staff.role));
+        assertParticipantGameAccess(mode, asText(participant.access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
         await tx`
           INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
