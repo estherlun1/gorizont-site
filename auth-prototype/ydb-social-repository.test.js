@@ -153,7 +153,7 @@ test("friend list resolves both sides with joined queries and caps the combined 
   assert.equal(mock.calls.length, 2);
   assert.ok(mock.calls.every(call => call.queryText.includes("INNER JOIN participants")));
   assert.ok(mock.calls.every(call => call.queryText.includes("LIMIT 100")));
-  assert.ok(mock.calls[1].queryText.includes("AS f ON p.id = f.user_low"),
+  assert.match(mock.calls[1].queryText, /AS f\s+INNER JOIN participants AS p ON p\.id = f\.user_low/,
     "the indexed JOIN must use an explicit correlation name as required by YDB");
 
   highSide = true;
