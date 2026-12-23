@@ -115,13 +115,16 @@ test("stereogram page's inline module parses as JavaScript", () => {
 });
 
 
-test("find-differences initializes, marks and hints both hotspot overlays with query-all", () => {
+test("find-differences initializes, marks both overlays and hints with query-all", () => {
   assert.ok(difference.includes("const " + "$" + " = (selector) => document.querySelector(selector)"));
-  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
+  assert.ok(difference.includes("const " + "$" + " = (selector) => [...document.querySelectorAll(selector)]"));
   const layerLoops = difference.match(/\$\$\('\.hotspots'\)\.forEach/g) || [];
-  assert.equal(layerLoops.length, 3, "render, syncFound and hint highlighting must iterate over both image layers");
-  assert.match(difference, /\$\$\('\.hotspots \.spot'\)\.forEach/,
-    "found differences must be marked across both image layers");
+  assert.equal(layerLoops.length, 4, "render, checkSpot, syncFound and hint highlighting must iterate over both image layers");
+  const checkStart = difference.indexOf("function checkSpot(spot)");
+  const checkEnd = difference.indexOf("function syncFound()", checkStart);
+  const checkCode = difference.slice(checkStart, checkEnd);
+  assert.match(checkCode, /\$\$\('\.hotspots'\)\.forEach[\s\S]*\[\.\.\.layer\.children\]\.forEach/,
+    "a difference clicked on either image must be marked on both image overlays using each layer's local index");
   assert.doesNotMatch(difference, /\$\$\$\(/, "no undefined triple-dollar selector may remain");
   assert.doesNotMatch(difference, /^  \$\('\.hotspots'\)\.forEach/gm,
     "single-element query helper must not be used as an array");
