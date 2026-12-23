@@ -124,4 +124,16 @@ test("achievement events retry the same idempotency key and survive a temporary 
   assert.equal(calls.length, 7);
   assert.ok(calls.every(item => item.eventKey === "stable-secret-event-key-0001"));
   assert.equal(localStorage.getItem("gorizont-yandex-achievement-queue-v1"), null);
+
+  // The mystery letter uses its own stable key and must reach the same
+  // authenticated Yandex economy endpoint as game-originated achievements.
+  const letter = await window.GorizontAchievements.track(
+    "letter_opened",
+    "letter-opened-once-v1",
+  );
+  assert.equal(letter.success, true);
+  assert.deepEqual(calls.at(-1), {
+    event: "letter_opened",
+    eventKey: "letter-opened-once-v1",
+  });
 });
