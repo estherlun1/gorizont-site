@@ -169,7 +169,7 @@ import { api } from "./api-client.js";
     retryTimers.set(participantId, timer);
   }
 
-  async function flush(participantId) {
+  async function flush(participantId, { notifyOnFailure = false } = {}) {
     if (activeFlushes.has(participantId)) return;
     const queue = queues.get(participantId);
     if (!queue?.length) return;
@@ -200,9 +200,14 @@ import { api } from "./api-client.js";
           resolveWaiters(participantId, job.key, {
             pending: true, error: String(error?.message || error),
           });
-          showNotice(
-            "Событие достижения сохранено на устройстве и будет отправлено, когда связь с сервером восстановится."
-          );
+          // Background queue recovery runs on page load/visibility/online.
+          // It must never show a spontaneous toast; notify only when the
+          // participant just triggered an achievement in the current session.
+          if (notifyOnFailure) {
+            showNotice(
+              "Событие достижения сохранено на устройстве и будет отправлено, когда связь с сервером восстановится."
+            );
+          }
           if (isRetryable(error)) scheduleRetry(participantId);
           break;
         }
@@ -255,7 +260,7 @@ import { api } from "./api-client.js";
       listeners.push(resolve);
       waiters.set(waiterKey, listeners);
     });
-    void flush(participantId);
+    void flush(participantId, { notifyOnFailure: true });
     return result;
   }
 
