@@ -159,6 +159,68 @@ test("achievement event uses scalar YDB authorization reads and batches progress
     call.queryText.includes("FROM achievements") && call.queryText.includes("JOIN")).length, 0);
 });
 
+test("achievement level progression rewards only the newly reached level", async () => {
+  const ACHIEVEMENT_ID = "00000000-0000-4000-8000-000000000004";
+  const existingEarnedId = "00000000-0000-4000-8000-000000000005";
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM achievement_event_keys") && queryText.includes("WHERE participant_id =")) {
+      return result();
+    }
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
+      return result([{ status: "active", access_role: "participant" }]);
+    }
+    if (queryText.includes("FROM staff_profiles") && queryText.includes("WHERE user_id =")) {
+      return result([]);
+    }
+    if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
+    if (queryText.includes("FROM achievements") && queryText.includes("WHERE is_active =")) {
+      return result([{
+        id: ACHIEVEMENT_ID,
+        code: "backpack_repeat",
+        name: "Собираемся снова",
+        reward_points: 15,
+        criteria: JSON.stringify({
+          event: "backpack_completed",
+          thresholds: [1, 10, 25],
+          rewards: [5, 10, 15],
+        }),
+        icon_path: "assets/achievements/pack-again.png",
+      }]);
+    }
+    if (queryText.includes("FROM achievement_progress") && queryText.includes("WHERE participant_id =")) {
+      return result([{ achievement_id: ACHIEVEMENT_ID, progress: 9, level: 1 }]);
+    }
+    if (queryText.includes("FROM participant_achievements")) {
+      return result([{ id: existingEarnedId, achievement_id: ACHIEVEMENT_ID }]);
+    }
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+
+  const response = await repository.recordAchievementEvent(
+    { event: "backpack_completed", eventKey: "backpack-level-two-event-123" },
+    { userId: PARTICIPANT_ID },
+  );
+
+  assert.equal(response.unlocked.length, 1,
+    "the existing first level must not be announced or rewarded again");
+  assert.equal(response.unlocked[0].level, 2);
+  assert.equal(response.unlocked[0].reward_points, 10);
+  const rewards = mock.calls.filter(call => call.queryText.includes("INSERT INTO point_transactions"));
+  assert.equal(rewards.length, 1);
+  assert.ok(rewards[0].values.some(value =>
+    String(value) === "achievement:" + PARTICIPANT_ID + ":backpack_repeat:2"
+  ));
+  assert.equal(rewards[0].values.some(value =>
+    String(value) === "achievement:" + PARTICIPANT_ID + ":backpack_repeat:1"
+  ), false);
+  const earnedUpserts = mock.calls.filter(call =>
+    call.queryText.includes("UPSERT INTO participant_achievements")
+  );
+  assert.equal(earnedUpserts.length, 1);
+  assert.ok(earnedUpserts[0].values.includes(existingEarnedId));
+});
+
 test("admin award accepts byte-backed YDB role and access mode values", async () => {
   const mock = createMockSql((queryText) => {
     if (queryText.includes("FROM staff_profiles")) {
