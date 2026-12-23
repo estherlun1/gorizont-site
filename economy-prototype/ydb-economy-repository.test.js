@@ -156,6 +156,34 @@ test("achievement event uses scalar YDB authorization reads and batches progress
     call.queryText.includes("LEFT JOIN (") &&
     call.queryText.includes("FROM achievement_progress WHERE participant_id")).length, 1);
 });
+
+test("admin award accepts byte-backed YDB role and access mode values", async () => {
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM staff_profiles")) {
+      return result([{ role: new TextEncoder().encode("admin"), is_active: true }]);
+    }
+    if (queryText.includes("FROM operation_idempotency")) return result();
+    if (queryText.includes("FROM participants")) return result([{ id: PARTICIPANT_ID }]);
+    if (queryText.includes("FROM site_access_settings")) {
+      return result([{ mode: new TextEncoder().encode("winter_test") }]);
+    }
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.awardAdminPoints({
+    participantId: PARTICIPANT_ID,
+    amount: 50,
+    reason: "Тестовое начисление",
+    idempotencyKey: "admin-award-byte-enum-001",
+  }, { userId: ADMIN_ID });
+
+  assert.equal(response.success, true);
+  assert.equal(response.wallet_type, "winter_test");
+  assert.equal(response.amount, 50);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("INSERT INTO point_transactions")).length, 1);
+  assert.equal(mock.calls.filter(call => call.queryText.includes("INSERT INTO operation_idempotency")).length, 1);
+});
+
 test("own wallet balance and recent history are fetched concurrently", async () => {
   let active = 0;
   let peak = 0;
