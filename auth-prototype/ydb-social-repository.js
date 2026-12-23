@@ -386,7 +386,9 @@ export function createYdbSocialRepository(sql) {
         WHERE a.is_active = ${true}
         ORDER BY a.sort_order
       `;
-      const achievements = rows(result).map(definition => {
+      const achievements = rows(result)
+        .filter(definition => !asText(definition.code)?.startsWith("ci_"))
+        .map(definition => {
         const id = asId(definition.id);
         const unlocked = definition.earned_level !== null && definition.earned_level !== undefined;
         const secret = definition.is_secret === true && !unlocked;
@@ -448,7 +450,9 @@ export function createYdbSocialRepository(sql) {
       }
       const progressById = new Map(rows(progressResult).map(row => [asId(row.achievement_id), row]));
       const earnedById = new Map(rows(earnedResult).map(row => [asId(row.achievement_id), row]));
-      const achievements = rows(achievementResult).map(definition => {
+      const achievements = rows(achievementResult)
+        .filter(definition => !asText(definition.code)?.startsWith("ci_"))
+        .map(definition => {
         const id = asId(definition.id);
         const progress = progressById.get(id);
         const earned = earnedById.get(id);
