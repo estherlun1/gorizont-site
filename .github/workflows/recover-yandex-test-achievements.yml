@@ -13,6 +13,8 @@ on:
       - test/yandex-full-site
     paths:
       - "economy-prototype/ydb-achievement-recovery.js"
+      - "economy-prototype/ydb-economy-repository.js"
+      - "economy-prototype/ydb-economy-repository.test.js"
       - ".github/workflows/recover-yandex-test-achievements.yml"
 
 permissions:
@@ -55,6 +57,9 @@ jobs:
           set -euo pipefail
           npm --prefix economy-prototype install --ignore-scripts --no-audit --no-fund
           npm --prefix auth-prototype install --ignore-scripts --no-audit --no-fund
+
+      - name: Verify economy repository before touching YDB data
+        run: node --test economy-prototype/ydb-economy-repository.test.js
 
       - name: Recover only confirmed map and stereogram achievements
         shell: bash
