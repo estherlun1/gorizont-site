@@ -322,14 +322,15 @@ export function createYdbEconomyRepository(sql) {
       const now = new Date();
       return runSerializable(sql, async (tx) => {
         const context = firstRow(await tx`
-          SELECT p.status, p.access_role, access.mode,
+          SELECT p.status, p.access_role,
                  staff.role AS staff_role, staff.is_active AS staff_active,
                  prior.event_type AS prior_event_type
           FROM participants AS p
-          LEFT JOIN site_access_settings AS access ON access.id = ${true}
           LEFT JOIN staff_profiles AS staff ON staff.user_id = p.id
-          LEFT JOIN achievement_event_keys AS prior
-            ON prior.participant_id = p.id AND prior.event_key = ${input.eventKey}
+          LEFT JOIN (
+            SELECT participant_id, event_type
+            FROM achievement_event_keys WHERE event_key = ${input.eventKey}
+          ) AS prior ON prior.participant_id = p.id
           WHERE p.id = ${participantId}
           LIMIT 1
         `);
@@ -339,7 +340,10 @@ export function createYdbEconomyRepository(sql) {
           error.code = "PARTICIPANT_NOT_ACTIVE";
           throw error;
         }
-        const mode = context.mode ?? "open_all";
+        const access = firstRow(await tx`
+          SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+        `);
+        const mode = access?.mode ?? "open_all";
         const privileged = context.staff_active === true && ["admin", "creator"].includes(context.staff_role);
         assertParticipantGameAccess(mode, context.access_role, privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
@@ -357,8 +361,11 @@ export function createYdbEconomyRepository(sql) {
           SELECT a.id, a.code, a.name, a.reward_points, a.criteria, a.icon_path,
                  p.progress AS progress, p.level AS progress_level
           FROM achievements AS a
-          LEFT JOIN achievement_progress AS p
-            ON p.participant_id = ${participantId} AND p.achievement_id = a.id
+          LEFT JOIN (
+            SELECT achievement_id, progress, level
+            FROM achievement_progress WHERE participant_id = ${participantId}
+          ) AS p
+            ON p.achievement_id = a.id
           WHERE a.is_active = true
         `;
         const progressById = new Map((defs?.[0] ?? [])
