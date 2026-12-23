@@ -388,7 +388,7 @@ try {
     username: registration.participant.username,
     temporary_password: issuedReset.temporary_password,
     new_password: afterResetPassword,
-  }, repository, registeredUserId, now);
+  }, repository, now);
   assert.equal(consumedResetPassword.success, true);
   await assert.rejects(changeTemporaryPassword({
     username: registration.participant.username,
