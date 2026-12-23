@@ -4,6 +4,25 @@ import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
+
+async function mapRequests(sql, requestRows, personColumn) {
+  return Promise.all(requestRows.map(async request => {
+    const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
+    const person = firstRow(await sql`
+      SELECT id, nickname, full_name, avatar_url
+      FROM participants WHERE id = ${personId} LIMIT 1
+    `);
+    return {
+      id: asId(request.id), sender_id: asId(request.sender_id),
+      recipient_id: asId(request.recipient_id), created_at: request.created_at,
+      person: person ? {
+        id: asId(person.id), nickname: asText(person.nickname),
+        full_name: asText(person.full_name), avatar_url: asText(person.avatar_url),
+      } : null,
+    };
+  }));
+}
+
 function asId(value) { return value == null ? null : String(value); }
 function asText(value) { return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value); }
 function uuid(value) { return value == null ? null : new Uuid(asId(value)); }
@@ -196,48 +215,27 @@ export function createYdbSocialRepository(sql) {
       const userId = requireUser(principal);
       const direction = input?.direction;
       if (!["incoming", "outgoing"].includes(direction)) fail("Неизвестный тип заявок.", 400);
-      // Join participant details in the same indexed request lookup. The old
-      // implementation performed one extra YDB round trip per request (N+1).
-      // A hard cap keeps the social panel responsive for accounts with long histories.
+      // Keep the indexed request lookup supported by YDB. Resolve at most 50
+      // participant profiles concurrently; an unsupported JOIN must not hide
+      // pending requests from the social panel.
       const requestRows = direction === "incoming"
         ? rows(await sql`
-            SELECT r.id, r.sender_id, r.recipient_id, r.created_at,
-                   p.id AS person_id, p.nickname AS person_nickname,
-                   p.full_name AS person_full_name, p.avatar_url AS person_avatar_url
-            FROM friend_requests AS r
-            INNER JOIN participants AS p ON p.id = r.sender_id
-            WHERE r.recipient_id = ${userId} AND r.status = ${"pending"}
-            ORDER BY r.created_at DESC
-            LIMIT 50
+            SELECT id, sender_id, recipient_id, created_at
+            FROM friend_requests VIEW idx_friend_requests_recipient_status_created
+            WHERE recipient_id = ${userId} AND status = ${"pending"}
+            ORDER BY created_at DESC LIMIT 50
           `)
         : rows(await sql`
-            SELECT r.id, r.sender_id, r.recipient_id, r.created_at,
-                   p.id AS person_id, p.nickname AS person_nickname,
-                   p.full_name AS person_full_name, p.avatar_url AS person_avatar_url
-            FROM friend_requests AS r
-            INNER JOIN participants AS p ON p.id = r.recipient_id
-            WHERE r.sender_id = ${userId} AND r.status = ${"pending"}
-            ORDER BY r.created_at DESC
-            LIMIT 50
+            SELECT id, sender_id, recipient_id, created_at
+            FROM friend_requests VIEW idx_friend_requests_sender_status_created
+            WHERE sender_id = ${userId} AND status = ${"pending"}
+            ORDER BY created_at DESC LIMIT 50
           `);
       return {
         success: true,
-        results: requestRows.map(request => ({
-          id: asId(request.id),
-          sender_id: asId(request.sender_id),
-          recipient_id: asId(request.recipient_id),
-          created_at: request.created_at,
-          person: request.person_id ? {
-            id: asId(request.person_id),
-            nickname: asText(request.person_nickname),
-            full_name: asText(request.person_full_name),
-            avatar_url: asText(request.person_avatar_url),
-          } : null,
-        })),
+        results: await mapRequests(sql, requestRows, direction === "incoming" ? "sender_id" : "recipient_id"),
       };
     },
-
-
 
     async updateNickname(input, principal) {
       const userId = requireUser(principal);
