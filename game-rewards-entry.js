@@ -1,5 +1,5 @@
 import "./yandex-test-mode.js";
-const ready = import("./game-rewards-yandex.js?v=20261222-retry-perf").then(() => {
+const ready = import("./game-rewards-yandex.js?v=20261223-yandex-rewards-v2").then(() => {
   if (!globalThis.GorizontYandexGameRewards) {
     throw new Error("Yandex game reward adapter did not initialize.");
   }
