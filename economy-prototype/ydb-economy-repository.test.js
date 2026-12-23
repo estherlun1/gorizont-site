@@ -85,13 +85,13 @@ test("achievement event reads progress and earned achievements in batches", asyn
   const calls = [];
   const mock = createMockSql((queryText) => {
     if (queryText.includes("FROM participants AS p")) {
-      assert.match(queryText, /LEFT JOIN site_access_settings/);
-      assert.match(queryText, /LEFT JOIN achievement_event_keys/);
+      assert.match(queryText, /FROM achievement_event_keys WHERE event_key/);
       return result([{
         status: "active", access_role: "participant", mode: "open_all",
         staff_role: null, staff_active: null, prior_event_type: null,
       }]);
     }
+    if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
     if (queryText.includes("FROM achievements AS a")) {
       assert.match(queryText, /LEFT JOIN achievement_progress/);
       return result([{
@@ -113,7 +113,7 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
-  assert.equal(mock.calls.length, 8, "one achievement event should use eight YDB statements");
+  assert.equal(mock.calls.length, 9, "one achievement event should use nine YDB statements");
   assert.ok(mock.calls.some(call => call.queryText.includes(
     "FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")));
   assert.equal(mock.calls.filter(call =>
