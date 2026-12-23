@@ -75,7 +75,8 @@ test("Yandex preview selection is recognized and the loader awaits adapter readi
 });
 
 test("Yandex adapter has a bounded contract and rejects malformed treasure-map completions", () => {
-  assert.match(rewardModule, /api\.completeDailyGame/);\n  assert.match(rewardModule, /suppliedIdempotencyKey/);
+  assert.match(rewardModule, /api\.completeDailyGame/);
+  assert.match(rewardModule, /suppliedIdempotencyKey/);
   assert.match(rewardModule, /api\.useGameHint/);
   assert.match(rewardModule, /itemIds\.length !== 8/);
   assert.match(rewardModule, /gorizont:map-hunt-completed/);
