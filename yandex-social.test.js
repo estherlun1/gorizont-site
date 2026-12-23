@@ -45,7 +45,8 @@ test("own achievements use a stable two-column card grid", async () => {
   assert.match(source, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(source, /gorizont-achievement-grid/);
   assert.match(source, /normalizeAchievement/);
-  assert.match(source, /normalizeAchievementList(data.achievements || [])/);
+  assert.match(source, /renderAchievementGrid\(target, normalizeAchievementList\(data\.achievements \|\| \[\]\), true\)/);
+  assert.doesNotMatch(source, /data\.achievements \|\| \[\]\)\.map\(normalizeAchievement\)/);
   assert.doesNotMatch(source, /grid-template-columns:repeat\(auto-fit,minmax\(0,1fr\)\)/);
 });
 
