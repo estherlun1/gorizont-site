@@ -50,6 +50,7 @@ on:
       - economy-prototype/ydb-economy-repository.test.js
       - economy-prototype/ydb-achievement-recovery.js
       - economy-prototype/ydb-achievement-recovery.test.js
+      - scripts/apply-ydb-test-indexes.sh
       - achievement-tracker-entry.js
       - achievement-tracker-yandex.js
       - achievement-tracker-yandex.test.js
