@@ -28,9 +28,13 @@ test("achievement events retry the same idempotency key and survive a temporary 
       refresh_token: "r".repeat(64),
     }),
   });
-  const localStorage = memoryStorage();
+  const localStorage = memoryStorage({
+    "gorizont-participant": JSON.stringify({ id: PARTICIPANT_ID }),
+  });
   const calls = [];
+  let serverParticipantId = PARTICIPANT_ID;
   let failuresRemaining = 6;
+  let authFailuresRemaining = 1;
   let timerId = 0;
   const listeners = new Map();
 
@@ -40,7 +44,11 @@ test("achievement events retry the same idempotency key and survive a temporary 
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("/auth/me")) {
-      return jsonResponse({ user: { participant: { id: PARTICIPANT_ID }, staff: null } });
+      if (authFailuresRemaining > 0) {
+        authFailuresRemaining -= 1;
+        return jsonResponse({ error: "temporary YDB overload" }, 503);
+      }
+      return jsonResponse({ user: { participant: { id: serverParticipantId }, staff: null } });
     }
     if (url.pathname.endsWith("/auth/csrf")) {
       return jsonResponse({ csrf_token: "test-csrf-token-long-enough" });
@@ -94,20 +102,27 @@ test("achievement events retry the same idempotency key and survive a temporary 
     "stable-secret-event-key-0001",
   );
   assert.equal(first.pending, true);
-  assert.equal(calls.length, 6);
-  assert.ok(calls.every(item => item.eventKey === "stable-secret-event-key-0001"));
+  assert.equal(calls.length, 0);
 
   const stored = JSON.parse(localStorage.getItem("gorizont-yandex-achievement-queue-v1"));
   assert.equal(stored[PARTICIPANT_ID].length, 1);
   assert.equal(stored[PARTICIPANT_ID][0].event, "backpack_forbidden_attempt");
 
-  failuresRemaining = 0;
+  await new Promise(resolve => setImmediate(resolve));
+  failuresRemaining = 6;
   const recovered = await window.GorizontAchievements.track(
     "backpack_forbidden_attempt",
     "stable-secret-event-key-0001",
   );
-  assert.equal(recovered.success, true);
+  assert.equal(recovered.pending, true);
+  assert.equal(calls.length, 6);
+  await new Promise(resolve => setImmediate(resolve));
+  failuresRemaining = 0;
+  const completed = await window.GorizontAchievements.track(
+    "backpack_forbidden_attempt", "stable-secret-event-key-0001",
+  );
+  assert.equal(completed.success, true);
   assert.equal(calls.length, 7);
-  assert.equal(calls[6].eventKey, "stable-secret-event-key-0001");
+  assert.ok(calls.every(item => item.eventKey === "stable-secret-event-key-0001"));
   assert.equal(localStorage.getItem("gorizont-yandex-achievement-queue-v1"), null);
 });

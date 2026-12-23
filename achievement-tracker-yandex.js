@@ -57,6 +57,15 @@ import { api } from "./api-client.js";
     return typeof id === "string" && id.length >= 36 ? id : null;
   }
 
+  function storedParticipantId() {
+    try {
+      const participant = JSON.parse(window.localStorage?.getItem("gorizont-participant") || "null");
+      return currentParticipantId({ participant });
+    } catch {
+      return null;
+    }
+  }
+
   async function resolveParticipantId() {
     const cachedUser = api.getCurrentUser();
     const cachedId = currentParticipantId(cachedUser);
@@ -211,11 +220,17 @@ import { api } from "./api-client.js";
   async function track(event, eventKey) {
     if (!event) return { skipped: true };
     let participantId;
-    try {
-      participantId = await resolveParticipantId();
-    } catch (error) {
-      showNotice("Не удалось проверить вход. Повтори действие после восстановления связи, чтобы сохранить достижение.");
-      return { error: String(error?.message || error), pending: false };
+    // A game page may start with no in-memory API user. The stored profile is
+    // only a durable queue namespace; flush() still confirms the API session
+    // with /auth/me before any event can be sent.
+    participantId = currentParticipantId(api.getCurrentUser()) || storedParticipantId();
+    if (!participantId) {
+      try {
+        participantId = await resolveParticipantId();
+      } catch (error) {
+        showNotice("Не удалось проверить вход. Повтори действие после восстановления связи, чтобы сохранить достижение.");
+        return { error: String(error?.message || error), pending: false };
+      }
     }
     if (!participantId) {
       showNotice("Чтобы сохранить достижение, сначала войди в аккаунт участника.");
