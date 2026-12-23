@@ -10,7 +10,7 @@ async function mapRequests(sql, requestRows, personColumn) {
     const personId = personColumn === "sender_id" ? request.sender_id : request.recipient_id;
     const person = firstRow(await sql`
       SELECT id, nickname, full_name, avatar_url
-      FROM participants WHERE id = ${personId} LIMIT 1
+      FROM participants WHERE id = ${uuid(personId)} LIMIT 1
     `);
     return {
       id: asId(request.id), sender_id: asId(request.sender_id),
