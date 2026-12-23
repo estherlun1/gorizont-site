@@ -1,0 +1,74 @@
+name: Audit YDB secret letter achievement (read-only)
+
+on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - ".github/workflows/audit-ydb-letter-achievement.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ydb-letter-achievement-readonly
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Inspect letter achievement and recorded events without writes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"; fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+      - name: Query letter achievement and event counts (read-only)
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT code, is_active, criteria FROM achievements WHERE code = "letter_from_nowhere";' \
+            | tee "$RUNNER_TEMP/letter-achievement.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS letter_event_count FROM achievement_events WHERE event_type = "letter_opened";' \
+            | tee -a "$RUNNER_TEMP/letter-achievement.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS letter_event_key_count FROM achievement_event_keys WHERE event_type = "letter_opened";' \
+            | tee -a "$RUNNER_TEMP/letter-achievement.txt"
+          {
+            echo "## Secret letter achievement audit"
+            echo
+            echo "Read-only SELECT against gorizont-test. No rows were changed."
+            echo
+            cat "$RUNNER_TEMP/letter-achievement.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
