@@ -60,7 +60,14 @@ test("achievement events retry the same idempotency key and survive a temporary 
         failuresRemaining -= 1;
         return jsonResponse({ error: "temporary YDB overload" }, 503);
       }
-      return jsonResponse({ success: true, unlocked: [] });
+      const unlocked = body.event === "letter_opened" ? [{
+        code: "letter_from_nowhere",
+        name: "Письмо из ниоткуда",
+        icon_path: "assets/achievements/letter-from-nowhere.png",
+        reward_points: 0,
+        level: 1,
+      }] : [];
+      return jsonResponse({ success: true, unlocked });
     }
     return jsonResponse({ error: "unexpected test route: " + url.pathname }, 404);
   };
@@ -68,10 +75,10 @@ test("achievement events retry the same idempotency key and survive a temporary 
   globalThis.window = {
     localStorage,
     crypto: { randomUUID: () => "stable-test-generated-key" },
-    location: { origin: "https://camp.example" },
+    location: { origin: "https://camp.example", pathname: "/gorizont-site/" },
     setTimeout(callback, delay) {
       const id = ++timerId;
-      if (delay < 30_000) queueMicrotask(callback);
+      if (delay < 7_500) queueMicrotask(callback);
       return id;
     },
     clearTimeout() {},
@@ -80,19 +87,46 @@ test("achievement events retry the same idempotency key and survive a temporary 
     },
     dispatchEvent() {},
   };
+  const createdElements = [];
+  const bodyChildren = [];
+  function createElement(tagName) {
+    const element = {
+      tagName,
+      style: {},
+      attributes: {},
+      children: [],
+      setAttribute(name, value) { this.attributes[name] = value; },
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      append(...children) { children.forEach(child => this.appendChild(child)); },
+      prepend(child) {
+        child.parentNode = this;
+        this.children.unshift(child);
+      },
+      remove() {
+        this.removed = true;
+        if (this.parentNode) {
+          this.parentNode.children = this.parentNode.children.filter(child => child !== this);
+        }
+      },
+      get allText() {
+        return String(this.textContent || "") + this.children.map(child => child.allText || child.textContent || "").join("");
+      },
+    };
+    createdElements.push(element);
+    return element;
+  }
   globalThis.document = {
-    body: { append() {} },
+    body: {
+      append(...children) { bodyChildren.push(...children); },
+      appendChild(child) { bodyChildren.push(child); child.parentNode = this; return child; },
+    },
     visibilityState: "hidden",
     addEventListener() {},
-    createElement() {
-      return {
-        style: {},
-        setAttribute() {},
-        append() {},
-        remove() {},
-        prepend() {},
-      };
-    },
+    createElement,
   };
 
   await import("./achievement-tracker-yandex.js?durable-retry-test");
@@ -136,4 +170,14 @@ test("achievement events retry the same idempotency key and survive a temporary 
     event: "letter_opened",
     eventKey: "letter-opened-once-v1",
   });
+  const toastStack = createdElements.find(item => item.className === "gorizont-achievement-toast-stack");
+  assert.ok(toastStack, "achievement unlocks must create a persistent bottom-right toast stack");
+  assert.match(toastStack.style.cssText, /z-index:100300/,
+    "unlock toast must appear above the letter modal");
+  const toast = createdElements.find(item => item.className === "gorizont-achievement-toast");
+  assert.ok(toast, "a newly unlocked achievement must show a visible toast");
+  assert.match(toast.allText, /Достижение получено!/);
+  assert.match(toast.allText, /Письмо из ниоткуда/);
+  assert.doesNotMatch(toast.allText, /0 горизонтиков/,
+    "the unlock celebration must not wait for or depend on wallet credit");
 });
