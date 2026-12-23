@@ -153,6 +153,32 @@ test("maze results stay available when browser storage is blocked", () => {
   assert.equal(context.recoveryPending, false);
 });
 
+test("secret-letter storage helpers do not break the main page when browser storage is blocked", () => {
+  const helperStart = index.indexOf("function readLetterStorage");
+  const helperEnd = index.indexOf("let storedVisited", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "expected guarded secret-letter storage helpers");
+  const helperSource = index.slice(helperStart, helperEnd);
+  const blockedWindow = {};
+  Object.defineProperty(blockedWindow, "localStorage", {
+    get() { throw new Error("Storage access is blocked"); },
+  });
+  const context = vm.createContext({ window: blockedWindow });
+  vm.runInContext(
+    helperSource + `
+      if (readLetterStorage("gorizont-letter-cycle-version") !== "2") {
+        removeLetterStorage("gorizont-letter-discovered");
+        removeLetterStorage("gorizont-visited-counselors");
+        writeLetterStorage("gorizont-letter-cycle-version", "2");
+      }
+      this.savedVersion = readLetterStorage("gorizont-letter-cycle-version");
+      this.visited = JSON.parse(readLetterStorage("gorizont-visited-counselors", "[]"));
+    `,
+    context,
+  );
+  assert.equal(context.savedVersion, null);
+  assert.deepEqual(Array.from(context.visited), []);
+});
+
 test("secret letter loads the Yandex tracker and visibly reports achievement delivery", () => {
   assert.match(index, /async function submitLetterAchievement\(\)/);
   assert.match(index, /await import\(moduleUrl\)/);
