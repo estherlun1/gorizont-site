@@ -121,15 +121,17 @@ test("achievement event uses scalar YDB authorization reads and batches progress
       return result([]);
     }
     if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
-    if (queryText.includes("FROM achievements AS a")) {
-      assert.match(queryText, /LEFT JOIN \(/);
-      assert.match(queryText, /FROM achievement_progress WHERE participant_id/);
+    if (queryText.includes("FROM achievements") && queryText.includes("WHERE is_active =")) {
+      assert.doesNotMatch(queryText, /JOIN/);
       return result([{
         id: ACHIEVEMENT_ID, code: "first_backpack", name: "Первый рюкзак",
         reward_points: 15,
         criteria: JSON.stringify({ event: "backpack_completed", thresholds: [1], rewards: [15] }),
-        icon_path: "assets/achievements/pack-again.png", progress: 0, progress_level: 0,
+        icon_path: "assets/achievements/pack-again.png",
       }]);
+    }
+    if (queryText.includes("FROM achievement_progress") && queryText.includes("WHERE participant_id =")) {
+      return result();
     }
     if (queryText.includes("FROM participant_achievements")) return result();
     return result();
@@ -143,7 +145,7 @@ test("achievement event uses scalar YDB authorization reads and batches progress
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
-  assert.equal(mock.calls.length, 11, "scalar authorization reads must not be combined into a fragile JOIN");
+  assert.equal(mock.calls.length, 12, "scalar authorization and progress reads must not depend on YDB JOIN projection");
   assert.ok(mock.calls.some(call =>
     call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")));
   assert.ok(mock.calls.some(call =>
@@ -151,10 +153,10 @@ test("achievement event uses scalar YDB authorization reads and batches progress
   assert.ok(mock.calls.some(call => call.queryText.includes(
     "FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")));
   assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("FROM achievement_progress")).length, 1);
+    call.queryText.includes("FROM achievement_progress") &&
+    call.queryText.includes("WHERE participant_id =")).length, 1);
   assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("LEFT JOIN (") &&
-    call.queryText.includes("FROM achievement_progress WHERE participant_id")).length, 1);
+    call.queryText.includes("FROM achievements") && call.queryText.includes("JOIN")).length, 0);
 });
 
 test("admin award accepts byte-backed YDB role and access mode values", async () => {
