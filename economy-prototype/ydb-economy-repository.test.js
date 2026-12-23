@@ -218,7 +218,7 @@ test("achievement level progression rewards only the newly reached level", async
     call.queryText.includes("UPSERT INTO participant_achievements")
   );
   assert.equal(earnedUpserts.length, 1);
-  assert.ok(earnedUpserts[0].values.includes(existingEarnedId));
+  assert.ok(earnedUpserts[0].values.some(value => String(value) === existingEarnedId));
 });
 
 test("admin award accepts byte-backed YDB role and access mode values", async () => {
