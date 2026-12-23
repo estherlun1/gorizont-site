@@ -56,6 +56,39 @@ try {
   // Exercise the same YDB query shape as the participant profile achievement tab.
   const profileAchievements = await socialRepository.getOwnAchievements({}, principal);
 
+  // The participant reported opening the secret letter, but the read-only
+  // audit found no letter_opened event or idempotency key. Repair only this
+  // one confirmed action, using the exact stable key used by index.html.
+  const letterWasUnlocked = await isUnlocked(sql, participantId, "letter_from_nowhere");
+  const letterEventKey = "letter-opened-once-v1";
+  const existingLetterEvent = firstRow(await sql`
+    SELECT event_key FROM achievement_event_keys
+    WHERE participant_id = ${participantId} AND event_key = ${letterEventKey}
+    LIMIT 1
+  `);
+  let letterRecovery;
+  if (letterWasUnlocked) {
+    letterRecovery = { status: "already_unlocked", achievement_unlocked: true, extra_reward_issued: false };
+  } else if (existingLetterEvent) {
+    letterRecovery = {
+      status: "event_already_recorded",
+      achievement_unlocked: await isUnlocked(sql, participantId, "letter_from_nowhere"),
+      extra_reward_issued: false,
+    };
+  } else {
+    const response = await repository.recordAchievementEvent({
+      event: "letter_opened",
+      eventKey: letterEventKey,
+    }, principal);
+    const afterUnlocked = await isUnlocked(sql, participantId, "letter_from_nowhere");
+    letterRecovery = {
+      status: afterUnlocked ? "recovered" : "progress_recorded_not_unlocked",
+      unlocked: (response.unlocked ?? []).map(item => item.code),
+      achievement_unlocked: afterUnlocked,
+      extra_reward_issued: false,
+    };
+  }
+
   const mapGame = firstRow(await sql`
     SELECT id FROM games WHERE slug = ${"map_hunt"} LIMIT 1
   `);
@@ -284,6 +317,7 @@ try {
       count: profileAchievements.achievements?.length ?? 0,
       unlocked_count: profileAchievements.achievements?.filter(item => item.unlocked).length ?? 0,
     },
+    letter: letterRecovery,
     map: mapRecovery,
     map_achievement_reward: {
       expected_amount: Number(mapAchievement?.reward_points ?? 0),
