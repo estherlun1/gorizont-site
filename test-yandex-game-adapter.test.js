@@ -136,6 +136,23 @@ test("find-differences initializes, marks both overlays and hints with query-all
   assert.doesNotMatch(difference, /^  \$\('\.hotspots'\)\.forEach/gm,
     "single-element query helper must not be used as an array");
 });
+test("maze results stay available when browser storage is blocked", () => {
+  const helperStart = maze.indexOf("const MAZE_RECOVERY_STORAGE_KEY");
+  const finishStart = maze.indexOf("function finish(win)", helperStart);
+  assert.ok(helperStart >= 0 && finishStart > helperStart, "expected guarded maze storage helpers");
+  const helperSource = maze.slice(helperStart, finishStart);
+  const blockedWindow = {};
+  Object.defineProperty(blockedWindow, "localStorage", {
+    get() { throw new Error("Storage access is blocked"); },
+  });
+  const context = vm.createContext({ window: blockedWindow });
+  vm.runInContext(
+    helperSource + "\nthis.recoveryPending = consumeMazeRecoveryFlag(); markMazeRecoveryFlag();",
+    context,
+  );
+  assert.equal(context.recoveryPending, false);
+});
+
 test("secret letter loads the Yandex tracker and visibly reports achievement delivery", () => {
   assert.match(index, /async function submitLetterAchievement\(\)/);
   assert.match(index, /await import\(moduleUrl\)/);
