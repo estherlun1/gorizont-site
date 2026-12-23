@@ -32,6 +32,12 @@ function defaultBaseUrl() {
   return globalThis.GORIZONT_API_BASE_URL ?? DEFAULT_BASE_URL;
 }
 
+function resolveSessionStorage(candidate) {
+  if (candidate !== undefined) return candidate;
+  try { return globalThis.sessionStorage; }
+  catch { return null; }
+}
+
 function requireConfiguredBase(base) {
   if (!base) {
     throw new Error(globalThis.GORIZONT_API_CONFIG_ERROR ||
@@ -59,10 +65,11 @@ export function createApiClient({
   fetchImpl = globalThis.fetch,
   onAuthChange = null,
   testSessionMode = globalThis.GORIZONT_YANDEX_TEST_MODE === true,
-  storage = globalThis.sessionStorage,
+  storage: suppliedStorage,
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
 
+  const storage = resolveSessionStorage(suppliedStorage);
   const base = normalizeBaseUrl(baseUrl);
   let csrfToken = null;
   let refreshPromise = null;
