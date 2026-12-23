@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - "character/index.html"
       - "api-client.js"
