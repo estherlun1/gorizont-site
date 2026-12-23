@@ -1,4 +1,5 @@
 name: Audit YDB secret letter achievement (read-only)
+# Re-run whenever the letter event wiring or its server-side achievement contract changes.
 
 on:
   push:
@@ -6,6 +7,11 @@ on:
       - test/yandex-full-site
     paths:
       - ".github/workflows/audit-ydb-letter-achievement.yml"
+      - "index.html"
+      - "achievement-tracker-entry.js"
+      - "achievement-tracker-yandex.js"
+      - "economy-prototype/ydb-economy-repository.js"
+      - "achievement-catalog.js"
   workflow_dispatch:
 
 permissions:
