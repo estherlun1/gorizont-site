@@ -8,6 +8,7 @@ on:
     paths:
       - "avatar-function/**"
       - "auth-prototype/avatar-storage.js"
+      - "auth-prototype/avatar-storage.test.js"
       - "auth-prototype/avatar-function-client.js"
       - "auth-prototype/avatar-function-client.test.js"
       - "auth-prototype/ydb-app-session-repository.js"
