@@ -142,7 +142,7 @@ test("friend list reads both indexed directions and loads profiles in bounded ba
     if (queryText.includes("FROM participant_friends") && queryText.includes("WHERE user_low =")) {
       return highSide ? result() : result([{ participant_id: FRIEND_ID, created_at: new Date() }]);
     }
-    if (queryText.includes("FROM participants WHERE id =")) {
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
       assert.ok(values[0] instanceof Uuid);
       return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
     }
