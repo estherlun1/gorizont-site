@@ -173,11 +173,12 @@ export function createYdbNotificationsRepository(sql) {
     async markAllNotificationsRead(_input = {}, principal) {
       const userId = userIdOf(principal);
       return runTransaction(sql, async tx => {
-        const unreadRows = rows(await tx`
-          SELECT id FROM notifications VIEW idx_notifications_user_created
+        const unreadCount = Number(firstRow(await tx`
+          SELECT COUNT(*) AS unread_count
+          FROM notifications VIEW idx_notifications_user_created
           WHERE user_id = ${userId} AND read_at IS NULL
-        `);
-        if (unreadRows.length) {
+        `)?.unread_count ?? 0);
+        if (unreadCount > 0) {
           const readAt = new Date();
           await tx`
             $to_update = (
@@ -188,7 +189,7 @@ export function createYdbNotificationsRepository(sql) {
             UPDATE notifications ON SELECT * FROM $to_update;
           `;
         }
-        return { success: true, updated_count: unreadRows.length };
+        return { success: true, updated_count: unreadCount };
       });
     },
 
