@@ -104,3 +104,47 @@ test("explicit Supabase selection clears only tab-scoped Yandex preview values",
   assert.equal(target.GORIZONT_API_BASE_URL, undefined);
   assert.equal(target.GORIZONT_API_CONFIG_ERROR, undefined);
 });
+
+
+test("Yandex preview still initializes when session storage is unavailable", () => {
+  const target = {};
+  const result = initializeYandexApiConfig({
+    locationLike: {
+      origin: PAGE,
+      search: "?auth_backend=yandex&api_base=" + encodeURIComponent(GATEWAY),
+    },
+    storage: null,
+    target,
+  });
+  assert.equal(result.preview, true);
+  assert.equal(result.baseUrl, GATEWAY);
+  assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
+});
+
+test("Yandex preview tolerates storage methods that throw", () => {
+  const brokenStorage = {
+    getItem() { throw new Error("storage blocked"); },
+    setItem() { throw new Error("storage blocked"); },
+    removeItem() { throw new Error("storage blocked"); },
+  };
+  const target = { GORIZONT_YANDEX_TEST_MODE: true };
+  const result = initializeYandexApiConfig({
+    locationLike: { origin: PAGE, search: "" },
+    storage: brokenStorage,
+    target,
+  });
+  assert.equal(result.preview, true);
+  assert.equal(result.baseUrl, "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1");
+  assert.equal(target.GORIZONT_API_BASE_URL, result.baseUrl);
+});
+
+test("remembered Yandex preview can use global API config if storage is blocked", () => {
+  const target = { GORIZONT_API_BASE_URL: GATEWAY };
+  const result = initializeYandexApiConfig({
+    locationLike: { origin: PAGE, search: "?auth_backend=yandex" },
+    storage: null,
+    target,
+  });
+  assert.equal(result.preview, true);
+  assert.equal(result.baseUrl, GATEWAY);
+});
