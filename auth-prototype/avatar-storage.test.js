@@ -40,6 +40,14 @@ test("creates one stable object key scoped to the authenticated participant UUID
   assert.throws(() => createAvatarObjectKey("../other-user"), { statusCode: 500 });
 });
 
+test("isolates test avatar objects under a validated storage prefix", () => {
+  const expected = `gorizont-test/participant-avatars/${USER_ID}/${AVATAR_OBJECT_FILENAME}`;
+  assert.equal(createAvatarObjectKey(USER_ID, "gorizont-test"), expected);
+  assert.equal(createAvatarObjectKey(USER_ID, "/gorizont-test/"), expected);
+  assert.throws(() => createAvatarObjectKey(USER_ID, "../production"), { statusCode: 400 });
+  assert.throws(() => createAvatarObjectKey(USER_ID, "gorizont-test/../../production"), { statusCode: 400 });
+});
+
 test("replacing an avatar overwrites the same object with PUT and never requires DELETE", async () => {
   const requests = [];
   const common = {
@@ -55,10 +63,12 @@ test("replacing an avatar overwrites the same object with PUT and never requires
 
   const first = await uploadAvatarToObjectStorage({
     ...common,
+    objectPrefix: "gorizont-test",
     event: event(webp(16, 1)),
   });
   const second = await uploadAvatarToObjectStorage({
     ...common,
+    objectPrefix: "gorizont-test",
     event: event(webp(16, 2)),
   });
 
@@ -69,7 +79,7 @@ test("replacing an avatar overwrites the same object with PUT and never requires
   assert.equal(first.avatar_url, second.avatar_url);
   assert.equal(
     first.object_key,
-    `participant-avatars/${USER_ID}/${AVATAR_OBJECT_FILENAME}`,
+    `gorizont-test/participant-avatars/${USER_ID}/${AVATAR_OBJECT_FILENAME}`,
   );
   for (const request of requests) {
     assert.equal(request.options.headers.Authorization, "Bearer test-iam-token");
