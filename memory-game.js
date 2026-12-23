@@ -1,38 +1,15 @@
-import { getYandexGameRewards, isYandexPreviewSelected } from "./yandex-game-rewards-client.js";
+import { getYandexGameRewards } from "./yandex-game-rewards-client.js";
 (() => {
 "use strict";
-const SUPABASE_URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-let supabasePromise = null;
-async function getSupabase() {
- if (!supabasePromise) {
-  supabasePromise = import("https://esm.sh/@supabase/supabase-js@2").then(({ createClient }) =>
-   createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "gorizont-auth-session" }
-   })
-  );
- }
- return supabasePromise;
-}
 async function submitDailyReward(gameSlug, score, statusElement) {
  try {
-  if (isYandexPreviewSelected()) {
-   const rewards = await getYandexGameRewards();
-   const result = await rewards.complete(gameSlug, score, []);
-   statusElement.textContent = rewards.resultMessage(result);
-   return;
-  }
-  const supabase = await getSupabase();
-  const {data:{session}} = await supabase.auth.getSession();
-  if(!session?.access_token){statusElement.textContent="Войди в аккаунт, чтобы получить горизонтики.";return;}
-  const response=await fetch(SUPABASE_URL+"/functions/v1/complete-daily-game",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+session.access_token},body:JSON.stringify({game_slug:gameSlug,score,idempotency_key:crypto.randomUUID()})});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.error||"Не удалось подтвердить результат");
-  if(result.status==="awarded")statusElement.textContent="Начислено "+result.points_awarded+" горизонтиков!";
-  else if(result.status==="daily_limit")statusElement.textContent="Ты уже получил(а) награду за эту игру сегодня.";
-  else if(result.status==="duplicate_request")statusElement.textContent=result.points_awarded>0?"Награда уже начислена: "+result.points_awarded+" горизонтиков.":"Результат уже был отправлен.";
-  else statusElement.textContent="Результат принят.";
- } catch(error) { console.error("Daily reward:",error);statusElement.textContent="Не удалось начислить горизонтики. Проверь подключение и попробуй ещё раз."; }
+  const rewards = await getYandexGameRewards();
+  const result = await rewards.complete(gameSlug, score, []);
+  statusElement.textContent = rewards.resultMessage(result);
+ } catch(error) {
+  console.error("Yandex daily reward:", error);
+  statusElement.textContent = error.message || "Не удалось начислить горизонтики. Проверь подключение и попробуй ещё раз.";
+ }
 }
 
 const SCENES = [
