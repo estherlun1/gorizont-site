@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - "auth-entry.js"
       - "auth-ui-yandex.js"
@@ -26,7 +27,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: ${{ github.ref_name }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
