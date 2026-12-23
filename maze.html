@@ -268,9 +268,27 @@ async function submitMazeResult(){
   if(message)message.textContent=error.message||'Лабиринт пройден, но не удалось отправить результат. Проверь подключение и попробуй позже.';
  }finally{rewardRequestStarted=false;}
 }
+const MAZE_RECOVERY_STORAGE_KEY = 'gorizont-maze-pending-recovery';
+function consumeMazeRecoveryFlag() {
+  try {
+    const storage = window.localStorage;
+    const pending = storage?.getItem(MAZE_RECOVERY_STORAGE_KEY) === '1';
+    if (pending) storage.removeItem(MAZE_RECOVERY_STORAGE_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+function markMazeRecoveryFlag() {
+  try {
+    window.localStorage?.setItem(MAZE_RECOVERY_STORAGE_KEY, '1');
+  } catch {
+    // Recovery tracking is optional; a storage restriction must not break the game.
+  }
+}
 function finish(win){
  if(!active)return;
- if(win){window.GorizontAchievements?.track('maze_won');if(score===10)window.GorizontAchievements?.track('maze_all_stars');if(mazeTrapHits===0)window.GorizontAchievements?.track('maze_no_traps');if(lives===1)window.GorizontAchievements?.track('maze_one_life');if(localStorage.getItem('gorizont-maze-pending-recovery')==='1'){window.GorizontAchievements?.track('maze_recovery');localStorage.removeItem('gorizont-maze-pending-recovery');}}else{window.GorizontAchievements?.track('maze_failed');localStorage.setItem('gorizont-maze-pending-recovery','1');}
+ if(win){window.GorizontAchievements?.track('maze_won');if(score===10)window.GorizontAchievements?.track('maze_all_stars');if(mazeTrapHits===0)window.GorizontAchievements?.track('maze_no_traps');if(lives===1)window.GorizontAchievements?.track('maze_one_life');if(consumeMazeRecoveryFlag())window.GorizontAchievements?.track('maze_recovery');}else{window.GorizontAchievements?.track('maze_failed');markMazeRecoveryFlag();}
  if(win)sfx('finish');
  active=false;panel.style.display='grid';
  $('#card').innerHTML=win?`<h1>Выход найден!</h1><p>Ты собрал(а) <b>${score} из 10</b> звёзд.</p><p id="reward-message"><b>Проверяем прохождение и начисляем горизонтики…</b></p><p>Время: ${String(secs/60|0).padStart(2,'0')}:${String(secs%60|0).padStart(2,'0')}</p><button id="again">Новый лабиринт</button>`:`<h1>Попробуем ещё раз?</h1><p>Ловушки оказались хитрее. Новый лабиринт уже ждёт!</p><button id="again">Попробовать снова</button>`;
