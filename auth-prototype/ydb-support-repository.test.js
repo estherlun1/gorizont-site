@@ -203,7 +203,7 @@ test("bug report persists before admin notification and push outbox in separate 
 });
 
 
-test("admin support list batches participant and reply reads instead of N+1 queries", async () => {
+test("admin support list uses scalar UUID reads accepted by the YDB driver", async () => {
   const requestIds = [
     "00000000-0000-4000-8000-000000000011",
     "00000000-0000-4000-8000-000000000012",
@@ -225,16 +225,18 @@ test("admin support list batches participant and reply reads instead of N+1 quer
         { id: new Uuid(requestIds[1]), participant_id: new Uuid(participantIds[1]), category: "question", topic: "Question two", description: "Description two", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
       ]];
     }
-    if (queryText.includes("FROM participants") && queryText.includes(" IN ")) {
-      return [[
-        { id: new Uuid(participantIds[0]), full_name: "Test One", nickname: "one", username: "test-one" },
-        { id: new Uuid(participantIds[1]), full_name: "Test Two", nickname: "two", username: "test-two" },
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =") && queryText.includes("LIMIT 1")) {
+      const id = String(values[0]);
+      const index = participantIds.indexOf(id);
+      return index < 0 ? [[]] : [[
+        { id: new Uuid(id), full_name: index ? "Test Two" : "Test One", nickname: index ? "two" : "one", username: index ? "test-two" : "test-one" },
       ]];
     }
-    if (queryText.includes("FROM developer_request_replies") && queryText.includes(" IN ")) {
-      return [[
+    if (queryText.includes("FROM developer_request_replies") && queryText.includes("WHERE request_id =")) {
+      const id = String(values[0]);
+      return id === requestIds[0] ? [[
         { id: new Uuid("00000000-0000-4000-8000-000000000031"), request_id: new Uuid(requestIds[0]), author_id: new Uuid(USER_ID), author_role: "admin", message: "Reply", created_at: new Date() },
-      ]];
+      ]] : [[]];
     }
     throw new Error("Unexpected query: " + queryText);
   };
@@ -246,12 +248,10 @@ test("admin support list batches participant and reply reads instead of N+1 quer
   assert.equal(result.requests.length, 2);
   assert.equal(result.participants.length, 2);
   assert.equal(result.replies.length, 1);
-  assert.equal(calls.filter(call => call.queryText.includes("FROM participants")).length, 1);
-  assert.equal(calls.filter(call => call.queryText.includes("FROM developer_request_replies")).length, 1);
-  assert.ok(calls.some(call => call.queryText.includes("FROM participants") && call.queryText.includes(" IN ")));
-  assert.ok(calls.some(call => call.queryText.includes("FROM developer_request_replies") && call.queryText.includes(" IN ")));
+  assert.equal(calls.filter(call => call.queryText.includes("FROM participants")).length, 2);
+  assert.equal(calls.filter(call => call.queryText.includes("FROM developer_request_replies")).length, 2);
+  assert.ok(calls.every(call => !call.queryText.includes(" IN ")));
 });
-
 
 test("daily support-count index read runs outside the serializable write transaction", async () => {
   const events = [];
