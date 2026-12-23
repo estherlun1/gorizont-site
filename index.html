@@ -2603,7 +2603,7 @@ main {
   async function submitLetterAchievement(){
     const status=document.getElementById('mysteryLetterAchievementStatus');
     const report=message=>{if(status)status.textContent=message;};
-    report('Сохраняем достижение…');
+    report('Письмо открыто! Приятного чтения 🌲');
     const moduleUrl='./achievement-tracker-yandex.js?v=20261223-silent-background-sync-v1';
     if(typeof window.GorizontAchievements?.track!=='function'){
       await import(moduleUrl);
