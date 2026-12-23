@@ -338,8 +338,11 @@ export function createYdbSocialRepository(sql) {
                p.level AS progress_level,
                earned.level AS earned_level
         FROM achievements AS a
-        LEFT JOIN achievement_progress AS p
-          ON p.participant_id = ${userId} AND p.achievement_id = a.id
+        LEFT JOIN (
+          SELECT achievement_id, progress, level
+          FROM achievement_progress WHERE participant_id = ${userId}
+        ) AS p
+          ON p.achievement_id = a.id
         LEFT JOIN (
           SELECT achievement_id, MAX(level) AS level
           FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
