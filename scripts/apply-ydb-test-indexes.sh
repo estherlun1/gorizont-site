@@ -18,7 +18,7 @@ apply_index() {
   "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
     scheme describe "$YDB_DATABASE_PATH/$table" > "$schema_file"
 
-  if ! grep -Fq "$index" "$schema_file"; then
+  if ! grep -Eq "(^|[^[:alnum:]_])${index}([^[:alnum:]_]|$)" "$schema_file"; then
     printf '%s;\n' "$ddl" > "$ddl_file"
     "$YDB_BIN" --endpoint "$YDB_ENDPOINT" --database "$YDB_DATABASE_PATH" \
       table query execute --type scheme --file "$ddl_file"
@@ -36,8 +36,8 @@ apply_index() {
 apply_index point_transactions idx_point_transactions_participant_created \
   'ALTER TABLE point_transactions ADD INDEX idx_point_transactions_participant_created GLOBAL SYNC ON (participant_id, created_at) COVER (amount, wallet_type, transaction_type, description, idempotency_key, created_by)'
 
-apply_index participant_achievements idx_participant_achievements_participant \
-  'ALTER TABLE participant_achievements ADD INDEX idx_participant_achievements_participant GLOBAL SYNC ON (participant_id, achievement_id) COVER (level, earned_at)'
+apply_index participant_achievements idx_participant_achievements_participant_achievement \
+  'ALTER TABLE participant_achievements ADD INDEX idx_participant_achievements_participant_achievement GLOBAL SYNC ON (participant_id, achievement_id) COVER (level, earned_at)'
 
 apply_index developer_requests idx_developer_requests_participant_created \
   'ALTER TABLE developer_requests ADD INDEX idx_developer_requests_participant_created GLOBAL SYNC ON (participant_id, created_at) COVER (category, topic, description, attachment_url, status, admin_note, updated_at)'
@@ -62,13 +62,13 @@ apply_index participant_friends idx_participant_friends_user_high_created \
 
 # Wait until YDB publishes the background index build, then verify the exact
 # VIEW query used by the app. A schema entry alone does not mean reads can use it.
-achievement_index="idx_participant_achievements_participant"
+achievement_index="idx_participant_achievements_participant_achievement"
 achievement_probe="$RUNNER_TEMP/ydb-achievement-index-probe.yql"
 achievement_probe_log="$RUNNER_TEMP/ydb-achievement-index-probe.log"
 achievement_operations="$RUNNER_TEMP/ydb-index-operations.txt"
 cat > "$achievement_probe" <<'YQL'
 SELECT participant_id, achievement_id
-FROM participant_achievements VIEW idx_participant_achievements_participant
+FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
 LIMIT 1;
 YQL
 index_ready=false
