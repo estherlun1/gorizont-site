@@ -66,6 +66,9 @@ jobs:
             --query 'SELECT code, is_active, criteria FROM achievements WHERE code = "letter_from_nowhere";' \
             | tee "$RUNNER_TEMP/letter-achievement.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT code, name, reward_points, is_active, category, icon_path, is_secret, hint, sort_order, criteria FROM achievements ORDER BY sort_order;' \
+            | tee "$RUNNER_TEMP/full-achievement-catalog.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'SELECT COUNT(*) AS letter_event_count FROM achievement_events WHERE event_type = "letter_opened";' \
             | tee -a "$RUNNER_TEMP/letter-achievement.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
@@ -80,4 +83,8 @@ jobs:
             echo "Read-only SELECT against gorizont-test. No rows were changed."
             echo
             cat "$RUNNER_TEMP/letter-achievement.txt"
+            echo
+            echo "## Full YDB achievement catalog and event criteria (read-only)"
+            echo
+            cat "$RUNNER_TEMP/full-achievement-catalog.txt"
           } >> "$GITHUB_STEP_SUMMARY"
