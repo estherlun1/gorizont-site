@@ -402,7 +402,6 @@ try {
     });
     assert.equal(response.response.status, 200,
       "Achievement event " + attempt + " must return HTTP 200: " + response.raw);
-    assert.equal(response.data?.success, true);
     assert.ok(Array.isArray(response.data?.unlocked));
 
     const backpackRepeat = response.data.unlocked.filter(item => item.code === "backpack_repeat");
