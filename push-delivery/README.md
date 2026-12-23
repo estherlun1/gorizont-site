@@ -11,14 +11,13 @@ It is intended for a Yandex Cloud Functions Node.js 22 runtime.
 - Install dependencies from `package.json`
 - Environment:
   - `YDB_CONNECTION_STRING` — connection string for the YDB database.
-  - `VAPID_PRIVATE_KEY` — the existing private key paired with the public key in `notifications-yandex.js`.
   - `VAPID_PUBLIC_KEY` — optional override; defaults to the existing public key in source.
 
-The VAPID private key must never be committed to this repository, sent in chat, written to YDB, or placed in browser code. Use a protected secret source when configuring the function. Do not rotate the key unless existing browser subscriptions will be renewed.
+The VAPID private key is deliberately **not** a function environment variable. The dispatcher reads it from the protected GitHub Actions Secret `WEB_PUSH_VAPID_PRIVATE_KEY` and sends it only in the HTTPS body of an IAM-authenticated invocation. The function reads that transient payload with `context.getPayload()`, uses the key in memory for the current batch, and never stores or logs it. Do not commit the key, send it in chat, write it to YDB/Object Storage, or place it in browser code. Do not rotate it unless existing browser subscriptions will be renewed.
 
 ## Timer trigger
 
-The worker processes at most 10 due entries per invocation. A one-minute timer is sufficient for the current queue size:
+The worker processes at most 10 due entries per invocation. The current zero-paid-resource dispatcher polls every five minutes through GitHub Actions after it is enabled on the repository's default branch. GitHub schedules are best-effort and may be delayed or dropped under load; this is not a hard real-time guarantee. A Yandex Timer can be used instead only if the project later accepts the associated resource cost. The previous one-minute Yandex Timer example is not part of the current deployment:
 
 ```text
 * * ? * * *
