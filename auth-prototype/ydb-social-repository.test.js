@@ -134,7 +134,7 @@ test("incoming and outgoing requests use indexed YDB reads and resolve profiles 
 test("friend list resolves both sides with joined queries and caps the combined list", async () => {
   let highSide = false;
   const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM participant_friends VIEW idx_participant_friends_user_high_created")) {
+    if (queryText.includes("FROM participant_friends VIEW idx_participant_friends_user_high_created AS f")) {
       return highSide
         ? result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null, created_at: new Date() }])
         : result();
@@ -153,6 +153,8 @@ test("friend list resolves both sides with joined queries and caps the combined 
   assert.equal(mock.calls.length, 2);
   assert.ok(mock.calls.every(call => call.queryText.includes("INNER JOIN participants")));
   assert.ok(mock.calls.every(call => call.queryText.includes("LIMIT 100")));
+  assert.ok(mock.calls[1].queryText.includes("AS f ON p.id = f.user_low"),
+    "the indexed JOIN must use an explicit correlation name as required by YDB");
 
   highSide = true;
   mock.calls.length = 0;
