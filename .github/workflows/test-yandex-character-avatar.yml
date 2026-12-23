@@ -10,6 +10,8 @@ on:
       - "api-client.js"
       - "api-client.test.js"
       - "auth-prototype/avatar-function-client.js"
+      - "avatar-function/index.js"
+      - "avatar-function/index.test.js"
       - "test-yandex-character-avatar.test.js"
       - ".github/workflows/test-yandex-character-avatar.yml"
   workflow_dispatch:
@@ -36,3 +38,4 @@ jobs:
           node --test test-yandex-character-avatar.test.js
           node --test api-client.test.js
           node --test auth-prototype/avatar-function-client.test.js
+          node --test avatar-function/index.test.js
