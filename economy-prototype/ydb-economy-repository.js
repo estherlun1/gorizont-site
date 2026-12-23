@@ -20,7 +20,8 @@ async function runSerializable(sql, callback) {
     } catch (error) {
       const message = [error?.message, error?.cause?.message, error?.code, error?.cause?.code]
         .filter(Boolean).join(" ");
-      const retryable = /transaction failed|locks invalidated|aborted|overloaded|temporarily unavailable/i.test(message);
+      const retryable = /locks invalidated|aborted|overloaded|temporarily unavailable/i.test(message) &&
+        !/SCHEME_ERROR|type annotation|required global index not found|validation error/i.test(message);
       if (!retryable || attempt >= 4) {
         const cause = error?.cause;
         const details = {
