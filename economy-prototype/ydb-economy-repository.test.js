@@ -93,7 +93,8 @@ test("achievement event reads progress and earned achievements in batches", asyn
     }
     if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
     if (queryText.includes("FROM achievements AS a")) {
-      assert.match(queryText, /LEFT JOIN achievement_progress/);
+      assert.match(queryText, /LEFT JOIN \(/);
+      assert.match(queryText, /FROM achievement_progress WHERE participant_id/);
       return result([{
         id: ACHIEVEMENT_ID, code: "first_backpack", name: "Первый рюкзак",
         reward_points: 15,
