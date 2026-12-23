@@ -262,6 +262,12 @@ try {
   console.log("progress: listing admin support requests");
   const adminList = await support.listAdminRequests({}, { userId: participants[2].id });
   assert.ok(adminList.requests.some(item => item.id === submitted.request.id));
+  assert.ok(adminList.requests.every(item =>
+    typeof item.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.id),
+  ), "admin support list must return complete request UUIDs from the indexed YDB read");
+  const adminRequestIds = new Set(adminList.requests.map(item => item.id));
+  assert.ok(adminList.replies.every(item => adminRequestIds.has(item.request_id)),
+    "admin reply batches must only contain replies for listed requests");
   await assertPushOutboxEntry(participants[2].uuid, "admin_bug_report");
   await assert.rejects(
     support.listAdminRequests({}, { userId: participants[0].id }),
