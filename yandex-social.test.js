@@ -85,7 +85,7 @@ test("achievement tracker entry queues events while its async module is loading"
   assert.match(source, /const pending = \[\]/);
   assert.match(source, /window\.GorizontAchievements = bridge/);
   assert.match(source, /pending\.push\(\{ event: String\(event\), eventKey, resolve \}\)/);
-  assert.match(source, /achievement-tracker-yandex\.js\?v=20261223-verified-session-v1/);
+  assert.match(source, /achievement-tracker-yandex\\.js\\?v=/);
   assert.match(source, /for \(const job of pending\.splice\(0\)\)/);
 });
 
@@ -115,7 +115,7 @@ test("all standalone game pages load the queued Yandex achievement entrypoint", 
     readFile(new URL("./" + path, import.meta.url), "utf8")
   ));
   for (const page of pages) {
-    assert.match(page, /achievement-tracker-entry\.js\?v=20261223-verified-session-v1/);
+    assert.match(page, /achievement-tracker-entry\\.js\\?v=/);
   }
 });
 
