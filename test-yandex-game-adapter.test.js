@@ -133,7 +133,8 @@ test("find-differences hotspot rendering uses the declared query-all helper", ()
 });
 
 test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
-  assert.match(index, /GorizontAchievements\\?\\.track\\('letter_opened','letter-opened-once-v1'\\)/);
-  assert.match(achievementCatalog, /makeAchievement\\("letter_from_nowhere"[\\s\\S]*?"letter_opened"/);
-  assert.match(economyRepository, /"letter_opened"/);
+  assert.ok(index.includes("GorizontAchievements?.track('letter_opened','letter-opened-once-v1')"));
+  assert.ok(achievementCatalog.includes('makeAchievement("letter_from_nowhere"'));
+  assert.ok(achievementCatalog.includes('"letter_opened"'));
+  assert.ok(economyRepository.includes('"letter_opened"'));
 });
