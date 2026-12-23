@@ -118,11 +118,25 @@ function textValue(value) {
   return value == null ? null : value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value);
 }
 
+async function deleteRepliesForRequest(requestId) {
+  // Use the request-leading index for discovery, then delete each reply by its
+  // primary key. A direct DELETE ... WHERE request_id scans the whole replies
+  // table and can time out as synthetic fixtures accumulate.
+  const replyRows = (await sql`
+    SELECT id FROM developer_request_replies VIEW idx_developer_request_replies_request_created
+    WHERE request_id = ${requestId}
+  `)?.[0] ?? [];
+  for (const reply of replyRows) {
+    await sql`DELETE FROM developer_request_replies WHERE id = ${new Uuid(textValue(reply.id))}`;
+  }
+}
+
 async function cleanupParticipant(userId) {
-  const requestRows = (await sql`SELECT id FROM developer_requests WHERE participant_id = ${userId}`)?.[0] ?? [];
+  const requestRows = (await sql`SELECT id FROM developer_requests VIEW idx_developer_requests_participant_created WHERE participant_id = ${userId}`)?.[0] ?? [];
   for (const request of requestRows) {
-    await sql`DELETE FROM developer_request_replies WHERE request_id = ${new Uuid(String(request.id))}`;
-    await sql`DELETE FROM developer_requests WHERE id = ${new Uuid(String(request.id))}`;
+    const requestId = new Uuid(textValue(request.id));
+    await deleteRepliesForRequest(requestId);
+    await sql`DELETE FROM developer_requests WHERE id = ${requestId}`;
   }
   await sql`DELETE FROM friend_requests WHERE sender_id = ${userId} OR recipient_id = ${userId}`;
   await sql`DELETE FROM participant_friends WHERE user_low = ${userId} OR user_high = ${userId}`;
@@ -136,7 +150,6 @@ async function cleanupParticipant(userId) {
   await sql`DELETE FROM notifications WHERE user_id = ${userId} OR actor_id = ${userId}`;
   await sql`DELETE FROM push_subscriptions WHERE user_id = ${userId}`;
   await sql`DELETE FROM notification_preferences WHERE user_id = ${userId}`;
-  await sql`DELETE FROM developer_request_replies WHERE author_id = ${userId}`;
   await sql`DELETE FROM auth_sessions WHERE user_id = ${userId}`;
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${userId}`;
   await sql`DELETE FROM staff_profiles WHERE user_id = ${userId}`;
@@ -178,8 +191,10 @@ async function assertPushOutboxEntry(userId, type) {
 
 async function cleanup() {
   for (const item of participants) await cleanupParticipant(item.uuid);
+  // Keep an explicit fallback for requests captured during the test; indexed
+  // reply lookup is idempotent if cleanupParticipant already removed them.
   for (const id of requestIds) {
-    await sql`DELETE FROM developer_request_replies WHERE request_id = ${id}`;
+    await deleteRepliesForRequest(id);
     await sql`DELETE FROM developer_requests WHERE id = ${id}`;
   }
 }
