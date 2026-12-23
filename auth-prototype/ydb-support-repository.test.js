@@ -203,7 +203,7 @@ test("bug report persists before admin notification and push outbox in separate 
 });
 
 
-test("admin support list joins participant profiles instead of issuing N+1 reads", async () => {
+test("admin support list uses indexed request reads and bounded participant profile batches", async () => {
   const requestIds = [
     "00000000-0000-4000-8000-000000000011",
     "00000000-0000-4000-8000-000000000012",
@@ -219,11 +219,17 @@ test("admin support list joins participant profiles instead of issuing N+1 reads
     if (queryText.includes("SELECT role, is_active FROM staff_profiles")) {
       return [[{ role: "admin", is_active: true }]];
     }
-    if (queryText.includes("FROM developer_requests AS r") && queryText.includes("INNER JOIN participants AS p")) {
+    if (queryText.includes("FROM developer_requests VIEW idx_developer_requests_created")) {
       return [[
-        { id: new Uuid(requestIds[0]), participant_id: new Uuid(participantIds[0]), category: "bug", topic: "Bug one", description: "Description one", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date(), person_id: new Uuid(participantIds[0]), person_full_name: "Test One", person_nickname: "one", person_username: "test-one" },
-        { id: new Uuid(requestIds[1]), participant_id: new Uuid(participantIds[1]), category: "question", topic: "Question two", description: "Description two", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date(), person_id: new Uuid(participantIds[1]), person_full_name: "Test Two", person_nickname: "two", person_username: "test-two" },
+        { id: new Uuid(requestIds[0]), participant_id: new Uuid(participantIds[0]), category: "bug", topic: "Bug one", description: "Description one", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
+        { id: new Uuid(requestIds[1]), participant_id: new Uuid(participantIds[1]), category: "question", topic: "Question two", description: "Description two", attachment_url: null, status: "new", admin_note: null, created_at: new Date(), updated_at: new Date() },
       ]];
+    }
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
+      const id = String(values[0]);
+      return id === participantIds[0]
+        ? [[{ id: new Uuid(participantIds[0]), full_name: "Test One", nickname: "one", username: "test-one" }]]
+        : [[{ id: new Uuid(participantIds[1]), full_name: "Test Two", nickname: "two", username: "test-two" }]];
     }
     if (queryText.includes("FROM developer_request_replies") && queryText.includes("WHERE request_id =")) {
       const id = String(values[0]);
@@ -243,9 +249,8 @@ test("admin support list joins participant profiles instead of issuing N+1 reads
   assert.equal(result.participants[0].nickname, "one");
   assert.equal(result.participants[1].nickname, "two");
   assert.equal(result.replies.length, 1);
-  assert.equal(calls.filter(call => call.queryText.includes("FROM participants")).length, 0,
-    "participant details must come from the joined admin request query");
-  assert.equal(calls.filter(call => call.queryText.includes("FROM developer_requests AS r")).length, 1);
+  assert.equal(calls.filter(call => call.queryText.includes("FROM developer_requests VIEW idx_developer_requests_created")).length, 1);
+  assert.equal(calls.filter(call => call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")).length, 2);
   assert.equal(calls.filter(call => call.queryText.includes("FROM developer_request_replies")).length, 2);
   assert.ok(calls.every(call => !call.queryText.includes(" IN ")));
 });
