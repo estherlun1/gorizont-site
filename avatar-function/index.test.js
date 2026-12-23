@@ -45,6 +45,11 @@ test("Avatar Function accepts internal upload payload and uses its own runtime c
 
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).success, true);
+  assert.equal(result.headers["cache-control"], "no-store");
+  assert.equal(result.headers["x-content-type-options"], "nosniff");
+  assert.equal(result.headers["x-frame-options"], "DENY");
+  assert.equal(result.headers["referrer-policy"], "no-referrer");
+  assert.match(result.headers["strict-transport-security"], /^max-age=31536000$/);
   assert.equal(fixture.calls.length, 1);
   assert.equal(fixture.calls[0].userId, USER_ID);
   assert.equal(fixture.calls[0].bucket, "gorizont-avatars");
