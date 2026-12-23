@@ -14,6 +14,8 @@ import {
   requestParticipantPasswordReset,
 } from "./password-reset-core.js";
 
+// Exercises isolated YDB registration, login/session rotation, password reset and one-time temporary-password flows.
+
 const connectionString = process.env.YDB_CONNECTION_STRING;
 if (!connectionString) throw new Error("YDB_CONNECTION_STRING is required");
 if (!process.env.YDB_ACCESS_TOKEN_CREDENTIALS) throw new Error("YDB_ACCESS_TOKEN_CREDENTIALS is required");
