@@ -115,14 +115,15 @@ test("stereogram page's inline module parses as JavaScript", () => {
 });
 
 
-test("find-differences initializes and synchronizes both hotspot overlays with query-all", () => {
-  assert.ok(difference.includes("const " + "$" + " = (selector) => [...document.querySelectorAll(selector)]"));
-  const hotspotLoops = difference.match(/\$\$\('\.hotspots'\)\.forEach/g) || [];
-  assert.equal(hotspotLoops.length, 2, "render and syncFound must both iterate over both overlays");
+test("find-differences initializes, marks and hints both hotspot overlays with query-all", () => {
+  assert.ok(difference.includes("const " + "$" + " = (selector) => document.querySelector(selector)"));
+  assert.ok(difference.includes("const " + "$$" + " = (selector) => [...document.querySelectorAll(selector)]"));
+  const hotspotLoops = difference.match(/\$\$\('\.hotspots(?: \.spot)?'\)\.forEach/g) || [];
+  assert.equal(hotspotLoops.length, 3, "render, syncFound and hint highlighting must iterate over both overlays");
+  assert.doesNotMatch(difference, /\$\$\$\(/, "no undefined triple-dollar selector may remain");
   assert.doesNotMatch(difference, /^  \$\('\.hotspots'\)\.forEach/gm,
     "single-element query helper must not be used as an array");
 });
-
 test("secret letter loads the Yandex tracker even when the lazy module has not initialized yet", () => {
   assert.match(index, /async function submitLetterAchievement\(\)/);
   assert.match(index, /await import\(moduleUrl\)/);
