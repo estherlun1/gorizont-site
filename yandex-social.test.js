@@ -50,7 +50,7 @@ test("secret achievement events remain connected to their original game conditio
   assert.match(backpack, /GorizontAchievements\?\.track\(['"]backpack_forbidden_attempt['"]\)/);
   assert.match(letterPage, /track\('letter_opened','letter-opened-once-v1'\)/);
   assert.match(letterPage, /visitedCounselors\.size>=4/);
-  assert.match(tracker, /closest\?\.\(\?\.'?\.camp-hotspot-fire/);
+  assert.match(tracker, /closest\?\.\("\.camp-hotspot-fire"\)[\s\S]*track\("fires_button_clicked"\)/);
   assert.match(maze, /track\('maze_failed'\)/);
   assert.match(maze, /markMazeRecoveryFlag\(\)/);
   assert.match(maze, /consumeMazeRecoveryFlag\(\).*track\('maze_recovery'\)/);
