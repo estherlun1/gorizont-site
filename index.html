@@ -2587,7 +2587,7 @@ main {
     const status=document.getElementById('mysteryLetterAchievementStatus');
     const report=message=>{if(status)status.textContent=message;};
     report('Сохраняем достижение…');
-    const moduleUrl='./achievement-tracker-yandex.js?v=20261223-letter-event-delivery-v3';
+    const moduleUrl='./achievement-tracker-yandex.js?v=20261223-silent-background-sync-v1';
     if(typeof window.GorizontAchievements?.track!=='function'){
       await import(moduleUrl);
     }
