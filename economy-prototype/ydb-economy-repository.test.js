@@ -110,7 +110,7 @@ test("achievement event reads progress and earned achievements in batches", asyn
       assert.match(queryText, /FROM achievement_event_keys[\s\S]*WHERE participant_id = .*AND event_key =/);
       assert.match(queryText, /LEFT JOIN \([\s\S]*FROM achievement_event_keys[\s\S]*participant_id = .*AND event_key =/);
       return result([{
-        status: "active", access_role: "participant", mode: "open_all",
+        status: new TextEncoder().encode("active"), access_role: new TextEncoder().encode("participant"), mode: "open_all",
         staff_role: null, staff_active: null, prior_event_type: null,
       }]);
     }
