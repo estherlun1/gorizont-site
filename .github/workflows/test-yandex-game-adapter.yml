@@ -24,6 +24,14 @@ on:
       - "index.html"
       - "style.css"
       - "test-literal-html-escapes.test.js"
+      - "achievement-tracker-entry.js"
+      - "achievement-tracker-yandex.js"
+      - "achievement-tracker-yandex.test.js"
+      - "achievement-catalog.js"
+      - "achievement-catalog.test.js"
+      - "social-yandex.js"
+      - "yandex-social.test.js"
+      - ".github/workflows/test-yandex-game-adapter.yml"
       - "api-client.js"
       - ".github/workflows/test-yandex-game-adapter.yml"
   workflow_dispatch:
@@ -55,4 +63,4 @@ jobs:
           node --check game-rewards-yandex.js
           node --check api-client.js
       - name: Run Yandex game integration contract tests
-        run: node --test test-yandex-game-adapter.test.js test-literal-html-escapes.test.js
+        run: node --test test-yandex-game-adapter.test.js test-literal-html-escapes.test.js achievement-tracker-yandex.test.js achievement-catalog.test.js yandex-social.test.js
