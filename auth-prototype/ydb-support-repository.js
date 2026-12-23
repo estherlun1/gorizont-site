@@ -222,26 +222,33 @@ export function createYdbSupportRepository(sql) {
     async listAdminRequests(_input, principal) {
       const adminId = requireUser(principal);
       await requireActiveAdmin(sql, adminId);
+      // Keep the proven indexed request read. YDB returned incomplete rows for
+      // the JOIN variant, which could feed null IDs into the replies lookup.
       const requestRows = rows(await sql`
-        SELECT r.id, r.participant_id, r.category, r.topic, r.description, r.attachment_url,
-               r.status, r.admin_note, r.created_at, r.updated_at,
-               p.id AS person_id, p.full_name AS person_full_name,
-               p.nickname AS person_nickname, p.username AS person_username
-        FROM developer_requests AS r
-        INNER JOIN participants AS p ON p.id = r.participant_id
-        ORDER BY r.created_at DESC LIMIT 200
+        SELECT id, participant_id, category, topic, description, attachment_url,
+               status, admin_note, created_at, updated_at
+        FROM developer_requests VIEW idx_developer_requests_created
+        ORDER BY created_at DESC LIMIT 200
       `);
       const requests = requestRows.map(requestRow);
-      const participantsById = new Map();
-      for (const row of requestRows) {
-        const id = asId(row.person_id);
-        if (!id || participantsById.has(id)) continue;
-        participantsById.set(id, {
-          id, full_name: asText(row.person_full_name),
-          nickname: asText(row.person_nickname), username: asText(row.person_username),
-        });
+      const participantIds = [...new Set(requests
+        .map(item => item.participant_id)
+        .filter(Boolean))];
+      const participants = [];
+      for (let offset = 0; offset < participantIds.length; offset += 20) {
+        const batch = participantIds.slice(offset, offset + 20);
+        const profiles = await Promise.all(batch.map(async id => firstRow(await sql`
+          SELECT id, full_name, nickname, username
+          FROM participants WHERE id = ${new Uuid(id)} LIMIT 1
+        `)));
+        for (const profile of profiles) {
+          if (!profile) continue;
+          participants.push({
+            id: asId(profile.id), full_name: asText(profile.full_name),
+            nickname: asText(profile.nickname), username: asText(profile.username),
+          });
+        }
       }
-      const participants = [...participantsById.values()];
       const replies = await fetchReplies(sql, requests.map(item => item.id));
       return { success: true, requests, participants, replies };
     },
