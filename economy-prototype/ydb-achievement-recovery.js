@@ -82,10 +82,26 @@ try {
       eventKey: letterEventKey,
     }, principal);
     const afterUnlocked = await isUnlocked(sql, participantId, "letter_from_nowhere");
+    const verifiedLetterKey = firstRow(await sql`
+      SELECT event_type FROM achievement_event_keys
+      WHERE participant_id = ${participantId} AND event_key = ${letterEventKey}
+      LIMIT 1
+    `);
+    const verifiedLetterEvent = firstRow(await sql`
+      SELECT id FROM achievement_events
+      WHERE participant_id = ${participantId}
+        AND event_type = ${"letter_opened"}
+        AND event_key = ${letterEventKey}
+      LIMIT 1
+    `);
+    if (!verifiedLetterKey || !verifiedLetterEvent || !afterUnlocked) {
+      throw new Error("Secret letter event was not fully persisted and unlocked.");
+    }
     letterRecovery = {
-      status: afterUnlocked ? "recovered" : "progress_recorded_not_unlocked",
+      status: "recovered",
       unlocked: (response.unlocked ?? []).map(item => item.code),
-      achievement_unlocked: afterUnlocked,
+      achievement_unlocked: true,
+      event_and_idempotency_key_verified: true,
       extra_reward_issued: false,
     };
   }
