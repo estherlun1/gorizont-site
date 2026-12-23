@@ -49,9 +49,11 @@ try {
   const participant = firstRow(await sql`
     SELECT id, status FROM participants WHERE username = ${username} LIMIT 1
   `);
-  if (!participant || asText(participant.status) !== "active") {
+  const participantStatus = asText(participant?.status);
+  if (!participant || participantStatus !== "active") {
     throw new Error("The target participant account is not active.");
   }
+  console.log("Verified active participant account; starting idempotent achievement repair.");
   const participantId = new Uuid(String(participant.id));
   const principal = { userId: String(participant.id) };
   // Exercise the same YDB query shape as the participant profile achievement tab.
