@@ -42,18 +42,27 @@ export function parseWebpUpload(event) {
  * Uploading a new avatar overwrites the same object, so the runtime identity
  * does not need permission to delete old objects.
  */
-export function createAvatarObjectKey(userId) {
+export function createAvatarObjectKey(userId, objectPrefix = "") {
   if (
     typeof userId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
   ) {
     throw httpError("Некорректный идентификатор профиля.", 500);
   }
-  return `participant-avatars/${userId}/${AVATAR_OBJECT_FILENAME}`;
+  const prefix = typeof objectPrefix === "string"
+    ? objectPrefix.trim().replace(/^\\/+|\\/+$/g, "")
+    : "";
+  const segments = prefix ? prefix.split("/") : [];
+  if (segments.some(segment =>
+    segment === "." || segment === ".." || !/^[A-Za-z0-9._-]+$/.test(segment)
+  )) {
+    throw httpError("Некорректный префикс хранилища аватаров.", 500);
+  }
+  return [...segments, "participant-avatars", userId, AVATAR_OBJECT_FILENAME].join("/");
 }
 
 export async function uploadAvatarToObjectStorage({
-  event, context, userId, bucket, publicBaseUrl, fetchImpl = fetch,
+  event, context, userId, bucket, publicBaseUrl, objectPrefix = "", fetchImpl = fetch,
 }) {
   const bytes = parseWebpUpload(event);
   if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) {
@@ -66,7 +75,7 @@ export async function uploadAvatarToObjectStorage({
   const token = typeof tokenValue === "string" ? tokenValue : tokenValue?.access_token;
   if (!token) throw httpError("Не настроена авторизация Object Storage.", 503);
 
-  const key = createAvatarObjectKey(userId);
+  const key = createAvatarObjectKey(userId, objectPrefix);
   const encodedKey = key.split("/").map(encodeURIComponent).join("/");
   const objectUrl = `https://storage.yandexcloud.net/${bucket}/${encodedKey}`;
   const result = await fetchImpl(objectUrl, {
