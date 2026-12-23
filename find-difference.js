@@ -150,7 +150,7 @@ function render() {
   images[1].alt = `Картинка Б: ${level.alt}`;
   win.hidden = true;
   nextButton.hidden = levelIndex >= levels.length - 1;
-  $$$('.hotspots').forEach((layer) => {
+  $('.hotspots').forEach((layer) => {
     layer.innerHTML = '';
     level.spots.forEach((spot) => {
       const button = document.createElement('button');
@@ -198,7 +198,7 @@ function checkSpot(spot) {
 }
 
 function syncFound() {
-  $$$('.hotspots').forEach((layer) => [...layer.children].forEach((button, index) => {
+  $('.hotspots').forEach((layer) => [...layer.children].forEach((button, index) => {
     if (levels[levelIndex].spots[index] && found.has(levels[levelIndex].spots[index].id)) {
       button.classList.add('found');
     }
