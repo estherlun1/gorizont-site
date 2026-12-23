@@ -40,6 +40,22 @@ test("Yandex achievement tracker keeps game events and does not load Supabase", 
   assert.ok(source.includes("window.GorizontAchievements = Object.freeze({ track })"));
 });
 
+test("secret achievement events remain connected to their original game conditions", async () => {
+  const [backpack, letterPage, tracker, maze] = await Promise.all([
+    readFile(new URL("./backpack.js", import.meta.url), "utf8"),
+    readFile(new URL("./index.html", import.meta.url), "utf8"),
+    readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8"),
+    readFile(new URL("./maze.html", import.meta.url), "utf8"),
+  ]);
+  assert.match(backpack, /GorizontAchievements\?\.track\(['"]backpack_forbidden_attempt['"]\)/);
+  assert.match(letterPage, /track\('letter_opened','letter-opened-once-v1'\)/);
+  assert.match(letterPage, /visitedCounselors\.size>=4/);
+  assert.match(tracker, /closest\?\.\(\?\.'?\.camp-hotspot-fire/);
+  assert.match(maze, /track\('maze_failed'\)/);
+  assert.match(maze, /markMazeRecoveryFlag\(\)/);
+  assert.match(maze, /consumeMazeRecoveryFlag\(\).*track\('maze_recovery'\)/);
+});
+
 test("own achievements use a stable two-column card grid", async () => {
   const source = await readFile(new URL("./social-yandex.js", import.meta.url), "utf8");
   assert.match(source, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
