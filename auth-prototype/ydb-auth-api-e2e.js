@@ -126,6 +126,13 @@ async function cleanupSyntheticAccount(accountId) {
     await sql`DELETE FROM operation_idempotency WHERE scope = ${textValue(row.scope)} AND idempotency_key = ${textValue(row.idempotency_key)}`;
   }
 
+  // Achievement E2E events use participant-scoped rows and must be removed
+  // with the synthetic account; never leave progress or unlock fixtures behind.
+  await sql`DELETE FROM participant_achievements WHERE participant_id = ${id}`;
+  await sql`DELETE FROM achievement_progress WHERE participant_id = ${id}`;
+  await sql`DELETE FROM achievement_events WHERE participant_id = ${id}`;
+  await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${id}`;
+
   await sql`DELETE FROM auth_sessions WHERE user_id = ${id}`;
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${id}`;
   await sql`DELETE FROM staff_profiles WHERE user_id = ${id}`;
@@ -304,6 +311,14 @@ try {
   assert.equal(achievements.data?.success, true);
   assert.ok(Array.isArray(achievements.data?.achievements));
 
+  const achievementCodes = achievements.data.achievements.map(item => item.code);
+  assert.equal(achievementCodes.length, 30, "The profile must return the 30 real achievement cards.");
+  assert.equal(new Set(achievementCodes).size, 30, "Achievement codes must be unique.");
+  assert.ok(achievementCodes.includes("letter_from_nowhere"));
+  assert.ok(achievementCodes.includes("stereograms_master"));
+  assert.equal(achievementCodes.some(code => String(code).startsWith("ci_")), false,
+    "Synthetic CI achievement fixtures must never appear in participant profiles.");
+
   const supportBefore = await request("/api/v1/support/requests", { testSession });
   assert.equal(supportBefore.response.status, 200, "Own support request list must return HTTP 200: " + supportBefore.raw);
   assert.equal(supportBefore.data?.success, true);
@@ -371,6 +386,96 @@ try {
   assert.equal(adminBalance.response.status, 200, "Admin wallet history must load: " + adminBalance.raw);
   assert.equal(adminBalance.data?.balance, 5, "Synthetic admin award/penalty should leave a balance of 5.");
   console.log("progress: admin participant list, award and penalty routes passed");
+
+  // Exercise the real legacy thresholds [10, 25, 50] through the deployed API.
+  // Level 1 must unlock on event 10; event 25 must grant only level 2.
+  let levelOneUnlock = null;
+  let levelTwoUnlock = null;
+  let finalAchievementEventKey = "";
+  for (let attempt = 1; attempt <= 25; attempt += 1) {
+    const eventKey = "ci-e2e-backpack-" + username + "-" + attempt;
+    const response = await request("/api/v1/economy/achievement", {
+      method: "POST",
+      testSession,
+      csrfToken,
+      body: { event: "backpack_completed", event_key: eventKey },
+    });
+    assert.equal(response.response.status, 200,
+      "Achievement event " + attempt + " must return HTTP 200: " + response.raw);
+    assert.equal(response.data?.success, true);
+    assert.ok(Array.isArray(response.data?.unlocked));
+
+    const backpackRepeat = response.data.unlocked.filter(item => item.code === "backpack_repeat");
+    if (attempt === 10) {
+      assert.equal(backpackRepeat.length, 1, "The first repeat level must unlock exactly on completion 10.");
+      assert.equal(backpackRepeat[0].level, 1);
+      assert.equal(backpackRepeat[0].reward_points, 5);
+      assert.equal(backpackRepeat[0].name, "Собираемся снова");
+      assert.equal(backpackRepeat[0].icon_path, "assets/achievements/pack-again.png");
+      levelOneUnlock = backpackRepeat[0];
+    } else if (attempt === 25) {
+      assert.equal(backpackRepeat.length, 1, "Completion 25 must unlock only the next level.");
+      assert.equal(backpackRepeat[0].level, 2);
+      assert.equal(backpackRepeat[0].reward_points, 10);
+      assert.equal(backpackRepeat[0].name, "Собираемся снова");
+      assert.equal(backpackRepeat[0].icon_path, "assets/achievements/pack-again.png");
+      finalAchievementEventKey = eventKey;
+      levelTwoUnlock = backpackRepeat[0];
+    } else {
+      assert.equal(backpackRepeat.length, 0,
+        "No backpack-repeat level should be announced before its configured threshold.");
+    }
+  }
+  assert.ok(levelOneUnlock && levelTwoUnlock, "Both real backpack-repeat levels must unlock.");
+
+  const duplicateAchievement = await request("/api/v1/economy/achievement", {
+    method: "POST",
+    testSession,
+    csrfToken,
+    body: { event: "backpack_completed", event_key: finalAchievementEventKey },
+  });
+  assert.equal(duplicateAchievement.response.status, 200);
+  assert.equal(duplicateAchievement.data?.duplicate, true);
+  assert.deepEqual(duplicateAchievement.data?.unlocked, [],
+    "Replaying the final event key must not announce or reward a level again.");
+
+  const backpackDefinition = await sql`
+    SELECT id FROM achievements WHERE code = ${"backpack_repeat"} LIMIT 1
+  `;
+  const backpackAchievementId = backpackDefinition?.[0]?.[0]?.id;
+  assert.ok(backpackAchievementId, "The real backpack-repeat achievement definition must exist.");
+  const backpackProgress = await sql`
+    SELECT progress, level FROM achievement_progress
+    WHERE participant_id = ${new Uuid(syntheticUserId)}
+      AND achievement_id = ${new Uuid(textValue(backpackAchievementId))}
+    LIMIT 1
+  `;
+  assert.equal(Number(backpackProgress?.[0]?.[0]?.progress), 25);
+  assert.equal(Number(backpackProgress?.[0]?.[0]?.level), 2);
+  const backpackEarned = await sql`
+    SELECT level FROM participant_achievements
+    WHERE participant_id = ${new Uuid(syntheticUserId)}
+      AND achievement_id = ${new Uuid(textValue(backpackAchievementId))}
+    LIMIT 1
+  `;
+  assert.equal(Number(backpackEarned?.[0]?.[0]?.level), 2);
+
+  const achievementLedger = await sql`
+    SELECT amount, idempotency_key
+    FROM point_transactions VIEW idx_point_transactions_participant_created
+    WHERE participant_id = ${new Uuid(syntheticUserId)}
+  `;
+  const repeatLevelOne = (achievementLedger?.[0] ?? []).filter(row =>
+    textValue(row.idempotency_key) === "achievement:" + syntheticUserId + ":backpack_repeat:1"
+  );
+  const repeatLevelTwo = (achievementLedger?.[0] ?? []).filter(row =>
+    textValue(row.idempotency_key) === "achievement:" + syntheticUserId + ":backpack_repeat:2"
+  );
+  assert.equal(repeatLevelOne.length, 1, "Level-one reward must be written once.");
+  assert.equal(Number(repeatLevelOne[0].amount), 5);
+  assert.equal(repeatLevelTwo.length, 1, "Level-two reward must be written once.");
+  assert.equal(Number(repeatLevelTwo[0].amount), 10);
+  console.log("progress: 30-card catalog, secret achievement data, 10/25-level unlocks and idempotent ledger passed");
 
   console.log("progress: App API profile, economy, notification, social and support routes passed");
 
