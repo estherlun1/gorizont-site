@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Uuid } from "@ydbjs/value/primitive";
 import { createYdbSocialRepository } from "./ydb-social-repository.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
