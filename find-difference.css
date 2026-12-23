@@ -23,6 +23,23 @@ body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:
 .wood-counter,.wood-button{height:58%;min-width:0;display:flex;align-items:center;justify-content:center;transform:translateY(2.2vh);border:0;background:transparent;color:#fff0cf;font-weight:900;text-shadow:0 2px 3px #54290e,0 0 5px #54290e}
 .wood-counter{gap:.4em;font-size:clamp(9px,.9vw,16px);letter-spacing:.04em;pointer-events:none}.wood-counter strong{color:#fff;font-size:1.4em}
 .wood-button{cursor:pointer;font-size:clamp(10px,1vw,18px);padding:0 8px;border-radius:999px;transition:color .15s ease,text-shadow .15s ease}
+.wood-button.hint-button{
+  border:2px solid #85512a;
+  border-radius:999px;
+  background:linear-gradient(145deg,#fff5de 0%,#e8c38b 100%);
+  color:#402714;
+  text-shadow:0 1px 0 #fff8e7;
+  box-shadow:0 4px 0 #87512a,0 7px 13px #35200d55;
+  transform:translateY(calc(2.2vh - 2px));
+  padding:0 12px;
+}
+.wood-button.hint-button:hover{
+  color:#2b1a0e;
+  background:linear-gradient(145deg,#fff9e9 0%,#f3d39c 100%);
+  text-shadow:0 1px 0 #fff;
+  box-shadow:0 5px 0 #75401f,0 9px 16px #35200d66;
+  transform:translateY(calc(2.2vh - 3px));
+}
 .wood-button:hover{color:#fff8d7;text-shadow:0 2px 5px #301504,0 0 8px #301504;transform:translateY(calc(2.2vh - 1px))}
 .wood-button:focus-visible{outline:2px dashed #fff0cf;outline-offset:-8px}
 .win-panel{position:absolute;z-index:20;left:25%;top:34%;width:50%;padding:clamp(14px,2vw,30px);border:3px solid #d49b48;border-radius:20px;background:#fff0c9f5;box-shadow:0 12px 40px #19372988;text-align:center}
