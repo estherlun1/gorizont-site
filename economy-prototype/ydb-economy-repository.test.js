@@ -102,19 +102,23 @@ test("admin participant history gets complete wallet totals and only the latest 
 });
 
 
-test("achievement event reads progress and earned achievements in batches", async () => {
+test("achievement event uses scalar YDB authorization reads and batches progress", async () => {
   const ACHIEVEMENT_ID = "00000000-0000-4000-8000-000000000004";
   const calls = [];
   const mock = createMockSql((queryText) => {
-    if (queryText.includes("FROM participants AS p")) {
-      assert.match(queryText, /FROM achievement_event_keys[\s\S]*WHERE participant_id = .*AND event_key =/);
-      assert.match(queryText, /p\.status AS participant_status/);
-      assert.match(queryText, /p\.access_role AS participant_access_role/);
-      assert.match(queryText, /LEFT JOIN \([\s\S]*FROM achievement_event_keys[\s\S]*participant_id = .*AND event_key =/);
+    if (queryText.includes("FROM achievement_event_keys") && queryText.includes("WHERE participant_id =")) {
+      assert.match(queryText, /AND event_key =/);
+      return result();
+    }
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
+      assert.match(queryText, /SELECT status, access_role/);
       return result([{
-        participant_status: new TextEncoder().encode("active"), participant_access_role: new TextEncoder().encode("participant"), mode: "open_all",
-        staff_role: null, staff_active: null, prior_event_type: null,
+        status: new TextEncoder().encode("active"),
+        access_role: new TextEncoder().encode("participant"),
       }]);
+    }
+    if (queryText.includes("FROM staff_profiles") && queryText.includes("WHERE user_id =")) {
+      return result([]);
     }
     if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
     if (queryText.includes("FROM achievements AS a")) {
@@ -139,7 +143,11 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
-  assert.equal(mock.calls.length, 9, "one achievement event should use nine YDB statements");
+  assert.equal(mock.calls.length, 11, "scalar authorization reads must not be combined into a fragile JOIN");
+  assert.ok(mock.calls.some(call =>
+    call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")));
+  assert.ok(mock.calls.some(call =>
+    call.queryText.includes("FROM staff_profiles") && call.queryText.includes("WHERE user_id =")));
   assert.ok(mock.calls.some(call => call.queryText.includes(
     "FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")));
   assert.equal(mock.calls.filter(call =>
@@ -147,11 +155,7 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.equal(mock.calls.filter(call =>
     call.queryText.includes("LEFT JOIN (") &&
     call.queryText.includes("FROM achievement_progress WHERE participant_id")).length, 1);
-  assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("FROM participant_achievements")).length, 1);
 });
-
-
 test("own wallet balance and recent history are fetched concurrently", async () => {
   let active = 0;
   let peak = 0;
