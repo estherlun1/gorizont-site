@@ -120,7 +120,8 @@ test("achievement event reads progress and earned achievements in batches", asyn
   assert.equal(mock.calls.filter(call =>
     call.queryText.includes("FROM achievement_progress")).length, 1);
   assert.equal(mock.calls.filter(call =>
-    call.queryText.includes("LEFT JOIN achievement_progress")).length, 1);
+    call.queryText.includes("LEFT JOIN (") &&
+    call.queryText.includes("FROM achievement_progress WHERE participant_id")).length, 1);
   assert.equal(mock.calls.filter(call =>
     call.queryText.includes("FROM participant_achievements")).length, 1);
 });
