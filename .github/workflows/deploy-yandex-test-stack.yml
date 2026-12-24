@@ -58,6 +58,7 @@ on:
       - deployment/yandex/api-gateway.openapi.template.yaml
       - test-yandex-api-gateway-template.test.js
       - admin-yandex.html
+      - reset-password.html
       - admin-yandex.test.js
       - economy-prototype/economy-core.js
       - economy-prototype/economy-core.test.js
@@ -70,6 +71,7 @@ on:
       - economy-prototype/ydb-economy-repository.test.js
       - scripts/apply-ydb-test-indexes.sh
       - database/ydb/schema/014_participant_achievements_index.yql
+      - database/ydb/schema/015_participant_email_password_reset.yql
       - achievement-tracker-entry.js
       - achievement-tracker-yandex.js
       - achievement-tracker-yandex.test.js
