@@ -286,7 +286,7 @@ async function cookieIdentity(event, repository, { allowRefresh = false } = {}) 
   throw httpError("Требуется авторизация.", 401);
 }
 
-async function verifyRequestCsrf(event, repository, secret, { allowRefresh = false } = {}) {
+async function verifyRequestCsrf(event, repository, secret, { allowRefresh = true } = {}) {
   requireCsrfSecret(secret);
   const identity = await cookieIdentity(event, repository, { allowRefresh });
   const supplied = getHeader(event?.headers, "x-csrf-token");
