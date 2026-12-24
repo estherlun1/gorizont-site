@@ -398,6 +398,9 @@ export function createApiClient({
     },
 
     async siteAccess() { return rawRequest("/site/access"); },
+    async siteAppearance() { return rawRequest("/site/appearance"); },
+    async adminSiteAppearance() { return rawRequest("/site/appearance/admin"); },
+    async adminSetSiteAppearance(season) { return rawRequest("/site/appearance/admin", { method: "POST", body: { season } }); },
     async adminParticipants() { return rawRequest("/admin/participants"); },
     async adminUpdateParticipantNickname(details) {
       return rawRequest("/auth/admin/update-participant-nickname", {
