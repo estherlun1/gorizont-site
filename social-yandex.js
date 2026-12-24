@@ -71,13 +71,24 @@ import { normalizeAchievementList } from "./achievement-catalog.js?v=20261224-ca
     for (const action of actions) {
       const button = makeButton(action.label, action.secondary);
       button.addEventListener("click", async () => {
-        button.disabled = true;
+        if (row.dataset.busy === "true") return;
+        row.dataset.busy = "true";
+        for (const control of buttons.querySelectorAll("button")) control.disabled = true;
+        button.textContent = "Обрабатываем…";
+        button.style.opacity = ".7";
         try {
           await action.run();
-          button.textContent = action.done || "Готово";
-          if (action.refresh) await action.refresh();
+          row.replaceChildren();
+          row.style.cssText += ";padding:8px 0;color:#47734f;font-weight:700";
+          row.textContent = action.done || "Готово";
+          // Refresh in the background; don't keep the successful action waiting
+          // for the full friends list and its profile lookups.
+          if (action.refresh) void action.refresh();
         } catch (error) {
-          button.disabled = false;
+          delete row.dataset.busy;
+          for (const control of buttons.querySelectorAll("button")) control.disabled = false;
+          button.textContent = action.label;
+          button.style.opacity = "1";
           setText("#gorizont-nickname-status", error?.message || "Не удалось выполнить действие.");
         }
       });
