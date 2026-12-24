@@ -538,6 +538,9 @@ export function createApiClient({
         event, event_key: eventKey,
       } });
     },
+    async processPendingAchievementRewards() {
+      return rawRequest("/economy/achievement/rewards/process", { method: "POST", body: {} });
+    },
     getCurrentUser() { return authUser; },
     clearLocalAuthState() { csrfToken = null; clearTestSession(); notifyAuthChange(null); },
   };
