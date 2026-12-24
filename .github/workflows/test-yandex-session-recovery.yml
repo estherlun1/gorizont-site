@@ -11,6 +11,8 @@ on:
       - "auth-ui-yandex.test.js"
       - "admin-yandex.html"
       - "admin-yandex.test.js"
+      - "test-yandex-api-gateway-template.test.js"
+      - "deployment/yandex/api-gateway.openapi.template.yaml"
       - ".github/workflows/test-yandex-session-recovery.yml"
 
 permissions:
@@ -33,4 +35,4 @@ jobs:
           node-version: "22"
 
       - name: Test session persistence, refresh recovery and admin page
-        run: node --test api-client.test.js auth-ui-yandex.test.js admin-yandex.test.js
+        run: node --test api-client.test.js auth-ui-yandex.test.js admin-yandex.test.js test-yandex-api-gateway-template.test.js
