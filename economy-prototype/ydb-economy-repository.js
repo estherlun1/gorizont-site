@@ -478,7 +478,7 @@ export function createYdbEconomyRepository(sql) {
       }
       const [peopleResult, staffResult] = await Promise.all([
         sql`
-        SELECT id, full_name, nickname, username, status, access_role,
+        SELECT id, full_name, nickname, username, email, status, access_role,
                must_change_password, temporary_password_expires_at
         FROM participants ORDER BY full_name LIMIT 1000
       `,
@@ -496,7 +496,7 @@ export function createYdbEconomyRepository(sql) {
         const id = String(row.id);
         const staffRole = privileged.get(id) ?? null;
         return {
-          id, full_name: asText(row.full_name), nickname: asText(row.nickname), username: asText(row.username),
+          id, full_name: asText(row.full_name), nickname: asText(row.nickname), username: asText(row.username), email: asText(row.email) || "",
           status: asText(row.status), access_role: staffRole ?? asText(row.access_role) ?? "participant",
           must_change_password: row.must_change_password,
           temporary_password_expires_at: row.temporary_password_expires_at,
