@@ -256,8 +256,11 @@ export function createYdbAuthRepository(sql) {
       // profile records by primary key. This keeps the hot login path to three
       // YDB round trips instead of four without joining all profile tables.
       const accountRow = firstRow(await sql`
-        SELECT a.user_id, a.username, a.password_hash, a.password_hash_scheme,
-               a.auth_state, a.must_reset_password
+        SELECT a.user_id AS user_id, a.username AS username,
+               a.password_hash AS password_hash,
+               a.password_hash_scheme AS password_hash_scheme,
+               a.auth_state AS auth_state,
+               a.must_reset_password AS must_reset_password
         FROM auth_identity_keys AS k
         INNER JOIN accounts AS a ON a.user_id = k.user_id
         WHERE k.identity_type = ${"username"}
@@ -266,6 +269,9 @@ export function createYdbAuthRepository(sql) {
       `);
       if (!accountRow) return null;
       const userId = uuidValue(accountRow.user_id);
+      if (!userId) {
+        throw new Error("YDB login lookup returned an account row without user_id.");
+      }
       const id = new Uuid(userId);
       const [participantResult, staffResult] = await Promise.all([
         sql`
