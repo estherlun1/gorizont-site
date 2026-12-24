@@ -34,7 +34,7 @@ test("admin page uses only the Yandex API adapter", () => {
     "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
     "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
     "adminDeductPoints", "adminPointTransactions", "adminUpdateParticipantNickname", "adminPasswordResetRequests",
-    "adminProcessPasswordResetRequest", "adminCreatePasswordResetLink",
+    "adminProcessPasswordResetRequest", "adminCreatePasswordResetLink", "adminUpdateParticipantEmail",
   ]) {
     assert.match(apiClient, new RegExp("\\b" + method + "\\s*\\("), "API method " + method + " exists");
   }
@@ -45,7 +45,7 @@ test("admin page routes and request fields match the server handler", () => {
     "/auth/login", "/auth/me", "/auth/logout", "/admin/participants",
     "/admin/participants/role", "/site/access/admin",
     "/economy/admin/award", "/economy/admin/penalty", "/economy/admin/transactions",
-    "/auth/admin/password-reset-requests", "/auth/admin/password-reset-link", "/auth/admin/update-participant-nickname",
+    "/auth/admin/password-reset-requests", "/auth/admin/password-reset-link", "/auth/admin/update-participant-email", "/auth/admin/update-participant-nickname",
   ]) {
     assert.ok(handler.includes(route), "handler contains " + route);
   }
@@ -129,7 +129,7 @@ test("admin point adjustments retry transient failures using the same request pa
 
 
 test("admin displays the full participant email and creates a one-time reset link", () => {
-  assert.match(html, /passwordResetLinkAction\(p\)/);
+  assert.match(html, /passwordResetLinkAction\(p\)/);\n  assert.match(html, /api\.adminUpdateParticipantEmail/);
   assert.match(html, /api\.adminCreatePasswordResetLink\(p\.id\)/);
   assert.match(html, /reset-password\.html/);
   assert.match(authRepository, /participant_password_reset_tokens/);
