@@ -192,6 +192,14 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
         maze: "Лабиринт",
         character_builder: "Собери персонажа",
         stereograms: "Стереокартинки",
+        "find-differences": "Найди отличия",
+        "find-difference": "Найди отличия",
+        find_difference: "Найди отличия",
+        "map-hunt": "Карта сокровищ",
+        "memory-game": "Запомни картинку",
+        "maze-game": "Лабиринт",
+        "character-builder": "Собери персонажа",
+        "stereogram": "Стереокартинки",
       };
       function readableTransactionDescription(description) {
         const raw = String(description || "Операция");
