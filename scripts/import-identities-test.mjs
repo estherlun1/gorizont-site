@@ -11,6 +11,13 @@ import {
   Uuid, Text, TextType, Bool, Timestamp, TimestampType, Bytes,
 } from "@ydbjs/value/primitive";
 
+const ALLOWED_USER_IDS = new Set([
+  "172e0488-6291-4bfc-b7b6-1da21bc9e594",
+  "7de66a2e-43aa-4c99-8649-cd0ddeab4356",
+  "0f3f4274-5840-4708-bfbd-49b869a67748",
+]);
+const IMPORT_APPLY = process.env.IMPORT_APPLY === "true";
+
 const env = {
   projectRef: process.env.SUPABASE_PROJECT_REF,
   poolerHost: process.env.SUPABASE_POOLER_HOST,
@@ -362,7 +369,7 @@ try {
           ? dateValue(participant.temporary_password_claimed_at, "temporary_password_claimed_at") : null,
         avatar_url: participant.avatar_url == null ? null : String(participant.avatar_url),
         avatar_config: avatarConfig,
-        access_role: String(participant.access_role),
+        access_role: String(participant.access_role) === "winter_test" ? "participant" : "participant",
       });
       identityKeys.push({
         identity_type: "nickname",
