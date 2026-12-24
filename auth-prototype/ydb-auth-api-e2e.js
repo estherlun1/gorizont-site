@@ -406,13 +406,20 @@ try {
   const adminParticipants = await request("/api/v1/admin/participants", { testSession });
   assert.equal(adminParticipants.response.status, 200, "Admin participant list must open: " + adminParticipants.raw);
   assert.ok(!adminParticipants.data?.participants?.some(item => item.id === syntheticUserId),
-    "CI fixture accounts must not appear in the admin participant list");  const resetLink = await request("/api/v1/auth/admin/password-reset-link", {
+    "CI fixture accounts must not appear in the admin participant list");  const updatedEmail = "recovery_" + username + "@example.test";
+  const emailUpdate = await request("/api/v1/auth/admin/update-participant-email", {
+    method: "POST", testSession, csrfToken,
+    body: { participant_id: syntheticUserId, email: updatedEmail },
+  });
+  assert.equal(emailUpdate.response.status, 200, "Admin must update participant email: " + emailUpdate.raw);
+  assert.equal(emailUpdate.data?.email, updatedEmail);
+  const resetLink = await request("/api/v1/auth/admin/password-reset-link", {
     method: "POST", testSession, csrfToken,
     body: { participant_id: syntheticUserId },
   });
   assert.equal(resetLink.response.status, 200, "Admin must create a password reset link: " + resetLink.raw);
   assert.equal(resetLink.data?.success, true);
-  assert.equal(resetLink.data?.email, username + "@example.test");
+  assert.equal(resetLink.data?.email, updatedEmail);
   assert.match(String(resetLink.data?.reset_token), /^[A-Za-z0-9_-]{40,100}$/);
   resetLinkToken = resetLink.data.reset_token;
   const replacementResetLink = await request("/api/v1/auth/admin/password-reset-link", {
