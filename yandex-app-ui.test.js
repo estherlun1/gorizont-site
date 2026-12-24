@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
-const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi, achievementTracker, achievementCatalog] = await Promise.all([
+const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi, achievementTracker, achievementCatalog, soundPlayer] = await Promise.all([
   read("index.html"),
   read("album.html"),
   read("legends-new.html"),
@@ -15,6 +15,7 @@ const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notif
   read("admin-yandex.html"),
   read("achievement-tracker-yandex.js"),
   read("achievement-catalog.js"),
+  read("sound-player.js"),
 ]);
 
 test("main page routes support and notifications to Yandex only in the full-site test branch", () => {
@@ -104,4 +105,13 @@ test("support dialog accepts the wrapped auth-change payload and stays open duri
   assert.match(supportUi, /event\.detail\?\.user \?\? event\.detail/);
   assert.match(supportUi, /catch \(error\) \{[\s\S]*?Keep the dialog state untouched/);
   assert.doesNotMatch(supportUi, /catch \{\s*identity = null;\s*setVisible\(false\);/);
+});
+
+
+test("sound player declares expanded state as executable code and binds its controls", () => {
+  assert.match(soundPlayer, /let expanded = true;/);
+  assert.doesNotMatch(soundPlayer, /manually\\\\n\s*let expanded/);
+  assert.match(soundPlayer, /expandButton\.addEventListener\('click'/);
+  assert.match(soundPlayer, /playButton\.addEventListener\('click'/);
+  assert.match(soundPlayer, /root\.querySelector\('#hspBar'\)\.addEventListener\('click'/);
 });
