@@ -35,6 +35,7 @@ test("achievement events retry the same idempotency key and survive a temporary 
   let serverParticipantId = PARTICIPANT_ID;
   let failuresRemaining = 6;
   let authFailuresRemaining = 1;
+  let pointsUpdated = 0;
   let timerId = 0;
   const listeners = new Map();
 
@@ -52,6 +53,12 @@ test("achievement events retry the same idempotency key and survive a temporary 
     }
     if (url.pathname.endsWith("/auth/csrf")) {
       return jsonResponse({ csrf_token: "test-csrf-token-long-enough" });
+    }
+    if (url.pathname.endsWith("/auth/csrf")) {
+      return jsonResponse({ csrf_token: "test-csrf-token-long-enough" });
+    }
+    if (url.pathname.endsWith("/economy/achievement/rewards/process")) {
+      return jsonResponse({ processed: 1, points_awarded: 10 });
     }
     if (url.pathname.endsWith("/economy/achievement")) {
       const body = JSON.parse(init.body);
@@ -85,7 +92,9 @@ test("achievement events retry the same idempotency key and survive a temporary 
     addEventListener(name, callback) {
       listeners.set(name, callback);
     },
-    dispatchEvent() {},
+    dispatchEvent(event) {
+      if (event?.type === "gorizont:points-updated") pointsUpdated += 1;
+    },
   };
   const createdElements = [];
   const bodyChildren = [];
@@ -180,4 +189,7 @@ test("achievement events retry the same idempotency key and survive a temporary 
   assert.match(toast.allText, /Письмо из ниоткуда/);
   assert.doesNotMatch(toast.allText, /0 горизонтиков/,
     "the unlock celebration must not wait for or depend on wallet credit");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(pointsUpdated > 0,
+    "wallet refresh must happen after the independent reward outbox processor succeeds");
 });
