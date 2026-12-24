@@ -505,3 +505,10 @@ Production и main не переключались.
 2. Согласовать изоляцию глобальных game/achievement fixtures экономики (предпочтительно отдельная тестовая база/каталог или тестовые таблицы), прежде чем запускать live economy integration. Одноразовое ручное подтверждение само по себе не устраняет временную видимость fixtures.
 3. Исправить checkout ref smoke workflow на рабочую ветку после сверки актуального deployment config.
 4. Продолжить статический аудит runtime Supabase references, frontend bundle и IAM/security.
+
+
+### Уточнение smoke workflow — 24.12.2026
+
+- Исправлен checkout ref в `.github/workflows/smoke-test-yandex-stack.yml`: теперь workflow использует `test/yandex-full-site`, а не устаревшую `feat/yandex-serverless-migration`.
+- Commit: `45f8ba7bd43321ff230588a48d67e43443c33da1`.
+- Сам smoke workflow не запускался; исправление ref не является подтверждением live smoke tests.
