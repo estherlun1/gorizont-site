@@ -39,7 +39,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
   const blocked = await repository.findBlockedNicknameTerms();
   const normalized = normalizeNickname(data.nickname);
   const existing = typeof repository.findRegistrationConflicts === "function"
-    ? await repository.findRegistrationConflicts(data.username, normalized, data.email)
+    ? await repository.findRegistrationConflicts(data.username, normalized)
     : {
         login: await repository.findAccountByUsername(data.username),
         nickname: await repository.findParticipantByNormalizedNickname(normalized),
