@@ -1,0 +1,9 @@
+-- Global site access mode for the isolated Yandex-backed deployment.
+-- Keep the key consistent with all repository reads and UPSERTs.
+CREATE TABLE IF NOT EXISTS site_access_settings (
+    id Utf8 NOT NULL,
+    mode Utf8 NOT NULL,
+    updated_at Timestamp NOT NULL,
+    updated_by Uuid?,
+    PRIMARY KEY (id)
+);
