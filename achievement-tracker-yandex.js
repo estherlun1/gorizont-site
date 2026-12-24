@@ -1,4 +1,4 @@
-import { api } from "./api-client.js";
+import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
 
 (() => {
   "use strict";
