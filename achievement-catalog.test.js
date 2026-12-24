@@ -66,6 +66,20 @@ test("full ordered achievement response without codes recovers real card names a
   assert.equal(normalized[16].icon_path, "assets/achievements/letter-from-nowhere.png");
 });
 
+test("complete catalog response fills only missing per-row codes by stable catalog order", () => {
+  const records = ACHIEVEMENT_CATALOG.map((item, index) => ({
+    ...(index === 7 ? {} : { code: item.code }),
+    progress: index,
+    unlocked: false,
+  }));
+  const normalized = normalizeAchievementList(records);
+  assert.equal(normalized.length, 30);
+  assert.equal(normalized[7].code, ACHIEVEMENT_CATALOG[7].code);
+  assert.equal(normalized[7].name, ACHIEVEMENT_CATALOG[7].name);
+  assert.equal(normalized[7].icon_path, ACHIEVEMENT_CATALOG[7].icon_path);
+  assert.equal(normalized[7].progress, 7);
+});
+
 test("achievement response with unknown codes does not silently assign catalog entries", () => {
   const normalized = normalizeAchievementList(Array.from({ length: 30 }, (_, index) => ({ code: `unexpected_${index}` })));
   assert.equal(normalized[0].name, undefined);
