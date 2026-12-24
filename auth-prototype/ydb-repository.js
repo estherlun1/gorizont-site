@@ -209,7 +209,7 @@ export function createYdbAuthRepository(sql) {
     },
 
     async findRegistrationConflicts(username, normalizedNickname) {
-      // Login, nickname and email reservations are resolved together.
+      // Only login and nickname are unique; parent email may be shared by siblings.
       const [loginResult, nicknameResult] = await Promise.all([
         sql`
           SELECT user_id FROM auth_identity_keys
