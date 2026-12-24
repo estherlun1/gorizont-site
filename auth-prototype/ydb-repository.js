@@ -208,9 +208,9 @@ export function createYdbAuthRepository(sql) {
       );
     },
 
-    async findRegistrationConflicts(username, normalizedNickname, email = "") {
+    async findRegistrationConflicts(username, normalizedNickname) {
       // Login, nickname and email reservations are resolved together.
-      const [loginResult, nicknameResult, emailResult] = await Promise.all([
+      const [loginResult, nicknameResult] = await Promise.all([
         sql`
           SELECT user_id FROM auth_identity_keys
           WHERE identity_type = ${"username"} AND normalized_value = ${username}
@@ -221,16 +221,10 @@ export function createYdbAuthRepository(sql) {
           WHERE identity_type = ${"nickname"} AND normalized_value = ${normalizedNickname}
           LIMIT 1
         `,
-        sql`
-          SELECT user_id FROM auth_identity_keys
-          WHERE identity_type = ${"email"} AND normalized_value = ${email}
-          LIMIT 1
-        `,
       ]);
       return {
         login: firstRow(loginResult),
         nickname: firstRow(nicknameResult),
-        email: firstRow(emailResult),
       };
     },
     async findAccountByUsername(username) {
@@ -400,10 +394,6 @@ export function createYdbAuthRepository(sql) {
         await tx`
           INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
           VALUES (${"nickname"}, ${normalizedNickname}, ${userId}, ${now})
-        `;
-        await tx`
-          INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
-          VALUES (${"email"}, ${data.email}, ${userId}, ${now})
         `;
         await tx`
           INSERT INTO accounts
