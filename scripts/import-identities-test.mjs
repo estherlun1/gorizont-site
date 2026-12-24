@@ -255,6 +255,7 @@ try {
       SELECT id, email, encrypted_password, created_at, banned_until,
              deleted_at, is_anonymous, raw_user_meta_data->>'username' AS metadata_username
       FROM auth.users
+      WHERE id = ANY($1::uuid[])
       ORDER BY id
     `),
     source.query(`
@@ -262,11 +263,13 @@ try {
              must_change_password, temporary_password_expires_at,
              temporary_password_claimed_at, avatar_url, avatar_config, access_role
       FROM public.participants
+      WHERE id = ANY($1::uuid[])
       ORDER BY id
     `),
     source.query(`
       SELECT user_id, display_name, role, is_active, created_at
       FROM public.staff_profiles
+      WHERE user_id = ANY($1::uuid[])
       ORDER BY user_id
     `),
   ]);
@@ -275,9 +278,10 @@ try {
   const participantRows = participantResult.rows;
   const staffRows = staffResult.rows;
 
-  if (authRows.length !== 6 || participantRows.length !== 5 || staffRows.length !== 3) {
-    throw new Error("Source identity row counts changed; review before migration");
+  if (authRows.length !== 3 || participantRows.length !== 3 || staffRows.length !== 2 || authRows.some(row => !ALLOWED_USER_IDS.has(uuidString(row.id)))) {
+    throw new Error("Allowlisted source inventory must contain exactly the three approved accounts, their three profiles and two staff profiles");
   }
+  if (staffRows.some(row => !["admin", "creator"].includes(String(row.role)))) throw new Error("Unexpected staff role in approved account set");
 
   const participantsById = new Map(participantRows.map(row => [uuidString(row.id), row]));
   const staffById = new Map(staffRows.map(row => [uuidString(row.user_id), row]));
@@ -393,9 +397,10 @@ try {
     });
   }
 
-  if (accounts.length !== 6 || participants.length !== 5 || staffProfiles.length !== 3 ||
-      identityKeys.length !== 11 || authRows.some(row => !participantsById.has(uuidString(row.id)) && !staffById.has(uuidString(row.id)))) {
-    throw new Error("Identity mapping counts do not match the reviewed source inventory");
+  if (accounts.length !== 3 || participants.length !== 3 || staffProfiles.length !== 2 ||
+      identityKeys.length !== 6 || authRows.some(row => !participantsById.has(uuidString(row.id)) ||
+      (uuidString(row.id) !== "172e0488-6291-4bfc-b7b6-1da21bc9e594" && !staffById.has(uuidString(row.id))))) {
+    throw new Error("Identity mapping does not match the approved three-account inventory");
   }
 
   const accountValues = new List(...accounts.map(buildAccountStruct));
@@ -411,6 +416,9 @@ try {
     throw new Error("Identity target tables are not empty; refusing to import");
   }
 
+  if (!IMPORT_APPLY) {
+    console.log(JSON.stringify({ identity_import: "dry_run_passed", target: "isolated gorizont-test", approved_accounts: accounts.map(({ user_id, username }) => ({ user_id, username })), participant_profiles: participants.length, staff_profiles: staffProfiles.length, identity_keys: identityKeys.length, target_tables_empty: true, writes_performed: false, password_hashes_logged: false }));
+  } else {
   stage = "atomic import and read-back verification in YDB";
   const result = await sql.begin(async (tx) => {
     const before = {};
@@ -501,11 +509,11 @@ try {
     const after = {};
     for (const table of targetTables) after[table] = await targetCount(tx, table);
     const expected = {
-      accounts: 6,
-      participants: 5,
-      staff_profiles: 3,
+      accounts: 3,
+      participants: 3,
+      staff_profiles: 2,
       auth_sessions: 0,
-      auth_identity_keys: 11,
+      auth_identity_keys: 6,
     };
     for (const [table, count] of Object.entries(expected)) {
       if (after[table] !== count) throw new Error("YDB post-import row count mismatch: " + table);
@@ -519,12 +527,13 @@ try {
     target: "isolated gorizont-test",
     tables: result,
     content_verification: "all imported rows matched source checksums",
-    password_hashes: "6 bcrypt hashes copied as binary bytes; values not logged",
-    uuid_preservation: "all 6 Auth UUIDs preserved",
+    password_hashes: "3 bcrypt hashes copied as binary bytes; values not logged",
+    uuid_preservation: "all 3 approved Auth UUIDs preserved",
     old_auth_sessions_imported: 0,
     sensitive_values_logged: false,
     production_data_touched: false,
   }));
+  }
 } catch (error) {
   const diagnostic = String(error?.message ?? error?.cause?.message ?? "").toLowerCase();
   let category = "unclassified";
