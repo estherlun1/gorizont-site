@@ -21,7 +21,7 @@ export function validateRegistration(input) {
   if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX || !normalizeNickname(nickname)) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
   if (/[<>\x00-\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
   if (!USERNAME_RE.test(username)) throw Object.assign(new Error("Логин: 3–24 символа, только латинские буквы, цифры и _"), { statusCode: 400 });
-  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw Object.assign(new Error("Укажи корректный адрес электронной почты."), { statusCode: 400 });
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error("Укажи корректный адрес электронной почты."), { statusCode: 400 });
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX || Buffer.byteLength(password, "utf8") > 72) {
     throw Object.assign(new Error("Пароль должен содержать от 10 до 72 символов"), { statusCode: 400 });
   }
