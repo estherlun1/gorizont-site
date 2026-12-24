@@ -80,18 +80,23 @@ test("Yandex auth restoration clears a session only after confirmed 401", () => 
 });
 
 
-test("Yandex participant profile renders unlocked achievements from the YDB social API", () => {
-  assert.match(ui, /normalizeAchievementList/);
+test("Yandex profile temporarily hides achievements and friends without background social API reads", () => {
+  assert.match(html, /profile-section-tabs[^>]*hidden/);
+  assert.match(html, /data-profile-panel="achievements"[^>]*hidden inert/);
+  assert.match(html, /data-profile-panel="friends"[^>]*hidden inert/);
+  assert.doesNotMatch(html, /src="social-entry\.js/);
+  assert.match(ui, /const allowed = \["balance"\]/);
+  assert.doesNotMatch(ui, /void loadOwnAchievements\(\)/);
+  assert.doesNotMatch(ui, /gorizont:achievement-unlocked/);
   assert.match(ui, /async function loadOwnAchievements/);
-  assert.match(ui, /api\.myAchievements\(\)/);
-  assert.match(ui, /gorizont-achievement-list/);
-  assert.match(ui, /Получено · уровень/);
-  assert.match(ui, /gorizont:achievement-unlocked/);
-  assert.match(ui, /void loadOwnAchievements\(\)/);
   assert.match(apiClient, /myAchievements\(\)/);
 });
 
-
+test("Yandex wallet translates technical game keys even when transaction rows include dates", () => {
+  assert.match(ui, /const match = raw\.match\(\/\^Награда за игру:/);
+  assert.match(ui, /character_builder: "Собери персонажа"/);
+  assert.match(ui, /gameNames\[match\[1\]\]/);
+});
 test("registration requires a parent or participant email and submits it to Yandex", () => {
   assert.match(html, /name="email" type="email"[^>]*required/);
   assert.match(ui, /email: String/);
