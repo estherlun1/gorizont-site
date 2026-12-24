@@ -5,6 +5,8 @@ import {
   listParticipantPasswordResetRequests,
   processParticipantPasswordResetRequest,
   requestParticipantPasswordReset,
+  createParticipantPasswordResetLink,
+  completeParticipantPasswordReset,
 } from "./password-reset-core.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -132,4 +134,65 @@ test("unknown actions, malformed request IDs and oversized admin notes are rejec
     }, repository, ADMIN_ID, now),
     error => error.statusCode === 400,
   );
+});
+
+
+test("admin reset link stores only a token hash and returns a one-time raw link token", async () => {
+  let stored = null;
+  const result = await createParticipantPasswordResetLink({ participant_id: USER_ID }, {
+    async createParticipantPasswordResetToken(input) {
+      stored = input;
+      return { username: "test_kid", email: "parent@example.com" };
+    },
+  }, ADMIN_ID, now);
+  assert.equal(result.success, true);
+  assert.equal(result.email, "parent@example.com");
+  assert.match(result.reset_token, /^[A-Za-z0-9_-]{40,100}$/);
+  assert.equal(stored.token_hash.length, 64);
+  assert.notEqual(stored.token_hash, result.reset_token);
+  assert.equal(stored.admin_id, ADMIN_ID);
+  assert.equal(stored.participant_id, USER_ID);
+});
+
+test("password reset link has no time expiry and is consumed only after successful password change", async () => {
+  let storedHash = null;
+  let updatedHash = null;
+  let consumed = false;
+  const repository = {
+    async createParticipantPasswordResetToken(input) {
+      storedHash = input.token_hash;
+      return { username: "test_kid", email: "parent@example.com" };
+    },
+    async consumeParticipantPasswordResetToken(input) {
+      if (consumed || input.token_hash !== storedHash) return false;
+      consumed = true;
+      updatedHash = input.password_hash;
+      return true;
+    },
+  };
+  const issued = await createParticipantPasswordResetLink({ participant_id: USER_ID }, repository, ADMIN_ID, now);
+  const result = await completeParticipantPasswordReset({
+    token: issued.reset_token, new_password: "new-secure-pass-43",
+  }, repository, new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000));
+  assert.equal(result.success, true);
+  assert.equal(await bcrypt.compare("new-secure-pass-43", updatedHash), true);
+  await assert.rejects(completeParticipantPasswordReset({
+    token: issued.reset_token, new_password: "another-secure-pass-44",
+  }, repository, now), error => error.statusCode === 401);
+});
+
+test("reset token is not consumed when password validation fails", async () => {
+  let called = false;
+  await assert.rejects(completeParticipantPasswordReset({
+    token: "A".repeat(43), new_password: "short",
+  }, { async consumeParticipantPasswordResetToken() { called = true; } }, now),
+  error => error.statusCode === 400);
+  assert.equal(called, false);
+});
+
+test("reset link rejects malformed participant ids and unauthenticated admins", async () => {
+  await assert.rejects(createParticipantPasswordResetLink({ participant_id: "bad" }, {}, ADMIN_ID, now),
+    error => error.statusCode === 400);
+  await assert.rejects(createParticipantPasswordResetLink({ participant_id: USER_ID }, {}, "", now),
+    error => error.statusCode === 401);
 });
