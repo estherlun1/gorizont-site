@@ -119,7 +119,7 @@ test("opaque token hash is deterministic SHA-256", () => {
 test("registration validation normalizes username and nickname", () => {
   const value = validateRegistration({
     full_name: "  Test Participant  ", nickname: "  Test   Kid ",
-    username: " TEST_KID ", password: "correct-horse-42",
+    email: "parent@example.com", username: " TEST_KID ", password: "correct-horse-42",
   });
   assert.equal(value.full_name, "Test Participant");
   assert.equal(value.nickname, "Test Kid");
@@ -129,10 +129,10 @@ test("registration validation normalizes username and nickname", () => {
 
 test("registration rejects short password and unsafe nickname markup", () => {
   assert.throws(() => validateRegistration({
-    full_name: "Test", nickname: "Tester", username: "test_kid", password: "short",
+    full_name: "Test", nickname: "Tester", email: "parent@example.com", username: "test_kid", password: "short",
   }), { statusCode: 400 });
   assert.throws(() => validateRegistration({
-    full_name: "Test", nickname: "<b>Bad</b>", username: "test_kid", password: "correct-horse-42",
+    full_name: "Test", nickname: "<b>Bad</b>", email: "parent@example.com", username: "test_kid", password: "correct-horse-42",
   }), { statusCode: 400 });
 });
 
@@ -140,12 +140,12 @@ test("registration rejects short password and unsafe nickname markup", () => {
 test("registration collapses whitespace and rejects control characters", () => {
   const value = validateRegistration({
     full_name: "Test Participant", nickname: "  Test   Kid  ",
-    username: "test_kid", password: "correct-horse-42",
+    email: "parent@example.com", username: "test_kid", password: "correct-horse-42",
   });
   assert.equal(value.nickname, "Test Kid");
   assert.throws(() => validateRegistration({
     full_name: "Test Participant", nickname: "Bad\u0000Name",
-    username: "test_kid", password: "correct-horse-42",
+    email: "parent@example.com", username: "test_kid", password: "correct-horse-42",
   }), { statusCode: 400 });
 });
 
@@ -159,7 +159,7 @@ test("registration creates bcrypt account and rejects blocked nickname", async (
   };
   const result = await registerParticipant({
     full_name: "Test Participant", nickname: "Friendly Kid",
-    username: "new_kid", password: "correct-horse-42",
+    email: "parent@example.com", username: "new_kid", password: "correct-horse-42",
   }, repository, NOW);
   assert.equal(result.success, true);
   assert.equal(created.username, "new_kid");
@@ -167,7 +167,7 @@ test("registration creates bcrypt account and rejects blocked nickname", async (
   assert.equal(await bcrypt.compare("correct-horse-42", created.password_hash), true);
   await assert.rejects(registerParticipant({
     full_name: "Test Participant", nickname: "Badword123",
-    username: "other_kid", password: "correct-horse-42",
+    email: "parent@example.com", username: "other_kid", password: "correct-horse-42",
   }, repository, NOW), { statusCode: 400 });
 });
 
@@ -180,11 +180,11 @@ test("registration rejects identities already present in migrated account tables
   };
   await assert.rejects(registerParticipant({
     full_name: "New Participant", nickname: "Fresh Nick",
-    username: "legacy_user", password: "correct-horse-42",
+    email: "fresh@example.com", username: "legacy_user", password: "correct-horse-42",
   }, repository, NOW), { statusCode: 409 });
   await assert.rejects(registerParticipant({
     full_name: "New Participant", nickname: "Legacy Kid",
-    username: "new_user", password: "correct-horse-42",
+    email: "legacy@example.com", username: "new_user", password: "correct-horse-42",
   }, repository, NOW), { statusCode: 409 });
 });
 
