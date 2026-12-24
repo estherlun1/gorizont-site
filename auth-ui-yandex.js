@@ -179,11 +179,30 @@ import { api } from "./api-client.js";
         historyNode.append(empty);
         return;
       }
+      const gameNames = {
+        backpack: "Собери рюкзак",
+        find_difference: "Найди отличия",
+        find_difference_1: "Найди отличия · уровень 1",
+        find_difference_2: "Найди отличия · уровень 2",
+        find_difference_3: "Найди отличия · уровень 3",
+        find_difference_4: "Найди отличия · уровень 4",
+        memory: "Запомни картинку",
+        map_hunt: "Карта сокровищ",
+        maze: "Лабиринт",
+        character_builder: "Собери персонажа",
+        stereograms: "Стереокартинки",
+      };
+      function readableTransactionDescription(description) {
+        const raw = String(description || "Операция");
+        const match = raw.match(/^Награда за игру:\\s*([a-z0-9_]+)$/i);
+        if (match) return "Награда за игру: " + (gameNames[match[1]] || match[1]);
+        return raw;
+      }
       for (const item of items.slice(0, 30)) {
         const row = document.createElement("div");
         row.style.cssText = "display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e6e9df;font-size:13px";
         const label = document.createElement("span");
-        label.textContent = (item.description || "Операция") +
+        label.textContent = readableTransactionDescription(item.description) +
           (item.created_at ? " · " + new Date(item.created_at).toLocaleDateString("ru-RU") : "");
         const amount = document.createElement("strong");
         const value = Number(item.amount || 0);
