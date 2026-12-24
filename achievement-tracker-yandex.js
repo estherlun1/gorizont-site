@@ -381,6 +381,7 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
   window.GorizontAchievements = Object.freeze({ track });
   window.addEventListener("online", retryStoredQueue);
   window.addEventListener("pageshow", retryStoredQueue);
+  window.addEventListener("gorizont:auth-changed", retryStoredQueue);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void retryStoredQueue();
   });
