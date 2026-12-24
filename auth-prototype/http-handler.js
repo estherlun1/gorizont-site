@@ -10,6 +10,8 @@ import {
   listParticipantPasswordResetRequests,
   processParticipantPasswordResetRequest,
   requestParticipantPasswordReset,
+  createParticipantPasswordResetLink,
+  completeParticipantPasswordReset,
 } from "./password-reset-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
 import { buildOwnProfilePatch } from "./profile-core.js";
@@ -43,6 +45,8 @@ const ROUTE_METHODS = new Map([
   ["/auth/change-temporary-password", ["POST"]],
   ["/auth/admin/reset-password", ["POST"]],
   ["/auth/password-reset-requests", ["POST"]],
+  ["/auth/password-reset/complete", ["POST"]],
+  ["/auth/admin/password-reset-link", ["POST"]],
   ["/auth/admin/password-reset-requests", ["GET", "POST"]],
   ["/auth/update-nickname", ["POST"]],
   ["/auth/admin/update-participant-nickname", ["POST"]],
@@ -92,6 +96,8 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/change-temporary-password",
   "/auth/admin/reset-password",
   "/auth/password-reset-requests",
+  "/auth/password-reset/complete",
+  "/auth/admin/password-reset-link",
   "/auth/admin/password-reset-requests",
   "/auth/update-nickname",
   "/auth/admin/update-participant-nickname",
@@ -484,6 +490,15 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/auth/password-reset-requests") {
         await enforceRateLimit("passwordResetRequest", { username: body.username });
         return response(200, await requestParticipantPasswordReset(body, repository), origin, allowedOrigins);
+      }
+      if (path === "/auth/password-reset/complete") {
+        await enforceRateLimit("passwordResetRequest");
+        return response(200, await completeParticipantPasswordReset(body, repository), origin, allowedOrigins);
+      }
+      if (path === "/auth/admin/password-reset-link") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("adminReset", { userId: identity.user_id });
+        return response(200, await createParticipantPasswordResetLink(body, repository, identity.user_id), origin, allowedOrigins);
       }
       if (path === "/auth/admin/password-reset-requests" && method === "GET") {
         const identity = await cookieIdentity(event, repository);
