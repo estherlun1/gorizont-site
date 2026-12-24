@@ -257,14 +257,24 @@ function passwordResetLinkAction(p){
   if(email!==String(p.email||"")){status("dashboardStatus","Сначала сохрани изменённую почту.",true);return;}
   if(!confirm("Создать новую ссылку для "+(p.full_name||p.username)+"? Предыдущая ссылка, если была, станет недействительной."))return;
   create.disabled=true;
+  const originalLabel=create.textContent;
+  create.textContent="Создаём ссылку…";
+  output.value="";
+  copy.disabled=true;
+  status("dashboardStatus","Создаём одноразовую ссылку восстановления. Не закрывай страницу…");
   try{
    const result=await api.adminCreatePasswordResetLink(p.id);
+   if(!result?.reset_token)throw new Error("Сервер не вернул ссылку восстановления. Повтори попытку.");
    const url=new URL("./reset-password.html",location.href);
    url.searchParams.set("token",result.reset_token);
    output.value=url.href;copy.disabled=false;
    status("dashboardStatus","Ссылка создана для "+result.email+". Скопируй её и отправь участнику вручную.");
-  }catch(err){status("dashboardStatus",err.message||"Не удалось создать ссылку.",true);}
-  finally{create.disabled=false;}
+  }catch(err){
+   const message=err?.code==="API_TIMEOUT"
+    ?"Сервер не успел создать ссылку. Возможно, запрос ещё выполняется. Обнови страницу участника и повтори попытку; новая ссылка заменит предыдущую."
+    :(err.message||"Не удалось создать ссылку.");
+   status("dashboardStatus",message,true);
+  }finally{create.disabled=false;create.textContent=originalLabel;}
  });
  copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(output.value);status("dashboardStatus","Ссылка скопирована. Отправь её участнику вручную.");}catch{output.focus();output.select();status("dashboardStatus","Выдели ссылку и скопируй её вручную.");}});
  host.append(emailInput,save,create,output,copy);details.append(summary,host);return details;
