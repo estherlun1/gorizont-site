@@ -694,7 +694,7 @@ export function createYdbEconomyRepository(sql) {
         }
         await tx`
           UPSERT INTO site_access_settings (id, mode, updated_at, updated_by)
-          VALUES (${true}, ${mode}, ${new Date()}, ${adminId})
+          VALUES (${"global"}, ${mode}, ${new Date()}, ${adminId})
         `;
         return { success: true, mode };
       });
