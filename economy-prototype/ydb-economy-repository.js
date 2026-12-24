@@ -257,7 +257,7 @@ export function createYdbEconomyRepository(sql) {
         const balanceRow = firstRow(await tx`
           SELECT COALESCE(SUM(amount), 0) AS balance
           FROM point_transactions VIEW idx_point_transactions_participant_created
-          WHERE participant_id = ${participantId} AND wallet_type = ${"regular"}
+          WHERE participant_id = ${participantId}
         `);
         const balance = Number(balanceRow?.balance ?? 0);
         if (balance < cost) {
@@ -809,7 +809,7 @@ export function createYdbEconomyRepository(sql) {
         balance += Number(row.balance ?? 0);
       }
       const transactions = (result?.[0] ?? []).map(row => ({
-        id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
+        id: String(row.id), amount: Number(row.amount), wallet_type: "regular",
         transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at, created_by: row.created_by == null ? null : String(row.created_by),
       }));
