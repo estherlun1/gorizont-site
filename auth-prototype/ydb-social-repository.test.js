@@ -216,10 +216,8 @@ test("accepting a pending request adds the normalized friendship without notific
         avatar_url: null, avatar_config: "{}",
       }]);
     }
-    if (queryText.includes("FROM notification_preferences")) return result();
     if (queryText.includes("UPDATE friend_requests")) return result();
     if (queryText.includes("INSERT INTO participant_friends")) return result();
-    if (queryText.includes("INSERT INTO notifications")) return result();
     throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
@@ -228,10 +226,7 @@ test("accepting a pending request adds the normalized friendship without notific
   );
   assert.deepEqual(response, { success: true, status: "accepted" });
   assert.ok(mock.calls.some(call => call.queryText?.includes("INSERT INTO participant_friends")));
-  const notice = mock.calls.find(call => call.queryText?.includes("INSERT INTO notifications"));
-  assert.ok(notice);
-  assert.ok(notice.values.some(value => String(value) === FRIEND_ID));
-  assert.ok(notice.values.some(value => String(value) === USER_ID));
+  assert.equal(mock.calls.some(call => call.queryText?.includes("notifications")), false);
 });
 
 test("rejecting a pending request does not create a friendship or notification", async () => {
