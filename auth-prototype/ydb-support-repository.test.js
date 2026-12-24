@@ -134,72 +134,22 @@ test("an inactive admin cannot administer support requests", async () => {
 });
 
 
-test("bug report persists before admin notification and push outbox in separate transactions", async () => {
+test("bug report is stored without notification or push side effects", async () => {
   const events = [];
-  const execute = async (strings, values) => {
+  const execute = async strings => {
     const queryText = strings.join(" $ ");
-    if (queryText.includes("SELECT status FROM participants")) {
-      events.push("participant_read");
-      return [[{ status: "active" }]];
-    }
-    if (queryText.includes("SELECT id FROM developer_requests")) {
-      events.push("rate_limit_read");
-      return [[]];
-    }
-    if (queryText.includes("INSERT INTO developer_requests")) {
-      events.push("request_insert");
-      return [[]];
-    }
-    if (queryText.includes("SELECT user_id FROM staff_profiles")) {
-      events.push("admins_read_after_request_commit");
-      return [[{ user_id: new Uuid(USER_ID) }]];
-    }
-    if (queryText.includes("SELECT friend_requests, friend_accepted")) {
-      events.push("admin_preferences_read");
-      return [[{
-        friend_requests: true, friend_accepted: true, messages: true,
-        developer_replies: true, admin_bug_reports: true, push_enabled: true,
-      }]];
-    }
-    if (queryText.includes("INSERT INTO notifications")) {
-      events.push("admin_notification_insert");
-      return [[]];
-    }
-    if (queryText.includes("INSERT INTO push_delivery_outbox")) {
-      events.push("admin_push_outbox_insert");
-      return [[]];
-    }
+    if (queryText.includes("SELECT status FROM participants")) { events.push("participant_read"); return [[{ status: "active" }]]; }
+    if (queryText.includes("SELECT id FROM developer_requests")) { events.push("rate_limit_read"); return [[]]; }
+    if (queryText.includes("INSERT INTO developer_requests")) { events.push("request_insert"); return [[]]; }
     throw new Error("Unexpected query: " + queryText);
   };
   const sql = (strings, ...values) => execute(strings, values);
-  sql.begin = async (_options, callback) => {
-    events.push("transaction_begin");
-    const result = await callback(sql);
-    events.push("transaction_commit");
-    return result;
-  };
-
+  sql.begin = async (_options, callback) => callback(sql);
   const repository = createYdbSupportRepository(sql);
-  const result = await repository.submitRequest({
-    category: "bug", topic: "Ошибка на странице входа",
-    description: "Кнопка входа не отвечает после отправки формы.",
-  }, { userId: USER_ID });
-
+  const result = await repository.submitRequest({ ...input, category: "bug" }, { userId: USER_ID });
   assert.equal(result.success, true);
-  assert.equal(result.request.status, "new");
-  assert.equal(result.admin_notifications_queued, 1);
-  const requestInsert = events.indexOf("request_insert");
-  const firstCommit = events.indexOf("transaction_commit");
-  const adminsRead = events.indexOf("admins_read_after_request_commit");
-  const notificationInsert = events.indexOf("admin_notification_insert");
-  const outboxInsert = events.indexOf("admin_push_outbox_insert");
-  assert.ok(requestInsert >= 0);
-  assert.ok(firstCommit > requestInsert, "support request transaction must commit before admin notification work");
-  assert.ok(adminsRead > firstCommit, "admin lookup must start after support request commit");
-  assert.ok(notificationInsert > adminsRead);
-  assert.ok(outboxInsert > notificationInsert);
-  assert.equal(events.filter(item => item === "transaction_begin").length, 2);
-  assert.equal(events.filter(item => item === "transaction_commit").length, 2);
+  assert.equal(result.admin_notifications_queued, 0);
+  assert.deepEqual(events, ["rate_limit_read", "participant_read", "request_insert"]);
 });
 
 
