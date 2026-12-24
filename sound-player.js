@@ -16,7 +16,7 @@
   };
   let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','night')));
   let playing = false;
-  let expanded = store.get('expanded','0') === '1';
+  // The player opens expanded on every page load; the visitor can still collapse it manually.\n  let expanded = true;
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
   let manualPause = false;
@@ -145,7 +145,7 @@
   root.querySelector('#hspPrev').addEventListener('click',()=>setTrack(index-1));
   root.querySelector('#hspNext').addEventListener('click',()=>setTrack(index+1));
   root.querySelector('#hspVolume').addEventListener('input',e=>{
-    volume=Number(e.target.value);store.set('volume',String(volume));applyVolume();
+    volume=Number(e.target.value);store.set('volume',String(volume));applyVolume();root.querySelector('#hspVolumeValue').textContent=Math.round(volume*100)+'%';
   });
   music.addEventListener('error',()=>{
     playing=false;
