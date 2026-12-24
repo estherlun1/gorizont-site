@@ -3127,6 +3127,7 @@ render();
     <form class="auth-form" id="authRegisterForm">
       <label>Имя и фамилия<input name="full_name" autocomplete="name" placeholder="Например, Маша Иванова" required maxlength="100"></label>
       <label>Твой игровой ник<input name="nickname" autocomplete="nickname" placeholder="Как тебя будут видеть друзья?" required minlength="2" maxlength="30"></label><p class="auth-legal" style="margin:-6px 0 8px">Никнейм увидят другие участники. Используй доброжелательное имя без оскорблений, мата, угроз, личных данных и неприличных выражений. Его можно будет изменить в профиле.</p>
+      <label>Электронная почта родителя или участника<input name="email" type="email" autocomplete="email" placeholder="name@example.com" required maxlength="254"></label>
       <label>Логин<input name="username" autocomplete="username" placeholder="Латинские буквы и цифры" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+"></label>
       <label>Пароль<input name="password" type="password" autocomplete="new-password" placeholder="Не менее 10 символов" required minlength="10"></label>
       <button class="auth-submit" type="submit">Создать аккаунт <span>→</span></button>
@@ -3141,7 +3142,7 @@ render();
     <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
   </section>
 </div>
-<script type="module" src="auth-entry.js?v=20261224-achievement-profile-v1"></script>
+<script type="module" src="auth-entry.js?v=20261224-email-registration-v2"></script>
 <script type="module" src="social-entry.js?v=20261224-own-achievements-scalar-v2"></script>
 
 <script type="module" src="game-rewards-entry.js?v=20261223-yandex-rewards-v2"></script>
