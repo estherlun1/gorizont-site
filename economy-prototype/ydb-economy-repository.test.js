@@ -40,7 +40,6 @@ test("admin participant refresh does not scan and aggregate the whole point ledg
 
   assert.equal(response.participants.length, 1);
   assert.equal(response.participants[0].balance, null);
-  assert.equal(response.participants[0].winter_test_balance, null);
   assert.equal(mock.calls.some(call => call.queryText.includes("FROM point_transactions")), false);
 });
 
@@ -94,8 +93,7 @@ test("admin participant history gets complete wallet totals and only the latest 
     { participantId: PARTICIPANT_ID }, { userId: ADMIN_ID },
   );
 
-  assert.equal(response.balance, 245);
-  assert.equal(response.winter_test_balance, 35);
+  assert.equal(response.balance, 280, "legacy winter points are folded into the single wallet");
   assert.equal(response.transactions.length, 1);
   assert.ok(mock.calls.some(call => call.queryText.includes("GROUP BY wallet_type")));
   assert.ok(mock.calls.some(call => call.queryText.includes("LIMIT 200")));
@@ -314,7 +312,7 @@ test("admin award accepts byte-backed YDB role and access mode values", async ()
   }, { userId: ADMIN_ID });
 
   assert.equal(response.success, true);
-  assert.equal(response.wallet_type, "winter_test");
+  assert.equal(response.wallet_type, "regular");
   assert.equal(response.amount, 50);
   assert.equal(mock.calls.filter(call => call.queryText.includes("INSERT INTO point_transactions")).length, 1);
   assert.equal(mock.calls.filter(call => call.queryText.includes("INSERT INTO operation_idempotency")).length, 1);
@@ -346,8 +344,7 @@ test("own wallet balance and recent history are fetched concurrently", async () 
   const repository = createYdbEconomyRepository(sql);
   const response = await repository.listOwnTransactions({}, { userId: PARTICIPANT_ID });
 
-  assert.equal(response.balance, 120);
-  assert.equal(response.winter_test_balance, 5);
+  assert.equal(response.balance, 125, "legacy wallet rows are included in the single balance");
   assert.equal(response.transactions.length, 1);
   assert.equal(calls.length, 3);
   assert.equal(peak, 3);
