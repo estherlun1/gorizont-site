@@ -1,5 +1,0 @@
--- Store the original achievement response on its participant-scoped idempotency key.
--- This keeps retry reads on the composite primary key instead of scanning achievement_events.
--- Additive migration for the isolated gorizont-test database.
-ALTER TABLE achievement_event_keys
-    ADD COLUMN result_payload Utf8?;
