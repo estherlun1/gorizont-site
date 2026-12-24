@@ -345,18 +345,11 @@ try {
   await cleanupStep("game_daily_rewards", () =>
     sql`DELETE FROM game_daily_rewards WHERE participant_id = ${participant}`);
 
-  let ledgerRows = [];
-  await cleanupStep("point_transactions_scan", async () => {
-    const result = await sql`
-      SELECT id FROM point_transactions VIEW idx_point_transactions_participant_created
-      WHERE participant_id = ${participant}
-    `;
-    ledgerRows = result?.[0] ?? [];
-  });
-  for (const row of ledgerRows) {
-    await cleanupStep("point_transaction", () =>
-      sql`DELETE FROM point_transactions WHERE id = ${row.id}`);
-  }
+  // Delete only this synthetic participant's ledger rows. Passing a UUID
+  // decoded from a SELECT result back as a query parameter can lose its YDB
+  // type annotation; the participant UUID is already a typed Uuid value.
+  await cleanupStep("point_transactions", () =>
+    sql`DELETE FROM point_transactions WHERE participant_id = ${participant}`);
 
   await cleanupStep("game_results", () =>
     sql`DELETE FROM game_results WHERE participant_id = ${participant}`);
