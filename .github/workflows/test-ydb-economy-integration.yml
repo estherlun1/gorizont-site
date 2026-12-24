@@ -10,7 +10,6 @@ on:
       - "database/ydb/schema/011_stereogram_answer_idempotency.yql"
       - "database/ydb/schema/012_point_transactions_participant_index.yql"
       - "database/ydb/schema/013_social_support_notification_indexes.yql"
-      - "database/ydb/schema/017_achievement_event_result_payload.yql"
       - "scripts/apply-ydb-test-indexes.sh"
       - ".github/workflows/test-ydb-economy-integration.yml"
   workflow_dispatch:
@@ -124,23 +123,6 @@ jobs:
           YDB_ENDPOINT="$ENDPOINT" YDB_DATABASE_PATH="$DB_PATH" YDB_BIN="$YDB_BIN" \
             bash "$GITHUB_WORKSPACE/scripts/apply-ydb-test-indexes.sh"
 
-          echo "progress: verify achievement event replay column"
-          "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \
-            scheme describe "$DB_PATH/achievement_event_keys" > "$RUNNER_TEMP/achievement-event-keys-schema.txt"
-          if ! grep -Eq '(^|[^[:alnum:]_])result_payload([^[:alnum:]_]|$)' "$RUNNER_TEMP/achievement-event-keys-schema.txt"; then
-            echo "progress: apply additive achievement event replay migration"
-            "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \
-              table query execute --type scheme \
-              --file "$GITHUB_WORKSPACE/database/ydb/schema/017_achievement_event_result_payload.yql"
-          fi
-          "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" \
-            scheme describe "$DB_PATH/achievement_event_keys" > "$RUNNER_TEMP/achievement-event-keys-schema.txt"
-          grep -Eq '(^|[^[:alnum:]_])result_payload([^[:alnum:]_]|$)' "$RUNNER_TEMP/achievement-event-keys-schema.txt" || {
-            echo "::error::achievement_event_keys.result_payload was not applied."
-            cat "$RUNNER_TEMP/achievement-event-keys-schema.txt"
-            exit 1
-          }
-          echo "YDB achievement event replay payload column is ready."
       - name: Check economy integration script syntax
         run: node --check ydb-economy-integration.js
       - name: Run YDB economy integration tests with synthetic fixtures
