@@ -44,7 +44,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
         login: await repository.findAccountByUsername(data.username),
         nickname: await repository.findParticipantByNormalizedNickname(normalized),
       };
-  if (existing.login || existing.nickname) {
+  if (existing.login || existing.nickname || existing.email) {
     throw Object.assign(new Error("Логин или никнейм уже заняты."), { statusCode: 409 });
   }
   if (blocked.some(term => normalized.includes(normalizeNickname(term)))) {
