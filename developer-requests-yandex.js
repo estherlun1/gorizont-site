@@ -127,9 +127,11 @@ import { api } from "./api-client.js";
       const user = await api.me();
       identity = user?.participant?.id || user?.staff?.user_id || null;
       setVisible(Boolean(user?.participant));
-    } catch {
-      identity = null;
-      setVisible(false);
+      if (identity && shade.classList.contains("open")) void refreshMine();
+    } catch (error) {
+      // A transient profile/session refresh must not close an already opened
+      // support dialog or erase its form. Keep the dialog state untouched.
+      $("devHelpMine").textContent = error.message || "Не удалось загрузить обращения.";
     }
   }
 
@@ -174,7 +176,8 @@ import { api } from "./api-client.js";
   });
 
   window.addEventListener("gorizont:auth-changed", event => {
-    const user = event.detail;
+    // api-client dispatches { detail: { user: authUser } }.
+    const user = event.detail?.user ?? event.detail;
     if (user?.participant || user?.staff) {
       identity = user.participant?.id || user.staff?.user_id || null;
       setVisible(Boolean(user.participant));
