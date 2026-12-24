@@ -18,18 +18,15 @@ const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notif
   read("sound-player.js"),
 ]);
 
-test("main page routes support and notifications to Yandex only in the full-site test branch", () => {
+test("support stays on Yandex and notification modules are disabled on all public pages", () => {
   assert.match(html, /developer-requests-entry\.js/);
-  assert.match(html, /notifications-entry\.js/);
+  assert.doesNotMatch(html, /notifications-entry\.js/);
   assert.match(supportEntry, /yandex-test-mode\.js/);
   assert.match(supportEntry, /developer-requests-yandex\.js/);
   assert.doesNotMatch(supportEntry, /developer-requests\.js/);
-  assert.match(notifyEntry, /yandex-test-mode\.js/);
-  assert.match(notifyEntry, /notifications-yandex\.js/);
-  assert.doesNotMatch(notifyEntry, /notifications\.js/);
+  assert.match(notifyEntry, /Notifications and push messaging were disabled/);
   for (const [pageName, page] of [["album", albumPage], ["legends", legendsPage]]) {
-    assert.ok(page.includes("notifications-entry.js"), pageName + " must use Yandex-only notification router");
-    assert.ok(!page.includes('src="./notifications.js'), pageName + " must not bypass Yandex preview router");
+    assert.doesNotMatch(page, /notifications-entry\.js|notifications\.js/, pageName + " must not load notifications");
   }
 });
 
