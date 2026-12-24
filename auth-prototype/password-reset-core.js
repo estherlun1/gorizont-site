@@ -171,3 +171,18 @@ export async function completeParticipantPasswordReset(input, repository, now = 
   if (!consumed) throw domainError("Ссылка восстановления недействительна или уже использована.", 401);
   return { success: true, message: "Пароль изменён. Теперь войди с новым паролем." };
 }
+
+
+export async function adminUpdateParticipantEmail(input, repository, actorId) {
+  if (typeof actorId !== "string" || !actorId) throw domainError("Требуется авторизация.", 401);
+  const participantId = typeof input?.participant_id === "string" ? input.participant_id : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!PARTICIPANT_ID_RE.test(participantId)) throw domainError("Не удалось определить участника.", 400);
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw domainError("Укажи корректный адрес электронной почты.", 400);
+  }
+  if (typeof repository?.updateParticipantEmail !== "function") {
+    throw domainError("Сервис изменения электронной почты временно недоступен.", 503);
+  }
+  return repository.updateParticipantEmail({ participant_id: participantId, email, admin_id: actorId });
+}
