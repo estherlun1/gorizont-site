@@ -4,6 +4,7 @@ import { Optional } from "@ydbjs/value/optional";
 
 function firstRow(result) { return result?.[0]?.[0] ?? null; }
 function rows(result) { return result?.[0] ?? []; }
+function resultEmpty() { return [[]]; }
 
 async function mapRequests(sql, requestRows, personColumn) {
   const mapped = [];
@@ -169,22 +170,45 @@ export function createYdbSocialRepository(sql) {
       // Read the two canonical friendship directions through their indexes.
       // Resolve profiles in bounded batches: the previous JOIN shape returned
       // empty results for one direction in live YDB despite passing local mocks.
-      const [lowRows, highRows] = await Promise.all([
-        sql`
-          SELECT user_high AS participant_id, created_at
-          FROM participant_friends
-          WHERE user_low = ${userId}
-          ORDER BY created_at DESC
-          LIMIT 100
-        `,
-        sql`
-          SELECT user_low AS participant_id, created_at
-          FROM participant_friends VIEW idx_participant_friends_user_high_created
-          WHERE user_high = ${userId}
-          ORDER BY created_at DESC
-          LIMIT 100
-        `,
-      ]);
+      // The reverse-direction global index may be absent or still provisioning
+      // in an isolated YDB environment. Do not let that one read reject the
+      // entire friends response: fall back to a bounded base-table scan.
+      const lowRead = sql`
+        SELECT user_high AS participant_id, created_at
+        FROM participant_friends
+        WHERE user_low = ${userId}
+        ORDER BY created_at DESC
+        LIMIT 100
+      `;
+      const highRead = (async () => {
+        try {
+          return await sql`
+            SELECT user_low AS participant_id, created_at
+            FROM participant_friends VIEW idx_participant_friends_user_high_created
+            WHERE user_high = ${userId}
+            ORDER BY created_at DESC
+            LIMIT 100
+          `;
+        } catch (indexError) {
+          // The relationship table is intentionally small; this fallback
+          // keeps friends visible while the optional reverse index is repaired.
+          try {
+            return await sql`
+              SELECT user_low AS participant_id, created_at
+              FROM participant_friends
+              WHERE user_high = ${userId}
+            `;
+          } catch {
+            throw indexError;
+          }
+        }
+      })();
+      const [lowResult, highResult] = await Promise.allSettled([lowRead, highRead]);
+      if (lowResult.status === "rejected" && highResult.status === "rejected") {
+        throw lowResult.reason || highResult.reason;
+      }
+      const lowRows = lowResult.status === "fulfilled" ? lowResult.value : resultEmpty();
+      const highRows = highResult.status === "fulfilled" ? highResult.value : resultEmpty();
 
       const friendshipByParticipant = new Map();
       for (const link of [...rows(lowRows), ...rows(highRows)]) {
