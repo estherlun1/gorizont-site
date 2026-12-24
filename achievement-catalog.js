@@ -22,6 +22,7 @@ export const ACHIEVEMENT_CATALOG = Object.freeze([
   makeAchievement("character_random", "На удачу", "Создай образ с помощью случайного подбора.", 5, "Творчество", "assets/achievements/first-look.png", "character_randomized"),
   makeAchievement("letter_from_nowhere", "Письмо из ниоткуда", "Открой письмо, которое появится после знакомства со всеми вожатыми.", 10, "Тайны", "assets/achievements/letter-from-nowhere.png", "letter_opened", [1], [], "Кажется, кто-то оставил тебе послание…"),
   makeAchievement("curiosity_fires", "Любопытство не порок", "Впервые нажми кнопку «Костры» во втором блоке сайта.", 10, "Тайны", "assets/achievements/squirrel-compass-clover.png", "fires_button_clicked", [1], [], "Не всё интересное находится в центре внимания."),
+  makeAchievement("maze_first", "Выход найден!", "Найди выход из лабиринта впервые.", 5, "Игры", "assets/achievements/portal-found.png", "maze_won"),
   makeAchievement("maze_portal", "Выход найден!", "Впервые доберись до портала.", 5, "Игры", "assets/achievements/portal-found.png", "maze_won"),
   makeAchievement("maze_stars", "Звёздный час", "Собери все 10 звёзд за одно прохождение.", 10, "Игры", "assets/achievements/star-hour.png", "maze_all_stars"),
   makeAchievement("maze_conqueror", "Покоритель лабиринтов", "Пройди лабиринт 1, 10, 25 и 50 раз.", 15, "Игры", "assets/achievements/maze-conqueror.png", "maze_won", [10, 25, 50], [5, 10, 15]),
