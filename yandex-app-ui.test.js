@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const read = name => readFile(new URL("./" + name, import.meta.url), "utf8");
-const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi, achievementTracker] = await Promise.all([
+const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notificationsUi, adminUi, achievementTracker, achievementCatalog] = await Promise.all([
   read("index.html"),
   read("album.html"),
   read("legends-new.html"),
@@ -14,6 +14,7 @@ const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notif
   read("notifications-yandex.js"),
   read("admin-yandex.html"),
   read("achievement-tracker-yandex.js"),
+  read("achievement-catalog.js"),
 ]);
 
 test("main page routes support and notifications to Yandex only in the full-site test branch", () => {
@@ -88,5 +89,12 @@ test("campfire button explicitly records its achievement despite stopping click 
   assert.ok(fireHandler, "campfire click handler must exist");
   assert.match(fireHandler[0], /e\.stopPropagation\(\)/);
   assert.match(fireHandler[0], /GorizontAchievements\?\.track\(["']fires_button_clicked["']\)/);
-  assert.match(achievementTracker, /makeAchievement\("curiosity_fires"[\s\S]*?"fires_button_clicked"/);
+  assert.match(achievementCatalog, /makeAchievement\("curiosity_fires"[\s\S]*?"fires_button_clicked"/);
+});
+
+
+test("achievement events survive a temporary /auth/me failure for an already known account", () => {
+  assert.match(achievementTracker, /currentParticipantId\(api\.getCurrentUser\?\.\(\)\) \|\| storedParticipantId\(\)/);
+  assert.match(achievementTracker, /Действие сохранено\. Достижение проверится автоматически/);
+  assert.match(achievementTracker, /gorizont:auth-changed/);
 });
