@@ -1,4 +1,5 @@
 # User-approved test deployment trigger [deploy-yandex-test-stack]
+# Approved login diagnostics rollout [deploy-yandex-test-stack]
 name: Deploy Yandex test Auth, App API and Avatar
 # OIDC subject for test/yandex-full-site uses immutable GitHub owner/repository IDs.
 # The pre-deploy suite covers reward idempotency, social refreshes, auth hot paths and achievement event delivery.
