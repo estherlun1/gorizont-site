@@ -258,7 +258,12 @@ try {
   assert.equal(duplicateWinners.length, 1, "concurrent duplicate username registration must have exactly one winner");
   assert.equal(duplicateFailures.length, 1, "the competing duplicate username registration must be rejected");
   assert.equal(
-    duplicateFailures[0].reason?.statusCode,
+    typeof duplicateFailures[0].reason?.statusCode,
+    "number",
+    "the losing duplicate registration must expose a normalized HTTP-style status",
+  );
+  assert.equal(
+    duplicateFailures[0].reason.statusCode,
     409,
     "the losing duplicate username registration must fail with HTTP 409",
   );
