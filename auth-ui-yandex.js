@@ -597,6 +597,7 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
       full_name: String(data.get("full_name") || "").trim(),
       nickname: String(data.get("nickname") || "").trim(),
       username: String(data.get("username") || "").trim().toLowerCase(),
+      email: String(data.get("email") || "").trim().toLowerCase(),
       password: String(data.get("password") || ""),
     };
     if (payload.password.length < 10 || payload.password.length > 72) {
