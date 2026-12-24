@@ -1165,7 +1165,10 @@ test("social friend-request writes accept a valid refresh session when the acces
     participant_id: "00000000-0000-4000-8000-000000000009",
   }, {
     "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
-  }, ["__Host-gorizont_refresh=" + REFRESH_TOKEN]));
+  }, [
+    "__Host-gorizont_access=" + "x".repeat(43),
+    "__Host-gorizont_refresh=" + REFRESH_TOKEN,
+  ]));
   assert.equal(result.statusCode, 201);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].principal.userId, USER_ID);
