@@ -675,7 +675,7 @@ export function createYdbEconomyRepository(sql) {
       const setting = firstRow(await sql`
         SELECT mode, updated_at FROM site_access_settings WHERE id = ${true} LIMIT 1
       `);
-      return { success: true, mode: asText(setting?.mode) ?? "open_all", updated_at: setting?.updated_at ?? null };
+      return { success: true, mode: asText(setting?.mode) === "winter_test" ? "open_all" : asText(setting?.mode) ?? "open_all", updated_at: setting?.updated_at ?? null };
     },
 
     async setSiteAccessMode(input, principal) {
