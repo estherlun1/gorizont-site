@@ -4,6 +4,7 @@ name: Deploy Yandex test Auth, App API and Avatar
 # This deployment also verifies the tracker bridge and the YDB-backed wallet fast paths.
 # One-off achievement repair remains in a separately confirmed workflow.
 # The release is gated on all repository tests and live Auth/App permission smoke checks.
+# This test release includes email recovery and the durable achievement reward outbox.
 # Achievement tracking now has an account-scoped durable retry queue and a browser-adapter regression test.
 # Keep the full-map and campfire event sources wired into the durable queue.
 # Stereogram answers are forced through Yandex and safely retried after transient API failures.
