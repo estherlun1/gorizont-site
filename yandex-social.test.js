@@ -82,6 +82,15 @@ test("friends are loaded only when the friends tab is opened", async () => {
   assert.doesNotMatch(source, /Promise\.all\(\[loadAchievements\(\),\s*loadFriends\(\)\]\)/);
 });
 
+test("incoming friend requests load independently and expose retry after a request API failure", async () => {
+  const source = await readFile(new URL("./social-yandex.js", import.meta.url), "utf8");
+  assert.match(source, /Promise\.allSettled\(\[\s*api\.incomingFriendRequests\(\),\s*api\.friends\(\)/);
+  assert.match(source, /requestsResult\.status === "fulfilled"/);
+  assert.match(source, /Не удалось загрузить заявки/);
+  assert.match(source, /retry\.addEventListener\("click"/);
+  assert.match(source, /incoming\.dataset\.loaded = "true"/);
+});
+
 test("achievement event tracker retries transient failures and preserves a durable account-scoped queue", async () => {
   const source = await readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8");
   assert.match(source, /function isRetryable\(error\)/);
