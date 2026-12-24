@@ -33,3 +33,23 @@ test("App session repository has no password, account, identity-key or session-w
     assert.equal(repository[forbiddenMethod], undefined, forbiddenMethod);
   }
 });
+
+
+test("avatar URL validation accepts the configured gorizont-test object prefix", async () => {
+  const seen = [];
+  const sql = async (strings, ...values) => {
+    seen.push({ query: strings.join(" "), values });
+    return [[]];
+  };
+  sql.begin = async (_options, callback) => callback(sql);
+  const repository = createYdbAppSessionRepository(sql);
+  const avatarUrl = "https://storage.yandexcloud.net/gorizont-avatars/gorizont-test/participant-avatars/" +
+    "00000000-0000-4000-8000-000000000001/avatar.webp";
+  await repository.updateOwnAvatarUrl("00000000-0000-4000-8000-000000000001", avatarUrl);
+  assert.ok(seen.some(item => item.values.includes(avatarUrl)));
+  await assert.rejects(
+    repository.updateOwnAvatarUrl("00000000-0000-4000-8000-000000000001",
+      "https://evil.example/gorizont-avatars/gorizont-test/participant-avatars/00000000-0000-4000-8000-000000000001/avatar.webp"),
+    /Некорректный адрес аватара/,
+  );
+});
