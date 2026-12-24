@@ -302,25 +302,25 @@ jobs:
             export YDB_ACCESS_TOKEN_CREDENTIALS="$token"
 
             if [[ "$label" == "Auth runtime" ]]; then
-              for table in accounts password_reset_requests auth_sessions; do
-                ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-                  table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null
-              done
+              ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
+                --query "SELECT COUNT(*) FROM accounts UNION ALL SELECT COUNT(*) FROM password_reset_requests UNION ALL SELECT COUNT(*) FROM auth_sessions;" >/dev/null
               echo "AUTH_RUNTIME_TABLE_ACCESS_OK"
             else
-              for table in participants auth_sessions notifications point_transactions stereogram_answers stereogram_answer_keys; do
-                ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-                  table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null
-              done
+              ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
+                --query "SELECT COUNT(*) FROM participants UNION ALL SELECT COUNT(*) FROM auth_sessions UNION ALL SELECT COUNT(*) FROM notifications UNION ALL SELECT COUNT(*) FROM point_transactions UNION ALL SELECT COUNT(*) FROM stereogram_answers UNION ALL SELECT COUNT(*) FROM stereogram_answer_keys;" >/dev/null
+              local pids=()
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
-                if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
-                  table query execute --type data \
-                  --query "SELECT COUNT(*) FROM \`$table\`;" >/dev/null 2>"$RUNNER_TEMP/app-denial-$table.err"; then
-                  echo "::error::App runtime can read restricted table $table."
-                  exit 1
-                fi
+                (
+                  if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
+                    --query "SELECT COUNT(*) FROM `$table`;" >/dev/null 2>"$RUNNER_TEMP/app-denial-$table.err"; then
+                    echo "::error::App runtime can read restricted table $table."
+                    exit 1
+                  fi
+                ) &
+                pids+=("$!")
+              done
+              for pid in "${pids[@]}"; do
+                wait "$pid" || exit 1
               done
               echo "APP_RUNTIME_POSITIVE_AND_IDENTITY_DENIAL_CHECKS_OK"
             fi
