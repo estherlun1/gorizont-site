@@ -321,7 +321,7 @@ export async function processPushOutbox({
   sql, sendPush = sendNotification,
   vapidPublicKey = LEGACY_VAPID_PUBLIC_KEY,
   vapidPrivateKey, clock = () => new Date(),
-  batchSize = BATCH_SIZE,
+  batchSize = BATCH_SIZE, notificationId = null,
 } = {}) {
   if (typeof sql !== "function" || typeof sql.begin !== "function") {
     throw new TypeError("A configured YDB SQL client is required");
@@ -330,14 +330,25 @@ export async function processPushOutbox({
     throw new Error("VAPID private key is not configured");
   }
   const now = clock();
-  const due = rows(await sql`
-    SELECT notification_id
-    FROM push_delivery_outbox
-    WHERE (status = ${"pending"} AND next_attempt_at <= ${now})
-       OR (status = ${"processing"} AND lease_until <= ${now})
-    ORDER BY created_at
-    LIMIT ${batchSize}
-  `);
+  // Integration tests may target one synthetic notification without touching
+  // unrelated queued user notifications in the same isolated database.
+  const due = notificationId
+    ? rows(await sql`
+        SELECT notification_id
+        FROM push_delivery_outbox
+        WHERE notification_id = ${notificationId}
+          AND ((status = ${"pending"} AND next_attempt_at <= ${now})
+            OR (status = ${"processing"} AND lease_until <= ${now}))
+        LIMIT ${batchSize}
+      `)
+    : rows(await sql`
+        SELECT notification_id
+        FROM push_delivery_outbox
+        WHERE (status = ${"pending"} AND next_attempt_at <= ${now})
+           OR (status = ${"processing"} AND lease_until <= ${now})
+        ORDER BY created_at
+        LIMIT ${batchSize}
+      `);
   const summary = {
     scanned: due.length, claimed: 0, delivered: 0, skipped: 0,
     retried: 0, failed: 0, sent: 0, expired: 0,
