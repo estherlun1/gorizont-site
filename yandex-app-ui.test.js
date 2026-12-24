@@ -12,7 +12,8 @@ const [html, albumPage, legendsPage, supportEntry, notifyEntry, supportUi, notif
   read("notifications-entry.js"),
   read("developer-requests-yandex.js"),
   read("notifications-yandex.js"),
-  read("admin-yandex.html"),\n  read("achievement-tracker-yandex.js"),
+  read("admin-yandex.html"),
+  read("achievement-tracker-yandex.js"),
 ]);
 
 test("main page routes support and notifications to Yandex only in the full-site test branch", () => {
