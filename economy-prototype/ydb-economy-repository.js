@@ -56,7 +56,7 @@ async function getParticipantAccess(tx, participantId) {
     throw error;
   }
   const access = firstRow(await tx`
-    SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+    SELECT mode FROM site_access_settings WHERE id = ${"global"} LIMIT 1
   `);
   const storedMode = asText(access?.mode) ?? "open_all";
   const mode = storedMode === "winter_test" ? "open_all" : storedMode;
@@ -379,7 +379,7 @@ export function createYdbEconomyRepository(sql) {
           LIMIT 1
         `);
         const access = firstRow(await tx`
-          SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+          SELECT mode FROM site_access_settings WHERE id = ${"global"} LIMIT 1
         `);
         const storedMode = asText(access?.mode) ?? "open_all";
         const mode = storedMode === "winter_test" ? "open_all" : storedMode;
@@ -625,7 +625,7 @@ export function createYdbEconomyRepository(sql) {
     },
 
     async getPublicSeasonalTheme() {
-      const setting = firstRow(await sql`SELECT season, updated_at FROM site_appearance_settings WHERE id = ${true} LIMIT 1`);
+      const setting = firstRow(await sql`SELECT season, updated_at FROM site_appearance_settings WHERE id = ${"global"} LIMIT 1`);
       return { success: true, season: asText(setting?.season) ?? "normal", updated_at: setting?.updated_at ?? null };
     },
 
@@ -635,7 +635,7 @@ export function createYdbEconomyRepository(sql) {
       if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
         const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
       }
-      const setting = firstRow(await sql`SELECT season, updated_at, updated_by FROM site_appearance_settings WHERE id = ${true} LIMIT 1`);
+      const setting = firstRow(await sql`SELECT season, updated_at, updated_by FROM site_appearance_settings WHERE id = ${"global"} LIMIT 1`);
       return { success: true, season: asText(setting?.season) ?? "normal",
         updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
     },
@@ -652,7 +652,7 @@ export function createYdbEconomyRepository(sql) {
           const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
         }
         await tx`UPSERT INTO site_appearance_settings (id, season, updated_at, updated_by)
-          VALUES (${true}, ${season}, ${new Date()}, ${adminId})`;
+          VALUES (${"global"}, ${season}, ${new Date()}, ${adminId})`;
         return { success: true, season };
       });
     },
@@ -666,7 +666,7 @@ export function createYdbEconomyRepository(sql) {
         const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
       }
       const setting = firstRow(await sql`
-        SELECT mode, updated_at, updated_by FROM site_access_settings WHERE id = ${true} LIMIT 1
+        SELECT mode, updated_at, updated_by FROM site_access_settings WHERE id = ${"global"} LIMIT 1
       `);
       return { success: true, mode: asText(setting?.mode) === "winter_test" ? "open_all" : asText(setting?.mode) ?? "open_all",
         updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
@@ -674,7 +674,7 @@ export function createYdbEconomyRepository(sql) {
 
     async getPublicSiteAccessMode() {
       const setting = firstRow(await sql`
-        SELECT mode, updated_at FROM site_access_settings WHERE id = ${true} LIMIT 1
+        SELECT mode, updated_at FROM site_access_settings WHERE id = ${"global"} LIMIT 1
       `);
       return { success: true, mode: asText(setting?.mode) === "winter_test" ? "open_all" : asText(setting?.mode) ?? "open_all", updated_at: setting?.updated_at ?? null };
     },
@@ -749,7 +749,7 @@ export function createYdbEconomyRepository(sql) {
           throw error;
         }
         const setting = firstRow(await tx`
-          SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
+          SELECT mode FROM site_access_settings WHERE id = ${"global"} LIMIT 1
         `);
         const walletType = resolveWalletType(asText(setting?.mode) ?? "open_all");
         const description = "Награда от администратора: " + reason;
