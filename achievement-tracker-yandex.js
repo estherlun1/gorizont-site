@@ -9,7 +9,9 @@ import { api } from "./api-client.js";
   const MAX_QUEUED_PER_ACCOUNT = 100;
   const queues = readQueues();
   const activeFlushes = new Set();
+  const activeRewardProcessors = new Set();
   const retryTimers = new Map();
+  const rewardRetryTimers = new Map();
   const waiters = new Map();
   let statusNotice = null;
   let toastStack = null;
@@ -191,6 +193,33 @@ import { api } from "./api-client.js";
     }
   }
 
+  function scheduleRewardRetry(participantId) {
+    if (rewardRetryTimers.has(participantId)) return;
+    const timer = window.setTimeout(() => {
+      rewardRetryTimers.delete(participantId);
+      void processPendingRewards(participantId);
+    }, RETRY_AFTER_FAILURE_MS);
+    rewardRetryTimers.set(participantId, timer);
+  }
+
+  async function processPendingRewards(participantId) {
+    if (activeRewardProcessors.has(participantId)) return;
+    activeRewardProcessors.add(participantId);
+    try {
+      const currentId = await resolveParticipantId();
+      if (currentId !== participantId) return;
+      const result = await api.processPendingAchievementRewards();
+      if (Number(result?.processed || 0) > 0) {
+        window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
+      }
+    } catch (error) {
+      console.warn("Achievement reward outbox processing:", error);
+      if (isRetryable(error)) scheduleRewardRetry(participantId);
+    } finally {
+      activeRewardProcessors.delete(participantId);
+    }
+  }
+
   function resolveWaiters(participantId, key, result) {
     const waiterKey = participantId + ":" + key;
     const listeners = waiters.get(waiterKey) || [];
@@ -244,9 +273,9 @@ import { api } from "./api-client.js";
           // request may have committed while its response was lost. A retry can
           // return duplicate=true with no toast payload, but the card is in YDB.
           window.dispatchEvent(new CustomEvent("gorizont:achievements-updated"));
-          if (unlocked.length) {
-            window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
-          }
+          // Wallet credit is a separate durable operation. Do not delay the
+          // unlock toast or achievement card refresh while points are processed.
+          void processPendingRewards(participantId);
           resolveWaiters(participantId, job.key, result);
         } catch (error) {
           console.warn("Achievement tracking:", job.event, error);
@@ -318,12 +347,15 @@ import { api } from "./api-client.js";
   }
 
   async function retryStoredQueue() {
-    if (!queues.size) return;
     try {
       const currentId = await resolveParticipantId();
-      if (currentId && queues.has(currentId)) void flush(currentId);
+      if (!currentId) return;
+      // Pending wallet rewards are independent of the local event queue and
+      // must still be retried after a reload or when the tab becomes visible.
+      void processPendingRewards(currentId);
+      if (queues.has(currentId)) void flush(currentId);
     } catch {
-      // Keep all account-scoped events for a later authenticated visit.
+      // Keep all account-scoped events and reward outbox rows for a later visit.
     }
   }
 
@@ -343,5 +375,5 @@ import { api } from "./api-client.js";
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void retryStoredQueue();
   });
-  if (queues.size) void retryStoredQueue();
+  void retryStoredQueue();
 })();
