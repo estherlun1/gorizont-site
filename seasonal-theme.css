@@ -1,0 +1,18 @@
+:root {
+  --season-accent: #f36f3d;
+  --season-accent-soft: rgba(243, 111, 61, .10);
+}
+:root[data-season="winter"] {
+  --season-accent: #4d8fb7;
+  --season-accent-soft: rgba(77, 143, 183, .12);
+}
+:root[data-season="summer"] {
+  --season-accent: #e5a53c;
+  --season-accent-soft: rgba(229, 165, 60, .13);
+}
+:root[data-season="winter"] body {
+  background-image: radial-gradient(ellipse at 12% 0%, rgba(179, 220, 242, .16), transparent 42%);
+}
+:root[data-season="summer"] body {
+  background-image: radial-gradient(ellipse at 12% 0%, rgba(255, 213, 135, .16), transparent 42%);
+}
