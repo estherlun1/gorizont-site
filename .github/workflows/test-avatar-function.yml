@@ -38,5 +38,6 @@ jobs:
           node --test auth-prototype/avatar-storage.test.js
           node --test auth-prototype/avatar-function-client.test.js
           node --test avatar-function/index.test.js
+          node --test test-yandex-character-avatar.test.js
           node --check auth-prototype/api-index.js
           node --check auth-prototype/http-handler.js
