@@ -149,7 +149,7 @@ export function createYdbAppSessionRepository(sql) {
     },
 
     async updateOwnAvatarUrl(userId, avatarUrl) {
-      if (typeof avatarUrl !== "string" || !/^https:\/\/storage\.yandexcloud\.net\/gorizont-avatars\/participant-avatars\/[0-9a-f-]{36}\/avatar\.webp$/i.test(avatarUrl)) {
+      if (typeof avatarUrl !== "string" || !/^https:\/\/storage\.yandexcloud\.net\/gorizont-avatars\/(?:gorizont-test\/)?participant-avatars\/[0-9a-f-]{36}\/avatar\.webp$/i.test(avatarUrl)) {
         throw Object.assign(new Error("Некорректный адрес аватара."), { statusCode: 400 });
       }
       const id = new Uuid(userId);
