@@ -79,7 +79,7 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 </section>
 </main>
 <script type="module">
-import { api } from "./api-client.js";
+import { api } from "./api-client.js?v=20261224-reset-links-v1";
 const $=id=>document.getElementById(id);
 let participants=[], currentStaff=null;
 const money=n=>new Intl.NumberFormat("ru-RU").format(Number(n||0));
