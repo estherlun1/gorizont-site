@@ -595,6 +595,35 @@ try {
   assert.deepEqual(duplicateAchievement.data?.unlocked, [],
     "Replaying the final event key must not announce or reward a level again.");
 
+  const pendingRewards = await sql`
+    SELECT achievement_code, level, amount, processed_at
+    FROM achievement_reward_outbox WHERE participant_id = ${new Uuid(syntheticUserId)}
+  `;
+  assert.equal(pendingRewards?.[0]?.length ?? 0, 2,
+    "Both unlocked levels must be durably queued before wallet credit.");
+  assert.ok((pendingRewards?.[0] ?? []).every(row => row.processed_at == null),
+    "Unlock persistence must not wait for wallet credit.");
+  const uncreditedLedger = await sql`
+    SELECT idempotency_key FROM point_transactions VIEW idx_point_transactions_participant_created
+    WHERE participant_id = ${new Uuid(syntheticUserId)}
+  `;
+  assert.equal((uncreditedLedger?.[0] ?? []).filter(row =>
+    String(textValue(row.idempotency_key) || "").startsWith("achievement:" + syntheticUserId + ":")
+  ).length, 0, "Achievement events must commit before their wallet transactions.");
+  const rewardProcessing = await request("/api/v1/economy/achievement/rewards/process", {
+    method: "POST", testSession, csrfToken, body: {},
+  });
+  assert.equal(rewardProcessing.response.status, 200,
+    "Separate reward processing endpoint must return HTTP 200: " + rewardProcessing.raw);
+  assert.deepEqual(rewardProcessing.data, { processed: 2, points_awarded: 15 });
+  const rewardReplay = await request("/api/v1/economy/achievement/rewards/process", {
+    method: "POST", testSession, csrfToken, body: {},
+  });
+  assert.equal(rewardReplay.response.status, 200);
+  assert.deepEqual(rewardReplay.data, { processed: 0, points_awarded: 0 },
+    "Outbox processing must be idempotent after the reward rows are marked complete.");
+  console.log("progress: unlocks commit independently and durable wallet rewards process exactly once");
+
   const backpackAchievementId = repeatDefinition?.id;
   assert.ok(backpackAchievementId, "The real backpack-repeat achievement definition must exist.");
   const backpackProgress = await sql`
