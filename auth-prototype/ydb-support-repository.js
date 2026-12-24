@@ -159,24 +159,8 @@ export function createYdbSupportRepository(sql) {
         };
       });
 
-      let adminNotificationsQueued = 0;
-      if (category === "bug") {
-        const admins = rows(await sql`
-          SELECT user_id FROM staff_profiles
-          WHERE role = ${"admin"} AND is_active = ${true}
-        `);
-        for (const admin of admins) {
-          await runTransaction(sql, tx => createNotification(tx, {
-            userId: admin.user_id,
-            actorId: participantId,
-            type: "admin_bug_report",
-            title: "Новое сообщение об ошибке",
-            body: topic,
-            link: "./admin-yandex.html",
-          }));
-          adminNotificationsQueued += 1;
-        }
-      }
+      // Notifications are disabled; commit the request without notification side effects.
+      const adminNotificationsQueued = 0;
 
       return {
         success: true,
