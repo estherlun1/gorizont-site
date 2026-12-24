@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - ".github/workflows/migration-preflight.yml"
 
@@ -33,7 +33,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: test/yandex-full-site
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
