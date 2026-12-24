@@ -1,0 +1,93 @@
+name: Fix one-time memory achievement in YDB
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Set true only after reviewing the latest read-only audit"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ydb-memory-first-catalog-fix
+  cancel-in-progress: false
+
+jobs:
+  fix-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"; fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+      - name: Inspect and optionally correct memory_first
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT code, criteria FROM achievements WHERE code = "memory_first";' | tee "$RUNNER_TEMP/before.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS progress_rows FROM achievement_progress WHERE achievement_id = (SELECT id FROM achievements WHERE code = "memory_first");' | tee "$RUNNER_TEMP/progress.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS unlocked_rows FROM participant_achievements WHERE achievement_id = (SELECT id FROM achievements WHERE code = "memory_first");' | tee "$RUNNER_TEMP/unlocked.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS outbox_rows FROM achievement_reward_outbox WHERE achievement_code = "memory_first";' | tee "$RUNNER_TEMP/outbox.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT COUNT(*) AS transaction_rows FROM point_transactions WHERE description LIKE "%Память просыпается%";' | tee "$RUNNER_TEMP/transactions.txt"
+          {
+            echo "## memory_first YDB catalog correction"
+            echo
+            echo "Current catalog and history checks:"
+            cat "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/progress.txt" "$RUNNER_TEMP/unlocked.txt" "$RUNNER_TEMP/outbox.txt" "$RUNNER_TEMP/transactions.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$APPLY" != "true" ]]; then
+            echo "Dry run only. No YDB rows were changed. Re-run with apply=true after reviewing this report."
+            exit 0
+          fi
+          if ! grep -Fq '\\"thresholds\\":[1,10,25,50]' "$RUNNER_TEMP/before.txt" ||
+             ! grep -Eq '\| 0[[:space:]]*\|' "$RUNNER_TEMP/progress.txt" ||
+             ! grep -Eq '\| 0[[:space:]]*\|' "$RUNNER_TEMP/unlocked.txt" ||
+             ! grep -Eq '\| 0[[:space:]]*\|' "$RUNNER_TEMP/outbox.txt" ||
+             ! grep -Eq '\| 0[[:space:]]*\|' "$RUNNER_TEMP/transactions.txt"; then
+            echo "::error::Preconditions did not match the audited empty-history state and legacy criteria. Refusing to update."
+            exit 1
+          fi
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'UPDATE achievements SET criteria = "{\\"event\\":\\"memory_completed\\",\\"rewards\\":[5],\\"thresholds\\":[1]}" WHERE code = "memory_first" AND criteria = "{\\"event\\":\\"memory_completed\\",\\"rewards\\":[5,5,10,15],\\"thresholds\\":[1,10,25,50]}";'
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT code, criteria FROM achievements WHERE code = "memory_first";' | tee "$RUNNER_TEMP/after.txt"
+          grep -Fq '\\"thresholds\\":[1]' "$RUNNER_TEMP/after.txt" || { echo "::error::Post-update verification failed"; exit 1; }
+          echo "The one-time memory achievement catalog row was updated and verified." >> "$GITHUB_STEP_SUMMARY"
