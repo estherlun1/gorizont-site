@@ -1,21 +1,12 @@
 name: Grant App runtime access to achievement reward outbox
 
-# User-approved execution marker: [apply-ydb-outbox-acl]
-
+# Explicitly approved by the user for this one-time push-triggered grant.
 on:
   push:
     branches:
       - test/yandex-full-site
     paths:
       - .github/workflows/grant-ydb-achievement-reward-outbox-acl.yml
-      - docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md
-  workflow_dispatch:
-    inputs:
-      confirm_outbox_acl_grant:
-        description: I approve SELECT and UPDATE ROW on achievement_reward_outbox for gorizont-api-runtime in gorizont-test only.
-        type: boolean
-        required: true
-        default: false
 
 permissions:
   id-token: write
@@ -27,9 +18,7 @@ jobs:
     concurrency:
       group: gorizont-test-ydb-exclusive
       cancel-in-progress: false
-    if: >-
-      (github.event_name == "workflow_dispatch" && inputs.confirm_outbox_acl_grant == true) ||
-      (github.event_name == "push" && contains(github.event.head_commit.message, "[apply-ydb-outbox-acl]"))
+    if: contains(github.event.head_commit.message, '[apply-ydb-outbox-acl]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
