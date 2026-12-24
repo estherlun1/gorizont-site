@@ -77,12 +77,22 @@ jobs:
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'SELECT COUNT(*) AS letter_event_key_count FROM achievement_event_keys WHERE event_type = "letter_opened";' \
             | tee -a "$RUNNER_TEMP/letter-achievement.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT a.code, COUNT(p.participant_id) AS progress_rows, COALESCE(SUM(p.progress), 0) AS total_progress, COALESCE(MAX(p.level), 0) AS max_level FROM achievements AS a LEFT JOIN achievement_progress AS p ON a.id = p.achievement_id WHERE a.code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY a.code ORDER BY a.code;' \
+            | tee "$RUNNER_TEMP/overlapping-achievements.txt"
+          ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
+            --query 'SELECT achievement_code, level, COUNT(*) AS reward_rows, SUM(amount) AS total_amount, COUNT(processed_at) AS processed_rows FROM achievement_reward_outbox WHERE achievement_code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY achievement_code, level ORDER BY achievement_code, level;' \
+            | tee -a "$RUNNER_TEMP/overlapping-achievements.txt"
           {
             echo "## Secret letter achievement audit"
             echo
             echo "Read-only SELECT against gorizont-test. No rows were changed."
             echo
             cat "$RUNNER_TEMP/letter-achievement.txt"
+            echo
+            echo "## Potential duplicate milestone history (read-only)"
+            echo
+            cat "$RUNNER_TEMP/overlapping-achievements.txt"
             echo
             echo "## Full YDB achievement catalog and event criteria (read-only)"
             echo
