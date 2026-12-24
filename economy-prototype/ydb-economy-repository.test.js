@@ -145,7 +145,7 @@ test("achievement event uses scalar YDB authorization reads and batches progress
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
-  assert.equal(mock.calls.length, 13, "scalar authorization, progress reads, and durable result payload must not depend on YDB JOIN projection");
+  assert.equal(mock.calls.length, 14, "scalar authorization, progress reads, and durable result payload must not depend on YDB JOIN projection");
   assert.ok(mock.calls.some(call =>
     call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")));
   assert.ok(mock.calls.some(call =>
