@@ -23,15 +23,12 @@ jobs:
           ref: test/yandex-full-site
       - name: Check migration importer syntax
         run: node --check scripts/import-identities-test.mjs
-      - name: Confirm importer is allowlisted and dry-run by default
+      - name: Confirm legacy direct-source importer remains disabled
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'const IMPORT_APPLY = process.env.IMPORT_APPLY === "true";' scripts/import-identities-test.mjs
-          grep -Fq 'WHERE id = ANY($1::uuid[])' scripts/import-identities-test.mjs
-          grep -Fq 'identity_import: "dry_run_passed"' scripts/import-identities-test.mjs
-          grep -Fq 'accounts: 3,' scripts/import-identities-test.mjs
-          if grep -Eq 'authRows.length !== 6|participants.length !== 5|staffProfiles.length !== 3' scripts/import-identities-test.mjs; then
-            echo "::error::Legacy six-account importer assumptions remain"
+          grep -Fq 'Legacy direct-source identity importer is disabled' scripts/import-identities-test.mjs
+          if grep -Eq 'from "pg"|SUPABASE_DB_TOKEN|source\.connect\(' scripts/import-identities-test.mjs; then
+            echo "::error::Legacy importer still contains direct Supabase access"
             exit 1
           fi
