@@ -51,10 +51,11 @@ test("main and game pages load Yandex reward adapters directly in the Yandex-onl
 
 test("game carousel copy and Find Differences hint stay current and readable", async () => {
   assert.doesNotMatch(index, /Выбери Милу или Мишу/);
-  assert.match(index, /Создай своего героя: выбери персонажа, подбери внешность, причёску и одежду/);
-  assert.match(index, /Письмо открыто! Приятного чтения/);
+  assert.match(index, /Выбери любого героя из коллекции, подбери внешность, причёску и одежду/);
+  assert.doesNotMatch(index, /mysteryLetterAchievementStatus|Сохраняем достижение/);
   const styles = await readFile(new URL("./find-difference.css", import.meta.url), "utf8");
   assert.match(styles, /\.wood-button\.hint-button\{[\s\S]*?background:linear-gradient[\s\S]*?color:#402714/);
+  assert.match(styles, /\.hint-pricing-note\{[\s\S]*?background:rgba\(255,245,220,\.96\)[\s\S]*?color:#49301d!important/);
 });
 
 test("all daily-reward games use Yandex only and contain no Supabase fallback", () => {
@@ -187,14 +188,12 @@ test("secret-letter storage helpers do not break the main page when browser stor
   assert.deepEqual(Array.from(context.visited), []);
 });
 
-test("secret letter loads the Yandex tracker and visibly reports achievement delivery", () => {
-  assert.match(index, /async function submitLetterAchievement\(\)/);
+test("secret letter silently submits the Yandex achievement event; global unlock toast owns feedback", () => {
+  assert.match(index, /function submitLetterAchievement\(\)/);
   assert.match(index, /await import\(moduleUrl\)/);
   assert.match(index, /tracker\.track\('letter_opened','letter-opened-once-v1'\)/);
-  assert.match(index, /id="mysteryLetterAchievementStatus"[^>]+aria-live="polite"/);
-  assert.match(index, /Достижение «Письмо из ниоткуда» получено!/);
-  assert.match(index, /Событие сохранено в очереди и будет отправлено позже/);
-  assert.match(index, /Проверь, что ты вошла в аккаунт/);
+  assert.doesNotMatch(index, /mysteryLetterAchievementStatus|Сохраняем достижение|Событие сохранено в очереди/);
+  assert.match(index, /submitLetterAchievement\(\);/);
 });
 
 test("secret letter achievement event is connected from the page to the Yandex economy allowlist and catalog", () => {
