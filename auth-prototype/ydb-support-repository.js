@@ -71,41 +71,9 @@ function replyRow(row) {
     author_role: asText(row.author_role), message: asText(row.message), created_at: row.created_at,
   };
 }
-async function createNotification(tx, { userId, actorId, type, title, body, link, defaultEnabled = false }) {
-  // Values read back from YDB are not guaranteed to be accepted as query
-  // parameters unchanged. Re-wrap UUIDs before using them in another query.
-  const notificationUserId = asUuid(userId);
-  const notificationActorId = asUuid(actorId);
-  const prefs = firstRow(await tx`
-    SELECT friend_requests, friend_accepted, messages, developer_replies,
-           admin_bug_reports, push_enabled
-    FROM notification_preferences WHERE user_id = ${notificationUserId} LIMIT 1
-  `);
-  const preferenceColumn = ({
-    friend_request: "friend_requests",
-    friend_accepted: "friend_accepted",
-    message: "messages",
-    developer_reply: "developer_replies",
-    admin_bug_report: "admin_bug_reports",
-  })[type];
-  const enabled = prefs ? prefs[preferenceColumn] === true : defaultEnabled;
-  if (!enabled) return false;
-  const notificationId = new Uuid(randomUUID());
-  const now = new Date();
-  await tx`
-    INSERT INTO notifications (id, user_id, actor_id, type, title, body, link, read_at, created_at)
-    VALUES (${notificationId}, ${notificationUserId}, ${notificationActorId}, ${type},
-      ${title.slice(0, 120)}, ${body.slice(0, 500)}, ${link}, NULL, ${now})
-  `;
-  if (prefs?.push_enabled === true) {
-    await tx`
-      INSERT INTO push_delivery_outbox
-        (notification_id, status, attempts, next_attempt_at, lease_until, last_error, created_at, updated_at)
-      VALUES
-        (${notificationId}, ${"pending"}, ${0}, ${now}, NULL, NULL, ${now}, ${now})
-    `;
-  }
-  return true;
+// Notifications and push delivery are disabled; support requests must not depend on them.
+async function createNotification() {
+  return false;
 }
 async function requireActiveAdmin(tx, adminId) {
   const staff = firstRow(await tx`
