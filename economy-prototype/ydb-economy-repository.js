@@ -439,16 +439,19 @@ export function createYdbEconomyRepository(sql) {
               const amount = suppressReward ? 0 : configuredAmount;
               if (!Number.isInteger(amount) || amount < 0) throw new Error("Invalid achievement reward configuration");
               if (amount > 0) {
+                // Persist the unlock and its pending reward in the same transaction.
+                // The browser can celebrate the unlock immediately; wallet credit is
+                // processed independently and safely retried from this durable outbox.
                 await tx`
-                  INSERT INTO point_transactions
-                    (id, participant_id, amount, transaction_type, description,
-                     idempotency_key, created_by, created_at, wallet_type)
+                  UPSERT INTO achievement_reward_outbox
+                    (participant_id, achievement_code, level, amount, wallet_type,
+                     description, idempotency_key, created_at, processed_at)
                   VALUES
-                    (${new Uuid(randomUUID())},
-                     ${participantId}, ${amount}, ${"achievement"},
+                    (${participantId}, ${achievementCode}, ${level}, ${amount},
+                     ${accessContext.walletType},
                      ${"Достижение: " + achievementName + (thresholds.length > 1 ? " · уровень " + level : "")},
                      ${"achievement:" + String(participantId) + ":" + achievementCode + ":" + level},
-                     NULL, ${now}, ${accessContext.walletType})
+                     ${now}, NULL)
                 `;
               }
               unlocked.push({
@@ -465,6 +468,43 @@ export function createYdbEconomyRepository(sql) {
           }
         }
         return { unlocked, duplicate: false };
+      });
+    },
+
+    async processPendingAchievementRewards(input, principal) {
+      const participantId = requirePrincipal(principal);
+      const now = new Date();
+      return runSerializable(sql, async (tx) => {
+        const pending = await tx`
+          SELECT achievement_code, level, amount, wallet_type, description, idempotency_key
+          FROM achievement_reward_outbox
+          WHERE participant_id = ${participantId} AND processed_at IS NULL
+        `;
+        let pointsAwarded = 0;
+        let processed = 0;
+        for (const item of pending?.[0] ?? []) {
+          const amount = Number(item.amount ?? 0);
+          if (!Number.isInteger(amount) || amount < 1) continue;
+          await tx`
+            INSERT INTO point_transactions
+              (id, participant_id, amount, transaction_type, description,
+               idempotency_key, created_by, created_at, wallet_type)
+            VALUES
+              (${new Uuid(randomUUID())}, ${participantId}, ${amount}, ${"achievement"},
+               ${asText(item.description) ?? "Награда за достижение"},
+               ${asText(item.idempotency_key)}, NULL, ${now}, ${asText(item.wallet_type) ?? "regular"})
+          `;
+          await tx`
+            UPDATE achievement_reward_outbox SET processed_at = ${now}
+            WHERE participant_id = ${participantId}
+              AND achievement_code = ${asText(item.achievement_code)}
+              AND level = ${Number(item.level)}
+              AND processed_at IS NULL
+          `;
+          pointsAwarded += amount;
+          processed += 1;
+        }
+        return { processed, points_awarded: pointsAwarded };
       });
     },
 
