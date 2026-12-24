@@ -384,7 +384,7 @@ test("duplicate achievement event replays the persisted unlock payload after a l
     }
     if (queryText.includes("FROM achievement_events") && queryText.includes("event_key =")) {
       return result([{
-        payload: JSON.stringify({ unlocked: [{
+        result_payload: JSON.stringify({ unlocked: [{
           code: "backpack_first", name: "Первый поход",
           icon_path: "assets/achievements/first-expedition.png",
           reward_points: 5, level: 1,
@@ -401,7 +401,7 @@ test("duplicate achievement event replays the persisted unlock payload after a l
   assert.equal(response.duplicate, true);
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "backpack_first");
-  assert.ok(mock.calls.some(call => call.queryText.includes("FROM achievement_events")));
+  assert.ok(mock.calls.some(call => call.queryText.includes("FROM achievement_event_keys") && call.queryText.includes("result_payload")));
   assert.equal(mock.calls.some(call => call.queryText.includes("FROM participants")), false,
     "a duplicate retry should replay the saved result without rerunning achievement evaluation");
 });
