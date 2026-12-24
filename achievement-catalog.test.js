@@ -94,6 +94,9 @@ test("confirmed achievement ladders preserve first and repeat milestones indepen
   assert.deepEqual(byCode.get("difference_repeat").thresholds, [10, 25, 50]);
   assert.deepEqual(byCode.get("difference_repeat").rewards, [5, 10, 15]);
   assert.deepEqual(byCode.get("memory_first").thresholds, [1]);
+  assert.deepEqual(byCode.get("memory_first").rewards, [5]);
+  assert.deepEqual(byCode.get("memory_training").thresholds, [10, 25, 50]);
+  assert.deepEqual(byCode.get("memory_first").thresholds, [1]);
   assert.deepEqual(byCode.get("memory_training").thresholds, [10, 25, 50]);
   assert.deepEqual(byCode.get("memory_training").rewards, [5, 10, 15]);
   assert.equal(byCode.get("differences_all").reward_points, 15);
