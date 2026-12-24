@@ -37,7 +37,7 @@ function traceSql(base, scope = "YDB") {
   };
   const execute = (makeStatement, label, attempt = 0, allowRetry = true) =>
     traceQuery(makeStatement(), label).catch(async error => {
-      const retryable = /^(SELECT|DELETE FROM)\\b/i.test(label) && /timeout/i.test(String(error?.message || error));
+      const retryable = /^(SELECT|DELETE FROM)\b/i.test(label) && /timeout/i.test(String(error?.message || error));
       if (!allowRetry || !retryable || attempt >= 2) throw error;
       console.warn("retrying idempotent YDB query:", scope, label, "attempt", attempt + 1);
       await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
