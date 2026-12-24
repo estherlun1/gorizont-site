@@ -252,23 +252,22 @@ export function createYdbAuthRepository(sql) {
       };
     },
     async findLoginContextByUsername(username) {
-      // Avoid a multi-table JOIN in the hot login path. Resolve the indexed
-      // identity key first, then fetch the account/profile rows by primary key.
-      const identity = firstRow(await sql`
-        SELECT user_id FROM auth_identity_keys
-        WHERE identity_type = ${"username"}
-          AND normalized_value = ${username}
+      // Resolve username and account in one indexed join, then fetch the two
+      // profile records by primary key. This keeps the hot login path to three
+      // YDB round trips instead of four without joining all profile tables.
+      const accountRow = firstRow(await sql`
+        SELECT a.user_id, a.username, a.password_hash, a.password_hash_scheme,
+               a.auth_state, a.must_reset_password
+        FROM auth_identity_keys AS k
+        INNER JOIN accounts AS a ON a.user_id = k.user_id
+        WHERE k.identity_type = ${"username"}
+          AND k.normalized_value = ${username}
         LIMIT 1
       `);
-      if (!identity) return null;
-      const userId = uuidValue(identity.user_id);
+      if (!accountRow) return null;
+      const userId = uuidValue(accountRow.user_id);
       const id = new Uuid(userId);
-      const [accountResult, participantResult, staffResult] = await Promise.all([
-        sql`
-          SELECT user_id, username, password_hash, password_hash_scheme,
-                 auth_state, must_reset_password
-          FROM accounts WHERE user_id = ${id} LIMIT 1
-        `,
+      const [participantResult, staffResult] = await Promise.all([
         sql`
           SELECT id, full_name, nickname, username, status,
                  must_change_password, temporary_password_expires_at,
@@ -280,13 +279,11 @@ export function createYdbAuthRepository(sql) {
           FROM staff_profiles WHERE user_id = ${id} LIMIT 1
         `,
       ]);
-      const accountRow = firstRow(accountResult);
-      if (!accountRow) return null;
       const participantRow = firstRow(participantResult);
       const staffRow = firstRow(staffResult);
       return {
         account: {
-          user_id: uuidValue(accountRow.user_id),
+          user_id: userId,
           username: textValue(accountRow.username),
           password_hash: textValue(accountRow.password_hash),
           password_hash_scheme: textValue(accountRow.password_hash_scheme),
