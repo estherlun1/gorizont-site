@@ -380,42 +380,35 @@ test("nickname change rejects blocked or duplicate names before changing account
   await assert.rejects(duplicateRepository.updateNickname({ nickname: "ЗанятоеИмя" }, { userId: USER_ID }), { statusCode: 409 });
 });
 
-test("personal achievements return progress and hide locked secret achievement details", async () => {
+test("personal achievements merge scalar YDB reads and hide locked secret achievement details", async () => {
   const achievementId = "00000000-0000-4000-8000-000000000007";
   const secretId = "00000000-0000-4000-8000-000000000008";
   const mock = createMockSql(queryText => {
-    assert.match(queryText, /SELECT a\.id, a\.code, a\.is_secret/);
-    assert.doesNotMatch(queryText, /a\.description|a\.icon_path|a\.criteria/);
-    assert.match(queryText, /FROM participant_achievements VIEW idx_participant_achievements_participant_achievement/);
-    assert.match(queryText, /LEFT JOIN \(/);
-    assert.match(queryText, /FROM achievement_progress WHERE participant_id/);
-    return result([
-      {
-        id: achievementId, code: "map_first_item", name: "Первые шаги", description: "Начни играть",
-        reward_points: 10, category: "games", icon_path: "assets/achievements/first.png",
-        is_secret: false, hint: null, sort_order: 1,
-        criteria: JSON.stringify({ thresholds: [1, 5] }),
-        progress: 3, progress_level: 0, earned_level: null,
-      },
-      {
-        id: secretId, code: "letter_from_nowhere", name: "Тайный герой", description: "Скрытый текст",
-        reward_points: 20, category: "secret", icon_path: null,
-        is_secret: true, hint: "Попробуй исследовать", sort_order: 2, criteria: "{}",
-        progress: 0, progress_level: 0, earned_level: null,
-      },
-      {
-        id: "00000000-0000-4000-8000-000000000009",
-        code: "ci_stereogram_depth", name: "Тайна глубины", is_secret: false,
-        progress: 0, progress_level: 0, earned_level: null,
-      },
-    ]);
+    if (queryText.includes("FROM achievements")) {
+      assert.match(queryText, /SELECT id, code, is_secret/);
+      assert.match(queryText, /ORDER BY sort_order/);
+      return result([
+        { id: achievementId, code: "map_first_item", is_secret: false, sort_order: 1 },
+        { id: secretId, code: "letter_from_nowhere", is_secret: true, sort_order: 2 },
+        { id: "00000000-0000-4000-8000-000000000009", code: "ci_stereogram_depth", is_secret: false, sort_order: 3 },
+      ]);
+    }
+    if (queryText.includes("FROM achievement_progress")) {
+      return result([{ achievement_id: achievementId, progress: 3, level: 0 }]);
+    }
+    if (queryText.includes("FROM participant_achievements VIEW idx_participant_achievements_participant_achievement")) {
+      return result([{ achievement_id: achievementId, level: 1 }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
   const response = await repository.getOwnAchievements({}, { userId: USER_ID });
   assert.equal(response.achievements.length, 2);
-  assert.equal(mock.calls.length, 1);
+  assert.equal(mock.calls.length, 3);
   assert.equal(response.achievements[0].code, "map_first_item");
   assert.equal(response.achievements[0].progress, 3);
+  assert.equal(response.achievements[0].unlocked, true);
+  assert.equal(response.achievements[0].level, 1);
   assert.equal(response.achievements[1].name, undefined);
   assert.equal(response.achievements[1].description, undefined);
   assert.equal(response.achievements[1].secret, true);
