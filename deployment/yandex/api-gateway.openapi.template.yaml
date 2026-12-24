@@ -109,6 +109,28 @@ paths:
         service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
         payload_format_version: "1.0"
 
+  /api/v1/auth/password-reset/complete:
+    x-yc-apigateway-any-method:
+      operationId: authCompletePasswordReset
+      summary: Public single-use password reset completion — Auth Function only
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: __AUTH_FUNCTION_ID__
+        tag: "$latest"
+        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        payload_format_version: "1.0"
+
+  /api/v1/auth/admin/password-reset-link:
+    x-yc-apigateway-any-method:
+      operationId: authAdminCreatePasswordResetLink
+      summary: Administrator creates a one-time password reset link — Auth Function only
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: __AUTH_FUNCTION_ID__
+        tag: "$latest"
+        service_account_id: __API_GATEWAY_INVOKER_SERVICE_ACCOUNT_ID__
+        payload_format_version: "1.0"
+
   /api/v1/auth/update-nickname:
     x-yc-apigateway-any-method:
       operationId: authUpdateNickname
