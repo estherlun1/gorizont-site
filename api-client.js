@@ -375,6 +375,11 @@ export function createApiClient({
         method: "POST", body: { participant_id: participantId },
       });
     },
+    async adminUpdateParticipantEmail(details) {
+      return rawRequest("/auth/admin/update-participant-email", {
+        method: "POST", body: { participant_id: details.participant_id, email: details.email },
+      });
+    },
 
     async completePasswordReset(details) {
       return rawRequest("/auth/password-reset/complete", {
