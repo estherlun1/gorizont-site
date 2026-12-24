@@ -60,9 +60,9 @@ jobs:
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'SELECT code, criteria FROM achievements WHERE code = "memory_first";' | tee "$RUNNER_TEMP/before.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
-            --query 'SELECT COUNT(*) AS progress_rows FROM achievement_progress WHERE achievement_id = (SELECT id FROM achievements WHERE code = "memory_first");' | tee "$RUNNER_TEMP/progress.txt"
+            --query 'SELECT COUNT(p.participant_id) AS progress_rows FROM achievement_progress AS p INNER JOIN achievements AS a ON a.id = p.achievement_id WHERE a.code = "memory_first";' | tee "$RUNNER_TEMP/progress.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
-            --query 'SELECT COUNT(*) AS unlocked_rows FROM participant_achievements WHERE achievement_id = (SELECT id FROM achievements WHERE code = "memory_first");' | tee "$RUNNER_TEMP/unlocked.txt"
+            --query 'SELECT COUNT(p.id) AS unlocked_rows FROM participant_achievements AS p INNER JOIN achievements AS a ON a.id = p.achievement_id WHERE a.code = "memory_first";' | tee "$RUNNER_TEMP/unlocked.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'SELECT COUNT(*) AS outbox_rows FROM achievement_reward_outbox WHERE achievement_code = "memory_first";' | tee "$RUNNER_TEMP/outbox.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
