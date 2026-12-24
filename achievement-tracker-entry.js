@@ -15,7 +15,7 @@ const bridge = {
 
 window.GorizontAchievements = bridge;
 
-import("./achievement-tracker-yandex.js?v=20261224-achievement-replay-refresh-v4")
+import("./achievement-tracker-yandex.js?v=20261224-achievement-reward-outbox-v6")
   .then(() => {
     const loaded = window.GorizontAchievements;
     if (!loaded || loaded === bridge || typeof loaded.track !== "function") {
