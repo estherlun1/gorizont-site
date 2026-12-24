@@ -84,10 +84,10 @@ jobs:
             --query 'SELECT achievement_code, level, COUNT(*) AS reward_rows, SUM(amount) AS total_amount, COUNT(processed_at) AS processed_rows FROM achievement_reward_outbox WHERE achievement_code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY achievement_code, level ORDER BY achievement_code, level;' \
             | tee -a "$RUNNER_TEMP/overlapping-achievements.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
-            --query 'SELECT a.code, COUNT(pa.id) AS unlocked_rows, COALESCE(MAX(pa.level), 0) AS max_unlocked_level FROM achievements AS a LEFT JOIN participant_achievements AS pa ON a.id = pa.achievement_id WHERE a.code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY a.code ORDER BY a.code;' \\
+            --query 'SELECT a.code, COUNT(pa.id) AS unlocked_rows, COALESCE(MAX(pa.level), 0) AS max_unlocked_level FROM achievements AS a LEFT JOIN participant_achievements AS pa ON a.id = pa.achievement_id WHERE a.code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY a.code ORDER BY a.code;' \
             | tee -a "$RUNNER_TEMP/overlapping-achievements.txt"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
-            --query 'SELECT a.code, COUNT(t.id) AS achievement_transaction_rows, COALESCE(SUM(t.amount), 0) AS credited_points FROM achievements AS a LEFT JOIN point_transactions AS t ON t.description LIKE "%" || a.name || "%" WHERE a.code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY a.code ORDER BY a.code;' \\
+            --query 'SELECT a.code, COUNT(t.id) AS achievement_transaction_rows, COALESCE(SUM(t.amount), 0) AS credited_points FROM achievements AS a LEFT JOIN point_transactions AS t ON t.description LIKE "%" || a.name || "%" WHERE a.code IN ("differences_all", "difference_repeat", "memory_first", "memory_training") GROUP BY a.code ORDER BY a.code;' \
             | tee -a "$RUNNER_TEMP/overlapping-achievements.txt"
           {
             echo "## Secret letter achievement audit"
