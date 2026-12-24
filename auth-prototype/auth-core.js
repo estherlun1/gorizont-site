@@ -73,11 +73,26 @@ export async function registerParticipant(input, repository, now = new Date()) {
       avatar_config: "{}", access_role: "participant",
     });
   } catch (error) {
-    // The preflight lookup improves the normal error message; only the atomic
-    // identity-key reservation can decide a concurrent race safely.
-    if (typeof repository.isRegistrationConflictError === "function" &&
-        repository.isRegistrationConflictError(error)) {
-      throw Object.assign(new Error("Логин или никнейм уже используются."), { statusCode: 409, cause: error });
+    // A serializable YDB transaction may report a transaction/precondition
+    // failure rather than a duplicate-key error when two registrations race.
+    // Confirm the committed identity key before translating it to HTTP 409;
+    // never turn an unrelated database outage into a "login is taken" response.
+    let identityConflict = false;
+    if (typeof repository.findRegistrationConflicts === "function") {
+      try {
+        const conflicts = await repository.findRegistrationConflicts(data.username, normalized);
+        identityConflict = Boolean(conflicts?.login || conflicts?.nickname);
+      } catch {
+        // Preserve the original write error if the diagnostic lookup also fails.
+      }
+    }
+    const recognizedConflict = typeof repository.isRegistrationConflictError === "function" &&
+      repository.isRegistrationConflictError(error);
+    if (identityConflict || recognizedConflict) {
+      throw Object.assign(new Error("Логин или никнейм уже используются."), {
+        statusCode: 409,
+        cause: error,
+      });
     }
     throw error;
   }
