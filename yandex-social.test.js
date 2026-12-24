@@ -30,7 +30,7 @@ test("Yandex social profile preserves the legacy profile panels and participant 
 
 test("Yandex achievement tracker keeps game events and does not load Supabase", async () => {
   const source = await readFile(new URL("./achievement-tracker-yandex.js", import.meta.url), "utf8");
-  assert.match(source, /import\s*\{\s*api\s*\}\s*from\s*["']\.\/api-client\.js["']/);
+  assert.match(source, /import\s*\{\s*api\s*\}\s*from\s*["']\.\/api-client\.js(?:\?[^"']*)?["']/);
   assert.doesNotMatch(source, /supabase|createClient\s*\(|SUPABASE_KEY/i);
   assert.ok(source.includes('track("map_run_completed")'));
   assert.ok(source.includes('track("fires_button_clicked")'));
