@@ -101,3 +101,32 @@ body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:
   .wood-button:hover{transform:none;color:#fff;text-shadow:none}
   .win-panel{position:fixed;left:5%;top:25%;width:90%;padding:20px}
 }
+/* High-contrast hint pricing note: keep the cost rules readable over artwork. */
+.hint-pricing-note{
+  position:relative;
+  z-index:12;
+  width:max-content;
+  max-width:min(900px,calc(100% - 28px))!important;
+  margin:10px auto 12px!important;
+  padding:9px 16px;
+  border:1px solid #b98545;
+  border-radius:14px;
+  background:rgba(255,245,220,.96);
+  color:#49301d!important;
+  text-shadow:none;
+  box-shadow:0 3px 12px #2b1b0d35;
+  font-size:clamp(12px,1vw,15px)!important;
+  font-weight:700!important;
+  line-height:1.45!important;
+}
+@media(max-width:700px){
+  .hint-pricing-note{
+    width:100%;
+    max-width:100%!important;
+    margin:12px auto!important;
+    padding:11px 13px;
+    background:#fff7e7;
+    color:#49301d!important;
+    font-size:13px!important;
+  }
+}
