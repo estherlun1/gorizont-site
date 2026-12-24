@@ -3,7 +3,7 @@
 -- Apply only to the isolated gorizont-test database.
 
 CREATE TABLE IF NOT EXISTS site_appearance_settings (
-    id Bool NOT NULL,
+    id Utf8 NOT NULL,
     season Utf8 NOT NULL,
     updated_at Timestamp NOT NULL,
     updated_by Uuid?,
