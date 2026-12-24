@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - ".github/workflows/identity-preflight.yml"
 
@@ -31,7 +31,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: test/yandex-full-site
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
@@ -86,7 +86,13 @@ jobs:
           export PGOPTIONS="-c jit=true"
 
           cat > "$RUNNER_TEMP/identity-preflight/identity-audit.sql" <<'SQL'
-          WITH username_keys AS (
+          WITH approved_accounts(id) AS (
+            VALUES
+              ('172e0488-6291-4bfc-b7b6-1da21bc9e594'::uuid),
+              ('7de66a2e-43aa-4c99-8649-cd0ddeab4356'::uuid),
+              ('0f3f4274-5840-4708-bfbd-49b869a67748'::uuid)
+          ),
+          username_keys AS (
             SELECT lower(trim(p.username)) AS normalized
             FROM public.participants p
             UNION ALL
@@ -139,6 +145,14 @@ jobs:
                OR EXISTS (SELECT 1 FROM public.staff_profiles s WHERE s.user_id = u.id)
           )
           SELECT
+            (SELECT count(*) FROM approved_accounts) AS approved_allowlist_size,
+            (SELECT count(*) FROM approved_accounts a JOIN auth.users u ON u.id=a.id) AS approved_auth_users,
+            (SELECT count(*) FROM approved_accounts a JOIN public.participants p ON p.id=a.id) AS approved_participant_profiles,
+            (SELECT count(*) FROM approved_accounts a JOIN public.staff_profiles s ON s.user_id=a.id) AS approved_staff_profiles,
+            (SELECT count(*) FROM approved_accounts a LEFT JOIN auth.users u ON u.id=a.id WHERE u.id IS NULL) AS approved_missing_auth,
+            (SELECT count(*) FROM approved_accounts a LEFT JOIN public.participants p ON p.id=a.id WHERE p.id IS NULL) AS approved_missing_participant_profile,
+            (SELECT count(*) FROM approved_accounts a JOIN auth.users u ON u.id=a.id LEFT JOIN public.participants p ON p.id=u.id LEFT JOIN public.staff_profiles s ON s.user_id=u.id WHERE p.id IS NULL AND s.user_id IS NULL) AS approved_auth_without_profile,
+            (SELECT count(*) FROM approved_accounts a JOIN public.staff_profiles s ON s.user_id=a.id WHERE s.is_active IS TRUE AND s.role IN ('admin','creator')) AS approved_active_admins,
             (SELECT count(*) FROM auth.users) AS auth_users,
             (SELECT count(*) FROM auth.users WHERE NULLIF(trim(raw_user_meta_data->>'username'),'') IS NOT NULL) AS auth_users_with_metadata_username,
             (SELECT count(*) FROM auth.users WHERE email LIKE '%@login.gorizont.invalid') AS auth_internal_email_aliases,
@@ -184,6 +198,9 @@ jobs:
           import json
           from pathlib import Path
           names = [
+            "approved_allowlist_size","approved_auth_users","approved_participant_profiles",
+            "approved_staff_profiles","approved_missing_auth","approved_missing_participant_profile",
+            "approved_auth_without_profile","approved_active_admins",
             "auth_users","auth_users_with_metadata_username","auth_internal_email_aliases",
             "auth_users_missing_password_hash","auth_users_bcrypt_hashes","auth_users_non_bcrypt_hashes",
             "auth_anonymous_users","auth_disabled_or_banned_users",
@@ -216,6 +233,9 @@ jobs:
           p = Path(os.environ["RUNNER_TEMP"] + "/identity-preflight/identity-metrics.json")
           m = json.loads(p.read_text())
           hard_blockers = [
+            "approved_missing_auth",
+            "approved_missing_participant_profile",
+            "approved_auth_without_profile",
             "participants_missing_auth_username",
             "participant_username_metadata_mismatches",
             "participants_missing_password_hash",
@@ -229,6 +249,10 @@ jobs:
             "invalid_participant_usernames",
           ]
           blockers = {key:m[key] for key in hard_blockers if m[key] > 0}
+          if m["approved_allowlist_size"] != 3 or m["approved_auth_users"] != 3 or m["approved_participant_profiles"] != 3:
+            blockers["approved_account_set_mismatch"] = 1
+          if m["approved_active_admins"] != 2:
+            blockers["approved_admin_role_count_mismatch"] = 1
           if m["staff_only_auth_users"] > m["staff_only_with_derived_alias"]:
             blockers["staff_only_missing_login_alias"] = m["staff_only_auth_users"] - m["staff_only_with_derived_alias"]
           if m["staff_only_auth_users"] > m["staff_only_alias_valid"]:
