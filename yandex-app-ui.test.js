@@ -98,3 +98,10 @@ test("achievement events survive a temporary /auth/me failure for an already kno
   assert.match(achievementTracker, /Действие сохранено\. Достижение проверится автоматически/);
   assert.match(achievementTracker, /gorizont:auth-changed/);
 });
+
+
+test("support dialog accepts the wrapped auth-change payload and stays open during transient /auth/me errors", async () => {
+  assert.match(supportUi, /event\.detail\?\.user \?\? event\.detail/);
+  assert.match(supportUi, /catch \(error\) \{[\s\S]*?Keep the dialog state untouched/);
+  assert.doesNotMatch(supportUi, /catch \{\s*identity = null;\s*setVisible\(false\);/);
+});
