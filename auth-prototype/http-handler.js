@@ -31,6 +31,7 @@ import {
   verifyCsrfToken,
 } from "./cookie-session.js";
 
+// Password reset tokens are one-time, non-expiring, and stored as hashes in YDB.
 const MAX_BODY_BYTES = 16 * 1024;
 const ROUTE_METHODS = new Map([
   ["/auth/register", ["POST"]],
