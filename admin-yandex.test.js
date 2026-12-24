@@ -129,7 +129,8 @@ test("admin point adjustments retry transient failures using the same request pa
 
 
 test("admin displays the full participant email and creates a one-time reset link", () => {
-  assert.match(html, /passwordResetLinkAction\(p\)/);\n  assert.match(html, /api\.adminUpdateParticipantEmail/);
+  assert.match(html, /passwordResetLinkAction\(p\)/);
+  assert.match(html, /api\.adminUpdateParticipantEmail/);
   assert.match(html, /api\.adminCreatePasswordResetLink\(p\.id\)/);
   assert.match(html, /reset-password\.html/);
   assert.match(authRepository, /participant_password_reset_tokens/);
