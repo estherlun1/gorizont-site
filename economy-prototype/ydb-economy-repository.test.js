@@ -379,10 +379,7 @@ test("achievement event does not retry permanent YDB schema errors", async () =>
 
 test("duplicate achievement event replays the persisted unlock payload after a lost HTTP response", async () => {
   const mock = createMockSql(queryText => {
-    if (queryText.includes("FROM achievement_event_keys")) {
-      return result([{ event_type: "backpack_completed" }]);
-    }
-    if (queryText.includes("FROM achievement_events") && queryText.includes("event_key =")) {
+    if (queryText.includes("FROM achievement_event_keys") && queryText.includes("result_payload")) {
       return result([{
         result_payload: JSON.stringify({ unlocked: [{
           code: "backpack_first", name: "Первый поход",
@@ -390,6 +387,9 @@ test("duplicate achievement event replays the persisted unlock payload after a l
           reward_points: 5, level: 1,
         }] }),
       }]);
+    }
+    if (queryText.includes("FROM achievement_event_keys")) {
+      return result([{ event_type: "backpack_completed" }]);
     }
     return result();
   });
