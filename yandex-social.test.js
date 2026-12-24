@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 test("Yandex social profile uses only the YDB API adapter", async () => {
   const source = await readFile(new URL("./social-yandex.js", import.meta.url), "utf8");
-  assert.match(source, /import\s*\{\s*api\s*\}\s*from\s*["']\.\/api-client\.js["']/);
+  assert.match(source, /import\s*\{\s*api\s*\}\s*from\s*["']\.\/api-client\.js(?:\?[^"']*)?["']/);
   assert.doesNotMatch(source, /supabase|createClient\s*\(/i);
   for (const method of [
     "api.searchFriends(query)",
