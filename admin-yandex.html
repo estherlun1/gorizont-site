@@ -215,14 +215,32 @@ async function retryIdempotentAdminMutation(action){const delays=[450,1200];for(
 function renderParticipants(){const q=$("search").value.trim().toLocaleLowerCase("ru");const rows=participants.filter(p=>[p.full_name,p.nickname,p.username].some(v=>String(v||"").toLocaleLowerCase("ru").includes(q)));$("count").textContent=rows.length+" из "+participants.length;$("participants").replaceChildren();for(const p of rows){const tr=document.createElement("tr");const name=node("td",p.full_name||"Без имени");const nick=node("td",(p.nickname||"—")+"\n"+(p.username||"—")+"\n"+(p.email||"Почта не указана"));nick.style.whiteSpace="pre-line";const roleCell=document.createElement("td");roleCell.append(node("span",p.staff_role||p.access_role||"participant","pill"));if(!p.is_admin){const sel=document.createElement("select");for(const [v,l] of [["participant","Участник"],["winter_test","Зимний тест"]]){const o=node("option",l);o.value=v;sel.append(o);}sel.value=p.access_role||"participant";sel.addEventListener("change",async()=>{try{await api.adminSetParticipantRole(p.id,sel.value);p.access_role=sel.value;status("dashboardStatus","Роль обновлена.");}catch(err){status("dashboardStatus",err.message,true);sel.value=p.access_role||"participant";}});roleCell.append(document.createElement("br"),sel);}const bal=node("td",p.balance==null?"Нажми «История» для просмотра баланса":"Обычный: "+money(p.balance)+"\nЗимний: "+money(p.winter_test_balance));bal.style.whiteSpace="pre-line";const actions=node("td",undefined,"row-actions");actions.append(actionForm(p,"award","Начислить"),actionForm(p,"penalty","Списать"),nicknameEditor(p));if(["admin","creator"].includes(currentStaff?.role)){actions.append(passwordResetLinkAction(p));}if(["admin","creator"].includes(currentStaff?.role)){const hist=node("button","История","secondary");hist.addEventListener("click",()=>loadHistory(p));actions.append(hist);}tr.append(name,nick,roleCell,bal,actions);$("participants").append(tr);}}
 function passwordResetLinkAction(p){
  const details=document.createElement("details");
- const summary=node("summary","Создать ссылку восстановления");
+ const summary=node("summary","Почта и восстановление пароля");
  const host=node("div",undefined,"nickname-editor");
- const email=node("small",p.email||"Почта не указана","support-meta");
- const create=node("button","Создать новую ссылку");create.type="button";
+ const emailInput=document.createElement("input");
+ emailInput.type="email";emailInput.maxLength=254;emailInput.required=true;
+ emailInput.autocomplete="email";emailInput.placeholder="Электронная почта родителя или участника";
+ emailInput.value=p.email||"";
+ const save=node("button","Сохранить почту","secondary");save.type="button";
+ const create=node("button","Создать ссылку восстановления");create.type="button";
  const output=document.createElement("textarea");output.readOnly=true;output.placeholder="Ссылка появится здесь после создания";output.style.minHeight="70px";
  const copy=node("button","Скопировать ссылку","secondary");copy.type="button";copy.disabled=true;
+ save.addEventListener("click",async()=>{
+  const email=emailInput.value.trim().toLowerCase();
+  if(!emailInput.reportValidity())return;
+  save.disabled=true;
+  try{
+   const result=await api.adminUpdateParticipantEmail({participant_id:p.id,email});
+   p.email=result.email||email;
+   status("dashboardStatus","Электронная почта участника обновлена.");
+   renderParticipants();
+  }catch(err){status("dashboardStatus",err.message||"Не удалось сохранить почту.",true);}
+  finally{save.disabled=false;}
+ });
  create.addEventListener("click",async()=>{
-  if(!p.email){status("dashboardStatus","У участника не указан email. Сначала нужно добавить адрес.",true);return;}
+  const email=emailInput.value.trim().toLowerCase();
+  if(!email){status("dashboardStatus","Сначала укажи и сохрани электронную почту участника.",true);return;}
+  if(email!==String(p.email||"")){status("dashboardStatus","Сначала сохрани изменённую почту.",true);return;}
   if(!confirm("Создать новую ссылку для "+(p.full_name||p.username)+"? Предыдущая ссылка, если была, станет недействительной."))return;
   create.disabled=true;
   try{
@@ -235,7 +253,7 @@ function passwordResetLinkAction(p){
   finally{create.disabled=false;}
  });
  copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(output.value);status("dashboardStatus","Ссылка скопирована. Отправь её участнику вручную.");}catch{output.focus();output.select();status("dashboardStatus","Выдели ссылку и скопируй её вручную.");}});
- host.append(email,create,output,copy);details.append(summary,host);return details;
+ host.append(emailInput,save,create,output,copy);details.append(summary,host);return details;
 }
 function nicknameEditor(p){
  const details=document.createElement("details");
