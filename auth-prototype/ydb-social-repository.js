@@ -60,36 +60,9 @@ function normalizedPair(a, b) {
   return { low: new Uuid(values[0]), high: new Uuid(values[1]) };
 }
 
-async function createFriendNotification(tx, { userId, actorId, type, title, body }) {
-  const preferenceColumn = type === "friend_request" ? "friend_requests" : "friend_accepted";
-  const preference = firstRow(await tx`
-    SELECT friend_requests, friend_accepted, push_enabled
-    FROM notification_preferences WHERE user_id = ${userId} LIMIT 1
-  `);
-  const enabled = preference ? preference[preferenceColumn] === true : true;
-  if (!enabled) return false;
-
-  const notificationId = new Uuid(randomUUID());
-  const now = new Date();
-  await tx`
-    INSERT INTO notifications (
-      id, user_id, actor_id, type, title, body, link, read_at, created_at
-    )
-    VALUES (
-      ${notificationId}, ${userId}, ${actorId}, ${type},
-      ${title.slice(0, 120)}, ${body.slice(0, 500)},
-      ${"./index.html?auth=login"}, NULL, ${now}
-    )
-  `;
-  if (preference?.push_enabled === true) {
-    await tx`
-      INSERT INTO push_delivery_outbox
-        (notification_id, status, attempts, next_attempt_at, lease_until, last_error, created_at, updated_at)
-      VALUES
-        (${notificationId}, ${"pending"}, ${0}, ${now}, NULL, NULL, ${now}, ${now})
-    `;
-  }
-  return true;
+// Notifications and push delivery have been intentionally disabled by product decision.
+async function createFriendNotification() {
+  return false;
 }
 
 async function participantById(tx, id) {
