@@ -3017,8 +3017,8 @@ render();
     <button class="auth-close" id="campAuthClose" type="button" aria-label="Закрыть окно">×</button>
     <div class="auth-mark" aria-hidden="true">🌲</div>
     <p class="auth-eyebrow">ТВОЁ ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ</p>
-    <h2 id="authTitle">Добро пожаловать в Горизонт!</h2>
-    <p class="auth-intro">Создай аккаунт, собирай горизонтики за игры и меняй их на лагерные подарки.</p>
+    <h2 id="authTitle">Твоя карточка Горизонта</h2>
+    <p class="auth-intro">Войди по QR-коду на карточке или введи её номер и код восстановления. Регистрация не нужна.</p>
     <div class="auth-profile" id="authProfile" hidden>
       <div class="profile-identity">
         <div class="auth-profile-avatar" id="authProfileAvatar" aria-label="Аватар профиля">🌲</div>
@@ -3093,11 +3093,11 @@ render();
       </section>
       <button class="auth-submit auth-logout" id="authLogout" type="button">Выйти из аккаунта</button>
     </div>
-    <div class="auth-tabs" role="tablist" aria-label="Регистрация или вход">
+    <div class="auth-tabs" role="tablist" aria-label="Вход по карточке" hidden>
       <button class="auth-tab active" id="authRegisterTab" type="button" role="tab" aria-selected="true">Я впервые здесь</button>
       <button class="auth-tab" id="authLoginTab" type="button" role="tab" aria-selected="false">У меня есть аккаунт</button>
     </div>
-    <form class="auth-form" id="authRegisterForm">
+    <form class="auth-form" id="authRegisterForm" hidden>
       <label>Имя и фамилия<input name="full_name" autocomplete="name" placeholder="Например, Маша Иванова" required maxlength="100"></label>
       <label>Твой игровой ник<input name="nickname" autocomplete="nickname" placeholder="Как тебя будут видеть друзья?" required minlength="2" maxlength="30"></label><p class="auth-legal" style="margin:-6px 0 8px">Никнейм увидят другие участники. Используй доброжелательное имя без оскорблений, мата, угроз, личных данных и неприличных выражений. Его можно будет изменить в профиле.</p>
       <label>Логин<input name="username" autocomplete="username" placeholder="Латинские буквы и цифры" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+"></label>
@@ -3106,15 +3106,15 @@ render();
       <p class="auth-legal">Если забудешь пароль, на странице входа нажми «Забыли пароль?» и отправь запрос администраторам.</p>
     </form>
     <form class="auth-form" id="authLoginForm" hidden>
-      <label>Логин<input name="username" autocomplete="username" placeholder="Твой логин" required maxlength="24"></label>
-      <label>Пароль<input name="password" type="password" autocomplete="current-password" placeholder="Твой пароль" required></label>
-      <button class="auth-submit" type="submit">Войти в аккаунт <span>→</span></button>
-      <button id="authForgotPassword" type="button" style="display:block;margin:10px 0 0;padding:0;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;text-decoration:underline;cursor:pointer">Забыли пароль?</button>
+      <label>Номер карточки или логин<input name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="Номер с карточки" required maxlength="24"></label>
+      <label>Код восстановления или пароль<input name="password" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код с карточки" required></label>
+      <button class="auth-submit" type="submit">Открыть профиль <span>→</span></button>
+      <p class="auth-legal" style="margin-top:10px">Потерял карточку? Обратись к сотруднику лагеря для её перевыпуска.</p>
     </form>
     <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
   </section>
 </div>
-<script type="module" src="auth-ui.js?v=20261207-password-reset2"></script>
+<script type="module" src="auth-ui.js?v=20261216-qr-wallet"></script>
 
 <script type="module" src="map-hunt-rewards.js"></script>
 <script src="achievement-tracker.js?v=20261125-achievements-fixed"></script>
