@@ -333,7 +333,20 @@ export function createYdbEconomyRepository(sql) {
           WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
           LIMIT 1
         `);
-        if (priorEvent?.event_type) return { unlocked: [], duplicate: true };
+        if (priorEvent?.event_type) {
+          // A previous request may have committed the unlock while its HTTP
+          // response timed out. Replay the original unlock payload so the
+          // browser can still show the achievement notification.
+          const priorResult = firstRow(await tx`
+            SELECT payload FROM achievement_events
+            WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+            LIMIT 1
+          `);
+          return {
+            ...(parsePayload(priorResult?.payload) ?? { unlocked: [] }),
+            duplicate: true,
+          };
+        }
 
         // Keep these lookups scalar and index-friendly. YDB's JOIN projection
         // previously returned an incomplete participant context for this path.
@@ -467,6 +480,14 @@ export function createYdbEconomyRepository(sql) {
             `;
           }
         }
+        // Persist the exact unlock result alongside the event. If the API
+        // response is lost after commit, an idempotent retry can replay the
+        // notification instead of silently returning an empty duplicate.
+        await tx`
+          UPDATE achievement_events
+          SET payload = ${JSON.stringify({ unlocked })}
+          WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+        `;
         return { unlocked, duplicate: false };
       });
     },
