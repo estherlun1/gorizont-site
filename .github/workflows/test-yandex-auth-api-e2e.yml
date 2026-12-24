@@ -1,3 +1,4 @@
+# Approved test trigger: synthetic accounts are created and cleaned up in gorizont-test only.
 name: E2E test Yandex Auth API through API Gateway
 
 on:
