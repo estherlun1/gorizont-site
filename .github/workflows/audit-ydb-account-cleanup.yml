@@ -1,0 +1,98 @@
+name: Audit YDB cleanup scope (read-only)
+
+on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - ".github/workflows/audit-ydb-account-cleanup.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ydb-account-cleanup-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Count removable test-account data without changing rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: test/yandex-full-site
+
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+          "$YDB_BIN" --help >/dev/null
+
+      - name: Audit retained accounts and rows linked to other accounts (read-only)
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ -n "${YC_IAM_TOKEN:-}" ]] || { echo "::error::Yandex IAM token missing"; exit 1; }
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb.json")"
+          [[ "$STATUS" == "RUNNING" ]] || { echo "::error::YDB is not RUNNING"; exit 1; }
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          YDB=(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty)
+
+          # Keep the three already-working accounts in place. No account is recreated.
+          # The report contains counts only; it never prints usernames, UUIDs, emails or hashes.
+          KEEP='("test1", "sonya123456789", "lunni")'
+          IDS="SELECT id FROM participants WHERE username IN $KEEP"
+
+          run_count() {
+            local label="$1"
+            local query="$2"
+            printf '\n### %s\n' "$label"
+            "${YDB[@]}" --query "$query"
+          }
+
+          echo "Database: $YDB_NAME ($DB_PATH)"
+          echo "Mode: READ ONLY — no DELETE, UPDATE, UPSERT or schema changes."
+
+          run_count "Retained account/profile baseline" "SELECT (SELECT COUNT(*) FROM accounts WHERE username IN $KEEP) AS kept_accounts, (SELECT COUNT(*) FROM accounts WHERE username NOT IN $KEEP) AS other_accounts, (SELECT COUNT(*) FROM participants WHERE username IN $KEEP) AS kept_participants, (SELECT COUNT(*) FROM participants WHERE username NOT IN $KEEP) AS other_participants, (SELECT COUNT(*) FROM staff_profiles WHERE user_id IN ($IDS)) AS kept_staff_profiles, (SELECT COUNT(*) FROM staff_profiles WHERE user_id NOT IN ($IDS)) AS other_staff_profiles;"
+
+          run_count "Authentication rows linked to other users" "SELECT (SELECT COUNT(*) FROM auth_sessions WHERE user_id NOT IN ($IDS)) AS other_auth_sessions, (SELECT COUNT(*) FROM auth_identity_keys WHERE user_id NOT IN ($IDS)) AS other_identity_keys;"
+
+          run_count "Participant-owned game and economy rows" "SELECT (SELECT COUNT(*) FROM enrollments WHERE participant_id NOT IN ($IDS)) AS other_enrollments, (SELECT COUNT(*) FROM game_results WHERE participant_id NOT IN ($IDS)) AS other_game_results, (SELECT COUNT(*) FROM participant_achievements WHERE participant_id NOT IN ($IDS)) AS other_unlocked_achievements, (SELECT COUNT(*) FROM point_transactions WHERE participant_id NOT IN ($IDS)) AS other_point_transactions, (SELECT COUNT(*) FROM orders WHERE participant_id NOT IN ($IDS)) AS other_orders, (SELECT COUNT(*) FROM game_weekly_rewards WHERE participant_id NOT IN ($IDS)) AS other_weekly_rewards, (SELECT COUNT(*) FROM game_daily_rewards WHERE participant_id NOT IN ($IDS)) AS other_daily_rewards, (SELECT COUNT(*) FROM achievement_progress WHERE participant_id NOT IN ($IDS)) AS other_achievement_progress, (SELECT COUNT(*) FROM achievement_events WHERE participant_id NOT IN ($IDS)) AS other_achievement_events;"
+
+          run_count "Participant-owned social, support and notification rows" "SELECT (SELECT COUNT(*) FROM friend_requests WHERE sender_id NOT IN ($IDS) OR recipient_id NOT IN ($IDS)) AS other_friend_requests, (SELECT COUNT(*) FROM participant_friends WHERE user_low NOT IN ($IDS) OR user_high NOT IN ($IDS)) AS other_friend_links, (SELECT COUNT(*) FROM nickname_moderation_log WHERE participant_id NOT IN ($IDS)) AS other_nickname_moderation_rows, (SELECT COUNT(*) FROM developer_requests WHERE participant_id NOT IN ($IDS)) AS other_support_requests, (SELECT COUNT(*) FROM developer_request_replies r LEFT JOIN developer_requests d ON d.id = r.request_id WHERE d.id IS NULL OR d.participant_id NOT IN ($IDS) OR r.author_id NOT IN ($IDS)) AS other_support_replies, (SELECT COUNT(*) FROM notification_preferences WHERE user_id NOT IN ($IDS)) AS other_notification_preferences, (SELECT COUNT(*) FROM notifications WHERE user_id NOT IN ($IDS)) AS other_notifications, (SELECT COUNT(*) FROM push_subscriptions WHERE user_id NOT IN ($IDS)) AS other_push_subscriptions, (SELECT COUNT(*) FROM password_reset_requests WHERE participant_id IS NOT NULL AND participant_id NOT IN ($IDS)) AS other_password_reset_requests;"
+
+          run_count "Participant-owned auxiliary game rows" "SELECT (SELECT COUNT(*) FROM game_hint_sessions WHERE participant_id NOT IN ($IDS)) AS other_hint_sessions, (SELECT COUNT(*) FROM game_hint_uses WHERE participant_id NOT IN ($IDS)) AS other_hint_uses, (SELECT COUNT(*) FROM stereogram_answers WHERE participant_id NOT IN ($IDS)) AS other_stereogram_answers;"
+
+          run_count "Global catalog/configuration rows (preserved, not cleanup targets)" "SELECT (SELECT COUNT(*) FROM camp_sessions) AS camp_sessions, (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM achievements) AS achievements, (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM site_access_settings) AS access_settings, (SELECT COUNT(*) FROM site_appearance_settings) AS appearance_settings;"
+
+          echo
+          echo "Audit complete. All three existing accounts were only read; nothing was modified."
