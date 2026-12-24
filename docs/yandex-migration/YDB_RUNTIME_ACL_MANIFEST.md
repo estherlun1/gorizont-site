@@ -54,6 +54,7 @@ Database: `gorizont-test` (`etnofu6o1378vhl61amp`, `ru-central1`)
 | achievement_event_keys | yes | yes | no |
 | achievement_events | yes | yes | no |
 | point_transactions | yes | yes | no |
+| achievement_reward_outbox | yes | yes | no |
 | operation_idempotency | yes | yes | no |
 | game_daily_rewards | yes | yes | no |
 | daily_reward_claims | yes | yes | no |
