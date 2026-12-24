@@ -159,6 +159,28 @@ test("achievement event uses scalar YDB authorization reads and batches progress
     call.queryText.includes("FROM achievements") && call.queryText.includes("JOIN")).length, 0);
 });
 
+test("achievement event does not consume its key when no active definition matches", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM achievement_event_keys")) return result();
+    if (queryText.includes("FROM participants")) return result([{
+      status: "active", access_role: "participant",
+    }]);
+    if (queryText.includes("FROM staff_profiles")) return result();
+    if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
+    if (queryText.includes("FROM achievements") && queryText.includes("WHERE is_active =")) return result();
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.recordAchievementEvent(
+    { event: "maze_potion_reveal", eventKey: "unmatched-event-key-123" },
+    { userId: PARTICIPANT_ID },
+  );
+  assert.equal(response.ignored, true);
+  assert.equal(response.duplicate, false);
+  assert.equal(mock.calls.some(call => call.queryText.includes("INSERT INTO achievement_event_keys")), false);
+  assert.equal(mock.calls.some(call => call.queryText.includes("INSERT INTO achievement_events")), false);
+});
+
 test("achievement level progression rewards only the newly reached level", async () => {
   const ACHIEVEMENT_ID = "00000000-0000-4000-8000-000000000004";
   const existingEarnedId = "00000000-0000-4000-8000-000000000005";
