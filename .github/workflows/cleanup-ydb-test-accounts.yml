@@ -1,6 +1,11 @@
 name: Clean non-allowlisted YDB test accounts
 
 on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - ".github/workflows/cleanup-ydb-test-accounts.yml"
   workflow_dispatch:
     inputs:
       apply:
@@ -33,7 +38,7 @@ jobs:
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
       YDB_NAME: gorizont-test
-      APPLY: ${{ inputs.apply }}
+      APPLY: ${{ inputs.apply || 'false' }}
       CONFIRMATION: ${{ inputs.confirmation }}
     steps:
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
@@ -88,26 +93,21 @@ jobs:
           echo "Mode requested: $APPLY"
           echo "Allowlist: three stable UUIDs only; no identifiers or personal data are printed."
 
-          PREFLIGHT="SELECT CASE WHEN
-            (SELECT COUNT(*) FROM accounts) = 7
-            AND (SELECT COUNT(*) FROM accounts WHERE user_id IN ($KEEP_UUIDS)) = 3
-            AND (SELECT COUNT(*) FROM participants) = 15
-            AND (SELECT COUNT(*) FROM participants WHERE id IN ($KEEP_UUIDS)) = 3
-            AND (SELECT COUNT(*) FROM staff_profiles) = 12
-            AND (SELECT COUNT(*) FROM staff_profiles WHERE user_id IN ($KEEP_UUIDS)) = 2
-            AND (SELECT COUNT(*) FROM participants p INNER JOIN staff_profiles s ON s.user_id = p.id LEFT JOIN accounts a ON a.user_id = p.id WHERE a.user_id IS NULL) = 0
-            AND (SELECT COUNT(*) FROM staff_profiles s LEFT JOIN participants p ON p.id = s.user_id LEFT JOIN accounts a ON a.user_id = s.user_id WHERE a.user_id IS NULL AND p.id IS NOT NULL) = 0
-            AND (SELECT COUNT(*) FROM point_transactions WHERE participant_id IN ($KEEP_PARTICIPANTS) AND created_by IS NOT NULL AND created_by NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM nickname_moderation_log WHERE participant_id IN ($KEEP_PARTICIPANTS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM notifications WHERE user_id IN ($KEEP_USERS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM password_reset_requests WHERE participant_id IN ($KEEP_PARTICIPANTS) AND handled_by IS NOT NULL AND handled_by NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM activity_log WHERE actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM site_access_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0
-            AND (SELECT COUNT(*) FROM site_appearance_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0
-            THEN "SAFE" ELSE "BLOCKED" END AS cleanup_preflight;"
-          PREFLIGHT_RESULT="$("${YDB[@]}" --query "$PREFLIGHT")"
-          printf '\n### Safety gate\n%s\n' "$PREFLIGHT_RESULT"
-          echo "$PREFLIGHT_RESULT" | grep -q 'SAFE' || { echo "::error::Preflight blocked: identity mapping, counts, or retained actor references differ from the audited baseline."; exit 1; }
+          assert_gate() {
+            local label="$1"
+            local query="$2"
+            local result
+            printf '\\n### %s\\n' "$label"
+            result="$("${YDB[@]}" --query "$query")"
+            printf '%s\\n' "$result"
+            echo "$result" | grep -q 'SAFE' || { echo "::error::Safety gate blocked: $label"; exit 1; }
+          }
+
+          assert_gate "Identity baseline" "SELECT CASE WHEN (SELECT COUNT(*) FROM accounts) = 7 AND (SELECT COUNT(*) FROM accounts WHERE user_id IN ($KEEP_UUIDS)) = 3 AND (SELECT COUNT(*) FROM participants) = 15 AND (SELECT COUNT(*) FROM participants WHERE id IN ($KEEP_UUIDS)) = 3 AND (SELECT COUNT(*) FROM staff_profiles) = 12 AND (SELECT COUNT(*) FROM staff_profiles WHERE user_id IN ($KEEP_UUIDS)) = 2 THEN 'SAFE' ELSE 'BLOCKED' END AS identity_gate;"
+          assert_gate "No participant/staff orphan overlap" "SELECT CASE WHEN (SELECT COUNT(*) FROM participants p INNER JOIN staff_profiles s ON s.user_id = p.id LEFT JOIN accounts a ON a.user_id = p.id WHERE a.user_id IS NULL) = 0 AND (SELECT COUNT(*) FROM staff_profiles s LEFT JOIN participants p ON p.id = s.user_id LEFT JOIN accounts a ON a.user_id = s.user_id WHERE a.user_id IS NULL AND p.id IS NOT NULL) = 0 THEN 'SAFE' ELSE 'BLOCKED' END AS profile_gate;"
+          assert_gate "No foreign actors in retained participant records" "SELECT CASE WHEN (SELECT COUNT(*) FROM point_transactions WHERE participant_id IN ($KEEP_PARTICIPANTS) AND created_by IS NOT NULL AND created_by NOT IN ($KEEP_USERS)) = 0 AND (SELECT COUNT(*) FROM nickname_moderation_log WHERE participant_id IN ($KEEP_PARTICIPANTS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0 THEN 'SAFE' ELSE 'BLOCKED' END AS retained_participant_actor_gate;"
+          assert_gate "No foreign actors in retained notification/recovery records" "SELECT CASE WHEN (SELECT COUNT(*) FROM notifications WHERE user_id IN ($KEEP_USERS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0 AND (SELECT COUNT(*) FROM password_reset_requests WHERE participant_id IN ($KEEP_PARTICIPANTS) AND handled_by IS NOT NULL AND handled_by NOT IN ($KEEP_USERS)) = 0 THEN 'SAFE' ELSE 'BLOCKED' END AS retained_notification_actor_gate;"
+          assert_gate "No foreign actors in global records" "SELECT CASE WHEN (SELECT COUNT(*) FROM activity_log WHERE actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0 AND (SELECT COUNT(*) FROM site_access_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0 AND (SELECT COUNT(*) FROM site_appearance_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0 THEN 'SAFE' ELSE 'BLOCKED' END AS global_actor_gate;"
 
           run_query "Exact account and profile candidates" "SELECT (SELECT COUNT(*) FROM accounts WHERE user_id NOT IN ($KEEP_UUIDS)) AS accounts_to_delete, (SELECT COUNT(*) FROM participants WHERE id NOT IN ($KEEP_UUIDS)) AS participants_to_delete, (SELECT COUNT(*) FROM staff_profiles WHERE user_id NOT IN ($KEEP_UUIDS)) AS staff_profiles_to_delete, (SELECT COUNT(*) FROM participants WHERE id NOT IN ($KEEP_UUIDS) AND id NOT IN (SELECT participant_id FROM game_results)) AS other_participants_without_game_results;"
           run_query "User-linked rows scheduled for deletion" "SELECT (SELECT COUNT(*) FROM auth_sessions WHERE user_id NOT IN ($KEEP_USERS)) AS auth_sessions, (SELECT COUNT(*) FROM auth_identity_keys WHERE user_id NOT IN ($KEEP_USERS)) AS auth_identity_keys, (SELECT COUNT(*) FROM game_results WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS game_results, (SELECT COUNT(*) FROM participant_achievements WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS participant_achievements, (SELECT COUNT(*) FROM point_transactions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS point_transactions, (SELECT COUNT(*) FROM game_daily_rewards WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS daily_rewards, (SELECT COUNT(*) FROM achievement_progress WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_progress, (SELECT COUNT(*) FROM achievement_events WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_events, (SELECT COUNT(*) FROM game_hint_sessions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_sessions, (SELECT COUNT(*) FROM game_hint_uses WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_uses, (SELECT COUNT(*) FROM stereogram_answers WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS stereogram_answers, (SELECT COUNT(*) FROM operation_idempotency WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS operation_idempotency, (SELECT COUNT(*) FROM daily_reward_claims WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS daily_reward_claims, (SELECT COUNT(*) FROM achievement_event_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_event_keys, (SELECT COUNT(*) FROM hint_attempt_state WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_attempt_state, (SELECT COUNT(*) FROM stereogram_answer_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS stereogram_answer_keys, (SELECT COUNT(*) FROM achievement_reward_outbox WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_reward_outbox;"
