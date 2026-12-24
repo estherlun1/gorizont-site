@@ -1,18 +1,14 @@
 name: Integration test YDB economy transactions
 
 on:
-  push:
-    branches:
-      - feat/yandex-serverless-migration
-      - test/yandex-full-site
-    paths:
-      - "economy-prototype/**"
-      - "database/ydb/schema/011_stereogram_answer_idempotency.yql"
-      - "database/ydb/schema/012_point_transactions_participant_index.yql"
-      - "database/ydb/schema/013_social_support_notification_indexes.yql"
-      - "scripts/apply-ydb-test-indexes.sh"
-      - ".github/workflows/test-ydb-economy-integration.yml"
   workflow_dispatch:
+    inputs:
+      confirm_live_economy:
+        description: I confirm this test writes temporary synthetic fixtures to the shared gorizont-test YDB database and removes them afterward.
+        type: boolean
+        required: true
+        default: false
+
 
 permissions:
   id-token: write
@@ -24,6 +20,7 @@ concurrency:
 
 jobs:
   integration:
+    if: inputs.confirm_live_economy == true
     name: Synthetic YDB economy integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
