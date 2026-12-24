@@ -53,7 +53,7 @@ test("friend search ignores SQL wildcard characters and short searches", async (
   assert.equal(called, false);
 });
 
-test("sending a friend request writes a pending request and default-enabled notification atomically", async () => {
+test("sending a friend request writes a pending request without notification side effects", async () => {
   const mock = createMockSql((queryText, values) => {
     if (queryText.includes("FROM participants")) {
       const id = String(values[0]);
@@ -65,9 +65,7 @@ test("sending a friend request writes a pending request and default-enabled noti
     }
     if (queryText.includes("FROM participant_friends")) return result();
     if (queryText.includes("FROM friend_requests")) return result();
-    if (queryText.includes("FROM notification_preferences")) return result();
     if (queryText.includes("INSERT INTO friend_requests")) return result();
-    if (queryText.includes("INSERT INTO notifications")) return result();
     throw new Error("Unexpected query: " + queryText);
   });
   const repository = createYdbSocialRepository(mock.sql);
@@ -76,10 +74,7 @@ test("sending a friend request writes a pending request and default-enabled noti
   assert.equal(response.success, true);
   assert.match(response.request_id, /^[0-9a-f-]{36}$/i);
   assert.ok(mock.calls.some(call => call.queryText?.includes("INSERT INTO friend_requests")));
-  const notice = mock.calls.find(call => call.queryText?.includes("INSERT INTO notifications"));
-  assert.ok(notice);
-  assert.ok(notice.values.some(value => String(value) === FRIEND_ID));
-  assert.ok(notice.values.some(value => String(value) === USER_ID));
+  assert.equal(mock.calls.some(call => call.queryText?.includes("notifications")), false);
   assert.ok(mock.calls.some(call => call.transaction?.isolation === "serializableReadWrite"));
 });
 
@@ -207,7 +202,7 @@ test("friend list reads both indexed directions and loads profiles in bounded ba
   assert.equal(mock.calls.length, 3);
   assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")).length, 1);
 });
-test("accepting a pending request adds the normalized friendship and notifies the sender", async () => {
+test("accepting a pending request adds the normalized friendship without notifications", async () => {
   const mock = createMockSql((queryText, values) => {
     if (queryText.includes("FROM friend_requests")) {
       return result([{
