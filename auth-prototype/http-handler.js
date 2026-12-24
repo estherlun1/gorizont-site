@@ -578,7 +578,7 @@ export function createAuthHttpHandler(repository, options = {}) {
         if (!socialRepository) throw httpError("Сервис друзей временно недоступен.", 503);
         const isWrite = method === "POST";
         const identity = isWrite
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          ? await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true })
           : await cookieIdentity(event, repository);
         const principal = { userId: identity.user_id };
         if (path === "/social/friends/search" && method === "POST") {
