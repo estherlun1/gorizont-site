@@ -32,6 +32,7 @@ const fullName = "CI API E2E Participant";
 const siblingUsername = "ci_e2e_" + randomBytes(8).toString("hex");
 const siblingNickname = "CI E2E sibling " + randomBytes(4).toString("hex");
 const siblingFullName = fullName + " Sibling";
+const siblingPassword = randomBytes(24).toString("base64url");
 
 const credentialsProvider = new EnvironCredentialsProvider(connectionString);
 const driver = new Driver(connectionString, {
@@ -185,7 +186,7 @@ try {
       nickname: siblingNickname,
       username: siblingUsername,
       email: username + "@example.test",
-      password: randomBytes(24).toString("base64url"),
+      password: siblingPassword,
     },
   });
   assert.equal(siblingRegistration.response.status, 201,
@@ -430,13 +431,13 @@ try {
     "CI fixture accounts must not appear in the admin participant list");  const updatedEmail = "recovery_" + username + "@example.test";
   const emailUpdate = await request("/api/v1/auth/admin/update-participant-email", {
     method: "POST", testSession, csrfToken,
-    body: { participant_id: syntheticUserId, email: updatedEmail },
+    body: { participant_id: syntheticSiblingUserId, email: updatedEmail },
   });
   assert.equal(emailUpdate.response.status, 200, "Admin must update participant email: " + emailUpdate.raw);
   assert.equal(emailUpdate.data?.email, updatedEmail);
   const resetLink = await request("/api/v1/auth/admin/password-reset-link", {
     method: "POST", testSession, csrfToken,
-    body: { participant_id: syntheticUserId },
+    body: { participant_id: syntheticSiblingUserId },
   });
   assert.equal(resetLink.response.status, 200, "Admin must create a password reset link: " + resetLink.raw);
   assert.equal(resetLink.data?.success, true);
@@ -452,6 +453,43 @@ try {
   const supersededToken = resetLinkToken;
   resetLinkToken = replacementResetLink.data.reset_token;
   console.log("progress: admin reset link generation replaces previous link");
+  const siblingLogin = await request("/api/v1/auth/login", {
+    method: "POST",
+    body: { username: siblingUsername, password: siblingPassword },
+  });
+  assert.equal(siblingLogin.response.status, 200, "Sibling account must be able to log in before reset: " + siblingLogin.raw);
+  const supersededReset = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: supersededToken, new_password: "superseded-reset-pass-44" },
+  });
+  assert.equal(supersededReset.response.status, 401, "A replaced reset link must be rejected: " + supersededReset.raw);
+  const resetComplete = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: resetLinkToken, new_password: "reset-secure-pass-45" },
+  });
+  assert.equal(resetComplete.response.status, 200, "Password reset link must update password: " + resetComplete.raw);
+  assert.equal(resetComplete.data?.success, true);
+  const resetReplay = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: resetLinkToken, new_password: "reset-secure-pass-46" },
+  });
+  assert.equal(resetReplay.response.status, 401, "Used password reset link must be rejected: " + resetReplay.raw);
+  const oldSiblingSession = await request("/api/v1/auth/me", { testSession: siblingLogin.data?.test_session });
+  assert.equal(oldSiblingSession.response.status, 401, "Password reset must revoke the old session: " + oldSiblingSession.raw);
+  const oldSiblingPassword = await request("/api/v1/auth/login", {
+    method: "POST",
+    body: { username: siblingUsername, password: siblingPassword },
+  });
+  assert.equal(oldSiblingPassword.response.status, 401, "The old password must stop working after reset: " + oldSiblingPassword.raw);
+  const newSiblingLogin = await request("/api/v1/auth/login", {
+    method: "POST",
+    body: { username: siblingUsername, password: "reset-secure-pass-45" },
+  });
+  assert.equal(newSiblingLogin.response.status, 200, "The new password must work after reset: " + newSiblingLogin.raw);
+  const resetProfile = await request("/api/v1/auth/me", { testSession: newSiblingLogin.data?.test_session });
+  assert.equal(resetProfile.response.status, 200, "New password session must be usable: " + resetProfile.raw);
+  assert.equal(resetProfile.data?.participant?.id, syntheticSiblingUserId);
+  console.log("progress: reset link is single-use, revokes old sessions and enables the new password");
 
   const awardKey = "ci-e2e-award-" + username;
   const award = await request("/api/v1/economy/admin/award", {
@@ -602,42 +640,7 @@ try {
   assert.equal(afterLogout.response.status, 401, "Revoked session must return HTTP 401: " + afterLogout.raw);
   console.log("progress: logout revoked the session family");
 
-  const supersededReset = await request("/api/v1/auth/password-reset/complete", {
-    method: "POST",
-    body: { token: supersededToken, new_password: "superseded-reset-pass-44" },
-  });
-  assert.equal(supersededReset.response.status, 401, "A replaced reset link must be rejected: " + supersededReset.raw);
-  const resetComplete = await request("/api/v1/auth/password-reset/complete", {
-    method: "POST",
-    body: { token: resetLinkToken, new_password: "reset-secure-pass-45" },
-  });
-  assert.equal(resetComplete.response.status, 200, "Password reset link must update password: " + resetComplete.raw);
-  assert.equal(resetComplete.data?.success, true);
-  const resetReplay = await request("/api/v1/auth/password-reset/complete", {
-    method: "POST",
-    body: { token: resetLinkToken, new_password: "reset-secure-pass-46" },
-  });
-  assert.equal(resetReplay.response.status, 401, "Used password reset link must be rejected: " + resetReplay.raw);
 
-  const oldPasswordLogin = await request("/api/v1/auth/login", {
-    method: "POST",
-    body: { username, password },
-  });
-  assert.equal(oldPasswordLogin.response.status, 401,
-    "The previous password must stop working after reset: " + oldPasswordLogin.raw);
-  const newPasswordLogin = await request("/api/v1/auth/login", {
-    method: "POST",
-    body: { username, password: "reset-secure-pass-45" },
-  });
-  assert.equal(newPasswordLogin.response.status, 200,
-    "The newly chosen password must work after reset: " + newPasswordLogin.raw);
-  const resetProfile = await request("/api/v1/auth/me", {
-    testSession: newPasswordLogin.data?.test_session,
-  });
-  assert.equal(resetProfile.response.status, 200,
-    "A new session must be available after password reset: " + resetProfile.raw);
-  assert.equal(resetProfile.data?.participant?.id, syntheticUserId);
-  console.log("progress: password reset is single-use, invalidates old password and permits new login");
 
   console.log(JSON.stringify({
     integration: "passed",
