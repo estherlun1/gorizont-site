@@ -104,12 +104,12 @@ jobs:
         run: |
           set -euo pipefail
           echo "::add-mask::$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
           APP_TOKEN="$(yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" --impersonate-service-account-id "$APP_RUNTIME_ID" iam create-token)"
           echo "::add-mask::$APP_TOKEN"
           export IAM_TOKEN="$APP_TOKEN" YDB_ACCESS_TOKEN_CREDENTIALS="$APP_TOKEN"
-          yc --token "$APP_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
-          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
-          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM achievement_reward_outbox;' >/dev/null
           if ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --query 'SELECT COUNT(*) FROM accounts;' >/dev/null 2>"$RUNNER_TEMP/app-accounts-denial-after.err"; then
             echo "::error::App runtime gained access to accounts. Stop and investigate."
