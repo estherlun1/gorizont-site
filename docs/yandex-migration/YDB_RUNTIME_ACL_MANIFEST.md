@@ -39,6 +39,7 @@ Database: `gorizont-test` (`etnofu6o1378vhl61amp`, `ru-central1`)
 | participants | yes | yes | no |
 | staff_profiles | yes | no | no |
 | site_access_settings | yes | yes | no |
+| site_appearance_settings | yes | yes | no |
 | developer_requests | yes | yes | no |
 | developer_request_replies | yes | yes | no |
 | friend_requests | yes | yes | no |
