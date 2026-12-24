@@ -152,96 +152,117 @@ function genericCredentialsError() {
 }
 
 export async function loginWithLegacyBcrypt({ username: rawUsername, password }, repository, now = new Date()) {
-  const username = normalizeUsername(rawUsername);
-  if (!USERNAME_RE.test(username) || typeof password !== "string" ||
-      password.length < 1 || password.length > 72 ||
-      Buffer.byteLength(password, "utf8") > 72) {
-    throw genericCredentialsError();
-  }
-
-  const loginContext = typeof repository.findLoginContextByUsername === "function"
-    ? await repository.findLoginContextByUsername(username)
-    : null;
-  const account = loginContext?.account ?? await repository.findAccountByUsername(username);
-  if (!account || account.auth_state !== "active" ||
-      account.password_hash_scheme !== "bcrypt" ||
-      typeof account.password_hash !== "string" ||
-      !/^\$2[aby]\$\d{2}\$/.test(account.password_hash)) {
-    throw genericCredentialsError();
-  }
-
-  let passwordMatches = false;
-  try {
-    passwordMatches = await bcrypt.compare(password, account.password_hash);
-  } catch {
-    throw genericCredentialsError();
-  }
-  if (!passwordMatches) throw genericCredentialsError();
-
-  const participant = loginContext
-    ? loginContext.participant
-    : await repository.findParticipantById(account.user_id);
-  const staff = loginContext
-    ? loginContext.staff
-    : await repository.findStaffProfileById(account.user_id);
-  const activeParticipant = participant?.status === "active";
-  const activeStaff = staff?.is_active === true;
-  if (!activeParticipant && !activeStaff) throw genericCredentialsError();
-
-  const mustChangePassword =
-    account.must_reset_password === true || participant?.must_change_password === true;
-  if (mustChangePassword) {
-    const expiry = participant?.temporary_password_expires_at;
-    if (!expiry || new Date(expiry).getTime() <= now.getTime()) {
-      const error = new Error("Срок временного пароля истёк. Обратись к администратору за новым.");
-      error.statusCode = 401;
-      throw error;
+  const startedAt = Date.now();
+  let stage = "validate-input";
+  const trace = (nextStage) => {
+    stage = nextStage;
+    if (process.env.AUTH_DIAGNOSTICS === "1") {
+      console.info("[auth.login]", stage, Date.now() - startedAt, "ms");
     }
-    return { success: true, must_change_password: true, username };
-  }
+  };
+  try {
+    const username = normalizeUsername(rawUsername);
+    if (!USERNAME_RE.test(username) || typeof password !== "string" ||
+        password.length < 1 || password.length > 72 ||
+        Buffer.byteLength(password, "utf8") > 72) {
+      throw genericCredentialsError();
+    }
 
-  const accessToken = randomBytes(32).toString("base64url");
-  const refreshToken = randomBytes(48).toString("base64url");
-  const sessionId = randomBytes(16).toString("hex");
-  const createdAt = now.toISOString();
-  const accessExpiresAt = new Date(now.getTime() + ACCESS_TTL_SECONDS * 1000).toISOString();
-  const refreshExpiresAt = new Date(now.getTime() + REFRESH_TTL_SECONDS * 1000).toISOString();
+    trace("load-login-context");
+    const loginContext = typeof repository.findLoginContextByUsername === "function"
+      ? await repository.findLoginContextByUsername(username)
+      : null;
+    trace("load-account");
+    const account = loginContext?.account ?? await repository.findAccountByUsername(username);
+    if (!account || account.auth_state !== "active" ||
+        account.password_hash_scheme !== "bcrypt" ||
+        typeof account.password_hash !== "string" ||
+        !/^\\$2[aby]\\$\\d{2}\\$/.test(account.password_hash)) {
+      throw genericCredentialsError();
+    }
 
-  // Adapter contract: store both hashes atomically; never persist raw bearer tokens.
-  await repository.createSessionPair({
-    session_id: sessionId,
-    user_id: account.user_id,
-    created_at: createdAt,
-    access: { token_hash: hashOpaqueToken(accessToken), expires_at: accessExpiresAt },
-    refresh: { token_hash: hashOpaqueToken(refreshToken), expires_at: refreshExpiresAt },
-  });
+    trace("verify-password");
+    let passwordMatches = false;
+    try {
+      passwordMatches = await bcrypt.compare(password, account.password_hash);
+    } catch {
+      throw genericCredentialsError();
+    }
+    if (!passwordMatches) throw genericCredentialsError();
 
-  const safeParticipant = activeParticipant ? {
-    id: participant.id,
-    full_name: participant.full_name,
-    nickname: participant.nickname,
-    username: participant.username,
-    avatar_url: participant.avatar_url ?? null,
-    avatar_config: participant.avatar_config ?? null,
-  } : null;
+    trace("resolve-profiles");
+    const participant = loginContext
+      ? loginContext.participant
+      : await repository.findParticipantById(account.user_id);
+    const staff = loginContext
+      ? loginContext.staff
+      : await repository.findStaffProfileById(account.user_id);
+    const activeParticipant = participant?.status === "active";
+    const activeStaff = staff?.is_active === true;
+    if (!activeParticipant && !activeStaff) throw genericCredentialsError();
 
-  return {
-    success: true,
-    message: "Вход выполнен успешно!",
-    session: {
-      // This request created and persisted the pair just above. Keep the
-      // trusted session ID for the response CSRF token; do not re-read it.
+    const mustChangePassword =
+      account.must_reset_password === true || participant?.must_change_password === true;
+    if (mustChangePassword) {
+      const expiry = participant?.temporary_password_expires_at;
+      if (!expiry || new Date(expiry).getTime() <= now.getTime()) {
+        const error = new Error("Срок временного пароля истёк. Обратись к администратору за новым.");
+        error.statusCode = 401;
+        throw error;
+      }
+      trace("temporary-password-change-required");
+      return { success: true, must_change_password: true, username };
+    }
+
+    trace("create-session-pair");
+    const accessToken = randomBytes(32).toString("base64url");
+    const refreshToken = randomBytes(48).toString("base64url");
+    const sessionId = randomBytes(16).toString("hex");
+    const createdAt = now.toISOString();
+    const accessExpiresAt = new Date(now.getTime() + ACCESS_TTL_SECONDS * 1000).toISOString();
+    const refreshExpiresAt = new Date(now.getTime() + REFRESH_TTL_SECONDS * 1000).toISOString();
+
+    await repository.createSessionPair({
       session_id: sessionId,
       user_id: account.user_id,
-      access_token: accessToken,
-      refresh_token: refreshToken,
-      expires_in: ACCESS_TTL_SECONDS,
-      expires_at: Math.floor(new Date(accessExpiresAt).getTime() / 1000),
-      token_type: "bearer",
-    },
-    participant: safeParticipant,
-    staff: activeStaff ? { display_name: staff.display_name, role: staff.role } : null,
-  };
+      created_at: createdAt,
+      access: { token_hash: hashOpaqueToken(accessToken), expires_at: accessExpiresAt },
+      refresh: { token_hash: hashOpaqueToken(refreshToken), expires_at: refreshExpiresAt },
+    });
+
+    trace("session-pair-committed");
+    const safeParticipant = activeParticipant ? {
+      id: participant.id,
+      full_name: participant.full_name,
+      nickname: participant.nickname,
+      username: participant.username,
+      avatar_url: participant.avatar_url ?? null,
+      avatar_config: participant.avatar_config ?? null,
+    } : null;
+
+    trace("complete");
+    return {
+      success: true,
+      message: "Вход выполнен успешно!",
+      session: {
+        session_id: sessionId,
+        user_id: account.user_id,
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        expires_in: ACCESS_TTL_SECONDS,
+        expires_at: Math.floor(new Date(accessExpiresAt).getTime() / 1000),
+        token_type: "bearer",
+      },
+      participant: safeParticipant,
+      staff: activeStaff ? { display_name: staff.display_name, role: staff.role } : null,
+    };
+  } catch (error) {
+    if (process.env.AUTH_DIAGNOSTICS === "1") {
+      console.error("[auth.login] failed", stage, error?.name ?? "Error",
+        String(error?.message ?? "unknown").replace(/[\\r\\n]+/g, " ").slice(0, 240));
+    }
+    throw error;
+  }
 }
 
 export const authConstants = Object.freeze({
