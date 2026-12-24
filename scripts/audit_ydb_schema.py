@@ -12,6 +12,7 @@ SCHEMA_FILES = [
     ROOT / "database/ydb/schema/004_auth_sessions.yql",
     ROOT / "database/ydb/schema/005_economy_guards.yql",
     ROOT / "database/ydb/schema/006_auth_identity_keys.yql",
+    ROOT / "database/ydb/schema/017_site_appearance_settings.yql",
 ]
 TYPE_MAP = {
     "uuid": "Uuid", "text": "Utf8", "integer": "Int32", "smallint": "Int16",
@@ -42,7 +43,7 @@ def main():
     ydb = parse_yql()
     src = {t["name"]: t for t in source["tables"]}
     missing_tables = sorted(set(src) - set(ydb))
-    extra_tables = sorted(set(ydb) - set(src) - {"accounts", "auth_sessions", "operation_idempotency", "daily_reward_claims", "weekly_reward_claims", "achievement_event_keys", "hint_attempt_state", "auth_identity_keys"})
+    extra_tables = sorted(set(ydb) - set(src) - {"accounts", "auth_sessions", "operation_idempotency", "daily_reward_claims", "weekly_reward_claims", "achievement_event_keys", "hint_attempt_state", "auth_identity_keys", "site_appearance_settings"})
     missing_columns, type_mismatches, nullable_mismatches, pk_mismatches = [], [], [], []
     fk_mapping_issues = []
     # Supabase Auth identities are represented by the custom YDB accounts table.
