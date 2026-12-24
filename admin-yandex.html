@@ -52,6 +52,16 @@ button{font:700 13px Inter;cursor:pointer;border:0;border-radius:999px;padding:1
 </div>
 <div id="modeStatus" class="status">Загрузка режима…</div>
 </section>
+<section class="access">
+<h2>Сезонное оформление сайта</h2>
+<p class="muted">Меняет только внешний вид сайта для всех посетителей. На доступ, аккаунты и горизонтики не влияет.</p>
+<div class="actions">
+<button data-season="normal" class="secondary">Обычное</button>
+<button data-season="winter" class="secondary">Зима</button>
+<button data-season="summer" class="secondary">Лето</button>
+</div>
+<div id="seasonStatus" class="status">Загрузка оформления…</div>
+</section>
 <div class="toolbar"><input id="search" type="search" placeholder="Поиск по имени, нику или логину"><span id="count" class="muted"></span></div>
 <div class="table-wrap"><table><thead><tr><th>Участник</th><th>Ник / логин</th><th>Роль</th><th>Баланс</th><th>Действия</th></tr></thead><tbody id="participants"></tbody></table></div>
 <section id="historyPanel" class="hidden">
@@ -93,9 +103,10 @@ $("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("
 $("search").addEventListener("input",renderParticipants);
 async function loadAll(){
  status("dashboardStatus","Загружаем данные…");
- const [peopleResult,modeResult]=await Promise.allSettled([
+ const [peopleResult,modeResult,seasonResult]=await Promise.allSettled([
   api.adminParticipants(),
   api.adminSiteAccess(),
+  api.adminSiteAppearance(),
  ]);
  const errors=[];
  if(peopleResult.status==="fulfilled"){
@@ -109,6 +120,8 @@ async function loadAll(){
  }else{
   errors.push("Режим доступа: "+(modeResult.reason?.message||"не удалось загрузить."));
  }
+ if(seasonResult.status==="fulfilled") renderSeason(seasonResult.value.season);
+ else errors.push("Сезонное оформление: "+(seasonResult.reason?.message||"не удалось загрузить."));
  if(currentStaff?.role==="admin"){
   // Secondary queues should not delay the first usable participant dashboard.
   void loadPasswordResetRequests();
@@ -210,6 +223,8 @@ $("supportRefresh").addEventListener("click",loadSupportRequests);
 
 function renderMode(mode){const labels={open_all:"Сайт открыт для всех участников",closed_profile:"Участникам доступен только профиль"};$("modeStatus").textContent=labels[mode]||("Текущий режим: "+mode);document.querySelectorAll("[data-mode]").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.classList.toggle("secondary",b.dataset.mode!==mode);});}
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Изменить режим доступа сайта? Это повлияет на доступ участников."))return;b.disabled=true;try{const r=await api.adminSetSiteAccess(b.dataset.mode);renderMode(r.mode||b.dataset.mode);status("dashboardStatus","Режим доступа изменён.");}catch(err){status("dashboardStatus",err.message,true);}finally{b.disabled=false;}}));
+function renderSeason(season){const labels={normal:"Обычное оформление",winter:"Зимнее оформление",summer:"Летнее оформление"};$("seasonStatus").textContent=labels[season]||"Неизвестное оформление";document.querySelectorAll("[data-season]").forEach(b=>{b.classList.toggle("active",b.dataset.season===season);b.classList.toggle("secondary",b.dataset.season!==season);});}
+document.querySelectorAll("[data-season]").forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{const r=await api.adminSetSiteAppearance(b.dataset.season);renderSeason(r.season||b.dataset.season);status("dashboardStatus","Сезонное оформление обновлено.");}catch(err){status("dashboardStatus",err.message,true);}finally{b.disabled=false;}}));
 async function retryIdempotentAdminMutation(action){const delays=[450,1200];for(let attempt=0;;attempt++){try{return await action();}catch(err){const code=Number(err?.status||0);const retryable=err?.code==="API_TIMEOUT"||!code||code===408||code===429||code>=500;if(!retryable||attempt>=delays.length)throw err;await new Promise(resolve=>setTimeout(resolve,delays[attempt]));}}}
 function renderParticipants(){const q=$("search").value.trim().toLocaleLowerCase("ru");const rows=participants.filter(p=>[p.full_name,p.nickname,p.username].some(v=>String(v||"").toLocaleLowerCase("ru").includes(q)));$("count").textContent=rows.length+" из "+participants.length;$("participants").replaceChildren();for(const p of rows){const tr=document.createElement("tr");const name=node("td",p.full_name||"Без имени");const nick=node("td",(p.nickname||"—")+"\n"+(p.username||"—")+"\n"+(p.email||"Почта не указана"));nick.style.whiteSpace="pre-line";const roleCell=document.createElement("td");roleCell.append(node("span",p.staff_role||p.access_role||"participant","pill"));if(!p.is_admin){const sel=document.createElement("select");for(const [v,l] of [["participant","Участник"]]){const o=node("option",l);o.value=v;sel.append(o);}sel.value=p.access_role||"participant";sel.addEventListener("change",async()=>{try{await api.adminSetParticipantRole(p.id,sel.value);p.access_role=sel.value;status("dashboardStatus","Роль обновлена.");}catch(err){status("dashboardStatus",err.message,true);sel.value=p.access_role||"participant";}});roleCell.append(document.createElement("br"),sel);}const bal=node("td",p.balance==null?"Нажми «История» для просмотра баланса":money(p.balance));bal.style.whiteSpace="pre-line";const actions=node("td",undefined,"row-actions");actions.append(actionForm(p,"award","Начислить"),actionForm(p,"penalty","Списать"),nicknameEditor(p));if(["admin","creator"].includes(currentStaff?.role)){actions.append(passwordResetLinkAction(p));}if(["admin","creator"].includes(currentStaff?.role)){const hist=node("button","История","secondary");hist.addEventListener("click",()=>loadHistory(p));actions.append(hist);}tr.append(name,nick,roleCell,bal,actions);$("participants").append(tr);}}
 function passwordResetLinkAction(p){
