@@ -377,7 +377,7 @@ test("Yandex preview fails closed when the Gateway base URL is missing", async (
   await assert.rejects(api.me(), /Не удалось подключиться к серверу/);
   await assert.rejects(api.requestPasswordReset({
     username: "child_01", full_name: "Иван Иванов", nickname: "Ромашка",
-  }), /Yandex API Gateway ещё не настроен/);
+  }), /Не удалось подключиться к серверу/);
   assert.equal(fetchCalls, 0, "missing Yandex Gateway must never fall back to the old website host");
 });
 
