@@ -249,3 +249,21 @@ test("only active admin can reset participant password", async () => {
   repository.findStaffProfileById = async () => ({ role: "creator", is_active: true });
   await assert.rejects(adminResetParticipantPassword({ username: "test_kid" }, repository, USER_ID, NOW), { statusCode: 403 });
 });
+
+
+test("siblings may share one parent email address", async () => {
+  const created = [];
+  const repository = {
+    async findBlockedNicknameTerms() { return []; },
+    async findRegistrationConflicts() { return { login: null, nickname: null }; },
+    async createParticipantAccount(data) { created.push(data); },
+  };
+  for (const [username, nickname] of [["child_one", "First Kid"], ["child_two", "Second Kid"]]) {
+    await registerParticipant({
+      full_name: "Test Family", nickname, username,
+      email: "parent@example.com", password: "correct-horse-42",
+    }, repository, NOW);
+  }
+  assert.equal(created.length, 2);
+  assert.ok(created.every(item => item.email === "parent@example.com"));
+});
