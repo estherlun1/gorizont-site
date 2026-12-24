@@ -83,18 +83,17 @@ test("idempotency keys obey server length requirements", () => {
 });
 
 
-test("wallet selection exactly follows the active site access mode", () => {
-  assert.equal(resolveWalletType("winter_test"), "winter_test");
+test("all site modes use the single regular wallet", () => {
   assert.equal(resolveWalletType("open_all"), "regular");
   assert.equal(resolveWalletType("closed_profile"), "regular");
+  assert.equal(resolveWalletType("legacy_winter_test"), "regular");
   assert.equal(resolveWalletType(null), "regular");
 });
 
-test("game access follows closed and winter-test modes with staff bypass", () => {
+test("game access supports open and profile-only modes without seasonal test roles", () => {
   assert.doesNotThrow(() => assertParticipantGameAccess("open_all", "participant", false));
   assert.throws(() => assertParticipantGameAccess("closed_profile", "participant", false), { code: "SITE_CLOSED" });
-  assert.throws(() => assertParticipantGameAccess("winter_test", "participant", false), { code: "WINTER_TEST_ACCESS_REQUIRED" });
-  assert.doesNotThrow(() => assertParticipantGameAccess("winter_test", "winter_test", false));
+  assert.doesNotThrow(() => assertParticipantGameAccess("legacy_winter_test", "winter_test", false));
   assert.doesNotThrow(() => assertParticipantGameAccess("closed_profile", "participant", true));
 });
 
