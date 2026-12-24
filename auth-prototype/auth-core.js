@@ -35,8 +35,16 @@ export function normalizeNickname(value) {
 }
 
 export async function registerParticipant(input, repository, now = new Date()) {
+  const startedAt = Date.now();
+  const trace = stage => {
+    if (process.env.AUTH_DIAGNOSTICS === "1") {
+      console.info("[auth.register]", stage, Date.now() - startedAt, "ms");
+    }
+  };
+  trace("start");
   const data = validateRegistration(input);
   const blocked = await repository.findBlockedNicknameTerms();
+  trace("blocked-terms-loaded");
   const normalized = normalizeNickname(data.nickname);
   const existing = typeof repository.findRegistrationConflicts === "function"
     ? await repository.findRegistrationConflicts(data.username, normalized)
@@ -44,6 +52,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
         login: await repository.findAccountByUsername(data.username),
         nickname: await repository.findParticipantByNormalizedNickname(normalized),
       };
+  trace("identity-conflicts-checked");
   if (existing.login || existing.nickname) {
     throw Object.assign(new Error("Логин или никнейм уже используются."), { statusCode: 409 });
   }
@@ -52,6 +61,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
   }
   const id = (await import("node:crypto")).randomUUID();
   const passwordHash = await bcrypt.hash(data.password, 12);
+  trace("password-hash-created");
   await repository.createParticipantAccount({
     user_id: id, username: data.username, password_hash: passwordHash,
     password_hash_scheme: "bcrypt", auth_state: "active",
@@ -61,6 +71,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
     temporary_password_expires_at: null, temporary_password_claimed_at: null,
     avatar_config: "{}", access_role: "participant",
   });
+  trace("account-transaction-committed");
   return { success: true, message: "Аккаунт успешно создан!", participant: {
     id, full_name: data.full_name, nickname: data.nickname, username: data.username, email: data.email,
   }};
