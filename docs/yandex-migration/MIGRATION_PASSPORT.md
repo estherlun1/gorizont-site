@@ -343,11 +343,48 @@ Production и main не переключались.
 - Пользователь подтвердил: три нужных аккаунта уже корректно работают в YDB. Они должны остаться на месте; переносить/создавать их заново нельзя.
 - Паспорт миграции содержит стабильное соответствие трёх утверждённых UUID и логинов. В аудите используется этот список логинов, а не приблизительное сопоставление по отображаемым именам.
 - Read-only cleanup audit run `51590714036` завершился **success**. Он подтвердил наличие 3 целевых и 4 остальных строк в `accounts`; 3 целевых и 12 прочих профилей участников; 2 целевых и 10 прочих профилей сотрудников. В связанных таблицах предварительно найдены записи, принадлежащие посторонним тестовым пользователям: 2 auth sessions, 7 identity keys, 34 game results, 150 point transactions, 2 unlocked achievements, 13 daily rewards, 2 achievement progress, 1 achievement event, 2 nickname moderation rows, 14 hint sessions, 18 hint uses и 23 stereogram answers. Это только агрегаты первого аудита, не разрешение на удаление.
-- Первый аудит обнаружил потенциальную неполноту разбиения участников: 3 kept + 12 other не совпадают с историческим общим количеством 16. Поэтому результаты первого аудита нельзя использовать для destructive cleanup.
-- Workflow `.github/workflows/audit-ydb-account-cleanup.yml` обновлён: связи проверяются через `accounts.user_id` → `participants.id`, staff profiles — через `accounts.user_id`, добавлены дополнительные таблицы идемпотентности и Web Push. Run `51592037736` завершился failure из-за неподдержанного коррелированного подзапроса YQL; запрос переписан через JOIN в коммите `8e24156ab7816ff9e4bc1f2726d1339132784f04`. Новый read-only run `51592245175` запущен и выполняется. До его успешного завершения удаление запрещено.
-- Удаление пока **не выполнялось**. Ни один из трёх целевых аккаунтов не пересоздавался и не изменялся этим аудитом.
+- Первый аудит обнаружил расхождение с историческим количеством 16 участников. Повторный live audit зафиксировал текущее количество 15: 3 сохраняемых + 12 остальных. Из 12 остальных 9 профилей не имеют соответствующей строки в `accounts`; они не относятся ни к одному из трёх сохраняемых UUID и также являются кандидатами на удаление после проверки связей. Старый снимок 16 считать историческим, а не текущим.
+- Workflow `.github/workflows/audit-ydb-account-cleanup.yml` обновлён: связи проверяются через `accounts.user_id` → `participants.id`, staff profiles — через `accounts.user_id`, добавлены дополнительные таблицы идемпотентности и Web Push. Run `51592037736` завершился failure из-за неподдержанного коррелированного подзапроса YQL; запрос переписан через JOIN в коммите `8e24156ab7816ff9e4bc1f2726d1339132784f04`. Read-only run `51592245175` завершился **success**. Актуальная live-сверка: 7 accounts (3 сохраняемых + 4 прочих), 15 participants (3 сохраняемых + 12 прочих, из них 9 без строки в accounts), 12 staff_profiles (2 сохраняемых + 10 прочих, из них 9 без строки в accounts). Следующий дополнительный read-only run `51592750242` проверяет пересечение orphan-профилей и actor-ссылки в сохраняемых/глобальных записях. Удаление пока запрещено до его результата и подготовки проверяемого dry-run.
+- Удаление пока **не выполнялось**. Ни один из трёх целевых аккаунтов не пересоздавался и не изменялся этими аудитами.
 - Глобальные каталоги и настройки (`games`, `achievements`, `products`, `site_access_settings`, `site_appearance_settings`, `camp_sessions`) не входят в цели очистки. Значения счётчиков в аудите — только инвентаризация.
 - `main` и production не менялись.
+
+### Результат повторного live audit (run 51592245175, success)
+
+| Таблица/связь | Всего | Сохранить | Вне allowlist / кандидаты |
+|---|---:|---:|---:|
+| accounts | 7 | 3 | 4 |
+| participants | 15 | 3 | 12 |
+| staff_profiles | 12 | 2 | 10 |
+
+Дополнительные наблюдения: 9 из 15 participant profiles не имеют соответствующей строки в `accounts`; 9 из 12 staff profiles также не имеют соответствующей строки в `accounts`. Это не повод оставлять их автоматически: все они вне allowlist, но перед удалением требуется проверить пересечение между orphan participant/staff profiles и ссылки из других таблиц.
+
+Агрегаты связанных строк вне трёх сохраняемых участников/аккаунтов:
+
+| Таблица | Кандидаты |
+|---|---:|
+| auth_sessions | 2 |
+| auth_identity_keys | 7 |
+| game_results | 34 |
+| participant_achievements | 2 |
+| point_transactions | 150 |
+| game_daily_rewards | 13 |
+| achievement_progress | 2 |
+| achievement_events | 1 |
+| nickname_moderation_log | 2 |
+| game_hint_sessions | 14 |
+| game_hint_uses | 18 |
+| stereogram_answers | 23 |
+| operation_idempotency | 62 |
+| daily_reward_claims | 12 |
+| achievement_event_keys | 1 |
+| hint_attempt_state | 6 |
+| stereogram_answer_keys | 23 |
+| achievement_reward_outbox | 33 |
+
+Нулевые кандидаты в проверенных таблицах: enrollments, orders, game_weekly_rewards, friend_requests, participant_friends, developer_requests, developer_request_replies, notification_preferences, notifications, push_subscriptions, password_reset_requests, weekly_reward_claims, push_delivery_outbox и push_delivery_attempts.
+
+Эти значения являются предварительным инвентарём для планируемой очистки. Перед удалением необходимо отдельно обработать ссылки на удаляемых пользователей из записей, принадлежащих сохраняемым участникам или глобальным настройкам (например, `created_by`, `actor_id`, `handled_by`, `updated_by`). Глобальные каталоги и настройки не удалять.
 
 ### Следующие действия по аккаунтам
 
