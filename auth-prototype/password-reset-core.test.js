@@ -7,6 +7,7 @@ import {
   requestParticipantPasswordReset,
   createParticipantPasswordResetLink,
   completeParticipantPasswordReset,
+  adminUpdateParticipantEmail,
 } from "./password-reset-core.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -194,5 +195,24 @@ test("reset link rejects malformed participant ids and unauthenticated admins", 
   await assert.rejects(createParticipantPasswordResetLink({ participant_id: "bad" }, {}, ADMIN_ID, now),
     error => error.statusCode === 400);
   await assert.rejects(createParticipantPasswordResetLink({ participant_id: USER_ID }, {}, "", now),
+    error => error.statusCode === 401);
+});
+
+
+test("administrator can update a participant recovery email without exposing the password", async () => {
+  let received = null;
+  const result = await adminUpdateParticipantEmail({ participant_id: USER_ID, email: " Parent@Example.com " }, {
+    async updateParticipantEmail(input) { received = input; return { success: true, email: input.email }; },
+  }, ADMIN_ID);
+  assert.equal(result.email, "parent@example.com");
+  assert.equal(received.participant_id, USER_ID);
+  assert.equal(received.admin_id, ADMIN_ID);
+  assert.equal(received.email, "parent@example.com");
+});
+
+test("administrator email update rejects malformed email and missing admin identity", async () => {
+  await assert.rejects(adminUpdateParticipantEmail({ participant_id: USER_ID, email: "not-an-email" }, {}, ADMIN_ID),
+    error => error.statusCode === 400);
+  await assert.rejects(adminUpdateParticipantEmail({ participant_id: USER_ID, email: "parent@example.com" }, {}, ""),
     error => error.statusCode === 401);
 });
