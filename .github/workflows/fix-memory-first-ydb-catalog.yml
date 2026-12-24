@@ -51,7 +51,7 @@ jobs:
           if [[ -z "$YDB_BIN" ]]; then YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"; fi
           [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
           echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
-      - name: Inspect and optionally correct memory_first (canonical criteria: threshold [1], reward [5]; memory_training owns repeat milestones)
+      - name: "Inspect and optionally correct memory_first (canonical criteria: threshold [1], reward [5]; memory_training owns repeat milestones)"
         shell: bash
         env:
           YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
