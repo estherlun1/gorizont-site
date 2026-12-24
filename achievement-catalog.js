@@ -59,7 +59,6 @@ export function normalizeAchievement(raw = {}) {
 export function normalizeAchievementList(records = []) {
   if (!Array.isArray(records)) return [];
   const codeOf = raw => String(raw?.code || raw?.achievement_code || raw?.achievementCode || "");
-  const hasAnyCode = records.some(raw => Boolean(codeOf(raw)));
   // Older deployed API versions returned the full ordered progress list without
   // the achievement code. Recover by catalog order only for a complete response.
   if (records.length === ACHIEVEMENT_CATALOG.length) {
