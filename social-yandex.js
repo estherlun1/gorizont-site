@@ -1,5 +1,5 @@
 import { api } from "./api-client.js";
-import { normalizeAchievementList } from "./achievement-catalog.js";
+import { normalizeAchievementList } from "./achievement-catalog.js?v=20261224-catalog-v2";
 
 (() => {
   "use strict";
