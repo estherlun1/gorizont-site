@@ -228,16 +228,20 @@ import { normalizeAchievementList } from "./achievement-catalog.js?v=20261224-ca
     if (!force && incoming.dataset.loaded === "true" && list.dataset.loaded === "true") return;
 
     const request = (async () => {
-      if (incoming.dataset.loaded !== "true") incoming.textContent = "Загружаем…";
-      if (list.dataset.loaded !== "true") list.textContent = "Загружаем…";
-      try {
-        const [requests, friends] = await Promise.all([
-          api.incomingFriendRequests(), api.friends(),
-        ]);
+      incoming.textContent = "Загружаем заявки…";
+      list.textContent = "Загружаем друзей…";
+
+      // Load requests and accepted friends independently. A slow or failed
+      // friends lookup must never hide incoming requests from the user.
+      const [requestsResult, friendsResult] = await Promise.allSettled([
+        api.incomingFriendRequests(),
+        api.friends(),
+      ]);
+
+      if (requestsResult.status === "fulfilled") {
+        const requestItems = Array.isArray(requestsResult.value?.results)
+          ? requestsResult.value.results : [];
         incoming.replaceChildren();
-        list.replaceChildren();
-        const requestItems = requests.results || [];
-        const friendItems = friends.results || [];
         if (!requestItems.length) incoming.textContent = "Новых заявок пока нет.";
         for (const item of requestItems) {
           addActionRow(incoming, item.person, [
@@ -253,6 +257,23 @@ import { normalizeAchievementList } from "./achievement-catalog.js?v=20261224-ca
             },
           ]);
         }
+        incoming.dataset.loaded = "true";
+      } else {
+        incoming.replaceChildren();
+        incoming.textContent = "Не удалось загрузить заявки. ";
+        const retry = makeButton("Повторить");
+        retry.addEventListener("click", () => {
+          delete incoming.dataset.loaded;
+          void loadFriends({ force: true });
+        });
+        incoming.appendChild(retry);
+        console.warn("Yandex incoming friend requests failed:", requestsResult.reason);
+      }
+
+      if (friendsResult.status === "fulfilled") {
+        const friendItems = Array.isArray(friendsResult.value?.results)
+          ? friendsResult.value.results : [];
+        list.replaceChildren();
         if (!friendItems.length) list.textContent = "Пока нет друзей. Найди знакомых по игровому нику!";
         for (const person of friendItems) {
           const row = document.createElement("div");
@@ -285,16 +306,11 @@ import { normalizeAchievementList } from "./achievement-catalog.js?v=20261224-ca
           row.append(avatar, name, profile);
           list.appendChild(row);
         }
-        incoming.dataset.loaded = "true";
         list.dataset.loaded = "true";
-      } catch (error) {
-        if (incoming.dataset.loaded !== "true") {
-          incoming.textContent = error?.message || "Не удалось загрузить заявки.";
-        }
-        if (list.dataset.loaded !== "true") {
-          list.textContent = error?.message || "Не удалось загрузить друзей.";
-        }
-        console.warn("Yandex friends panel refresh failed:", error);
+      } else {
+        list.replaceChildren();
+        list.textContent = "Не удалось загрузить список друзей. Попробуй обновить его позже.";
+        console.warn("Yandex friends list failed:", friendsResult.reason);
       }
     })();
     friendsLoading = request;
