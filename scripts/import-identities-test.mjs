@@ -257,7 +257,7 @@ try {
       FROM auth.users
       WHERE id = ANY($1::uuid[])
       ORDER BY id
-    `),
+    `, [Array.from(ALLOWED_USER_IDS)]),
     source.query(`
       SELECT id, full_name, nickname, username, status, created_at,
              must_change_password, temporary_password_expires_at,
@@ -265,13 +265,13 @@ try {
       FROM public.participants
       WHERE id = ANY($1::uuid[])
       ORDER BY id
-    `),
+    `, [Array.from(ALLOWED_USER_IDS)]),
     source.query(`
       SELECT user_id, display_name, role, is_active, created_at
       FROM public.staff_profiles
       WHERE user_id = ANY($1::uuid[])
       ORDER BY user_id
-    `),
+    `, [Array.from(ALLOWED_USER_IDS)]),
   ]);
 
   const authRows = authResult.rows;
