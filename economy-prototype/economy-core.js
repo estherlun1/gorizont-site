@@ -86,7 +86,7 @@ export function validateIdempotencyKey(key) {
 
 
 export function resolveWalletType(accessMode) {
-  return accessMode === "winter_test" ? "winter_test" : "regular";
+  return "regular";
 }
 
 export function assertParticipantGameAccess(accessMode, accessRole, isPrivilegedStaff) {
@@ -94,11 +94,6 @@ export function assertParticipantGameAccess(accessMode, accessRole, isPrivileged
   if (accessMode === "closed_profile") {
     const error = new Error("Games are unavailable while the site is closed");
     error.code = "SITE_CLOSED";
-    throw error;
-  }
-  if (accessMode === "winter_test" && accessRole !== "winter_test") {
-    const error = new Error("Winter test access is required");
-    error.code = "WINTER_TEST_ACCESS_REQUIRED";
     throw error;
   }
 }
