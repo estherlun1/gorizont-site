@@ -361,16 +361,6 @@ export function createYdbEconomyRepository(sql) {
         const privileged = staff?.is_active === true && ["admin", "creator"].includes(asText(staff.role));
         assertParticipantGameAccess(mode, asText(participant.access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
-        await tx`
-          INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
-          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
-        `;
-        await tx`
-          INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
-          VALUES (${new Uuid(randomUUID())}, ${participantId}, ${input.event},
-                  ${input.eventKey}, ${"{}"}, ${now})
-        `;
-
         // Use two scalar reads instead of a LEFT JOIN. The live YDB result
         // for this join omitted matching active achievement definitions, which
         // silently recorded the event without advancing progress or unlocking it.
@@ -394,9 +384,24 @@ export function createYdbEconomyRepository(sql) {
           const criteria = typeof criteriaValue === "string" ? JSON.parse(criteriaValue) : criteriaValue;
           if (criteria?.event === input.event) matching.push({ achievement, criteria });
         }
-        if (!matching.length) return { unlocked: [], duplicate: false };
+        if (!matching.length) {
+          // Do not consume an idempotency key for an event that currently has
+          // no active achievement definition. If the catalog is repaired or
+          // deployed later, the same event can still be processed correctly.
+          return { unlocked: [], duplicate: false, ignored: true };
+        }
 
-        // The definitions query already joined this participant's progress.
+        await tx`
+          INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
+          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
+        `;
+        await tx`
+          INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
+          VALUES (${new Uuid(randomUUID())}, ${participantId}, ${input.event},
+                  ${input.eventKey}, ${"{}"}, ${now})
+        `;
+
+        // Read earned rows with the participant-leading index lookup.
         // Only earned rows need the participant-leading index lookup.
         const earnedResult = await tx`
           SELECT id, achievement_id
