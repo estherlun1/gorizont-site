@@ -280,6 +280,16 @@ try {
     ...achievementFirst.unlocked,
     ...achievementSecond.unlocked,
   ].reduce((sum, item) => sum + Number(item.reward_points ?? 0), 0);
+  // Unlocks are committed to the durable outbox first; wallet credit is a
+  // separate idempotent step, just as it is in the live API flow.
+  const processedFixtureRewards = await repository.processPendingAchievementRewards(
+    {}, { userId: participantId },
+  );
+  assert.equal(
+    processedFixtureRewards.points_awarded,
+    fixtureAchievementRewards,
+    "all pending fixture achievement rewards must reach the wallet exactly once",
+  );
   const [balanceRows] = await sql`
     SELECT COALESCE(SUM(amount), 0) AS balance
     FROM point_transactions VIEW idx_point_transactions_participant_created
