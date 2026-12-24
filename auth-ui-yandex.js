@@ -143,7 +143,7 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
   }
 
   function setProfileTab(name) {
-    const allowed = ["achievements", "friends", "balance"];
+    const allowed = ["balance"];
     const active = allowed.includes(name) ? name : "balance";
     profile?.querySelectorAll("[data-profile-tab]").forEach(button => {
       const selected = button.dataset.profileTab === active;
@@ -203,8 +203,8 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
       };
       function readableTransactionDescription(description) {
         const raw = String(description || "Операция");
-        const match = raw.match(/^Награда за игру:\\s*([a-z0-9_]+)$/i);
-        if (match) return "Награда за игру: " + (gameNames[match[1]] || match[1]);
+        const match = raw.match(/^Награда за игру:\s*([a-z0-9_-]+)(.*)$/i);
+        if (match) return "Награда за игру: " + (gameNames[match[1]] || match[1]) + match[2];
         return raw;
       }
       for (const item of items.slice(0, 30)) {
@@ -280,15 +280,8 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
     }
   }
 
-  window.addEventListener("gorizont:achievement-unlocked", () => {
-    if (currentUser?.participant) void loadOwnAchievements();
-  });
-  window.addEventListener("gorizont:achievements-updated", () => {
-    if (currentUser?.participant) void loadOwnAchievements();
-  });
   window.addEventListener("gorizont:points-updated", () => {
     void loadOwnWallet();
-    if (currentUser?.participant) void loadOwnAchievements();
   });
 
   function bindNicknameEditor(participant) {
@@ -370,7 +363,6 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
     }
 
     void loadOwnWallet();
-    void loadOwnAchievements();
     ensurePasswordChangePanel();
     profile.querySelector(".auth-avatar-edit")?.setAttribute("hidden", "");
     persistParticipantCache(participant || staff);
