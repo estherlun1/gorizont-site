@@ -52,10 +52,9 @@ const WINTER_ASSETS = {
 
 function winterUrl(value) {
   if (typeof value !== "string" || !value || value.startsWith("data:") || value.startsWith("blob:")) return value;
-  return value.replace(/((?:\\.\\/|\\/)?assets\\/)(?:[^"'\\s)]*\\/)?([^/]+\\.(?:webp|png|jpe?g|svg|gif))(?:([?#][^"'\\s)]*))?/gi, (match, prefix, file, suffix = "") => {
+  return value.replace(/((?:\.\/|\/)?assets\/)(?:[^"'\s)]*\/)?([^/]+\.(?:webp|png|jpe?g|svg|gif))(?:([?#][^"'\s)]*))?/gi, (match, prefix, file, suffix = "") => {
     const winterFile = WINTER_ASSETS[file];
-    if (!winterFile) return match;
-    return prefix + "winter/" + winterFile + suffix;
+    return winterFile ? prefix + "winter/" + winterFile + suffix : match;
   });
 }
 
@@ -66,7 +65,7 @@ function rewriteElement(element) {
     if (!value) continue;
     const next = attr === "srcset"
       ? value.split(",").map(part => {
-          const bits = part.trim().split(/\\s+/, 2);
+          const bits = part.trim().split(/\s+/, 2);
           return winterUrl(bits[0]) + (bits[1] ? " " + bits[1] : "");
         }).join(", ")
       : winterUrl(value);
@@ -74,7 +73,7 @@ function rewriteElement(element) {
   }
   const style = element.getAttribute("style");
   if (style) {
-    const next = style.replace(/url\\((['"]?)(.*?)\\1\\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
+    const next = style.replace(/url\((['"]?)(.*?)\1\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
     if (next !== style) element.setAttribute("style", next);
   }
 }
@@ -83,19 +82,18 @@ function rewriteCss() {
   for (const sheet of Array.from(document.styleSheets)) {
     try {
       for (const rule of Array.from(sheet.cssRules || [])) {
-        if (rule.style) {
-          for (const property of Array.from(rule.style)) {
-            const value = rule.style.getPropertyValue(property);
-            const next = value.replace(/url\\((['"]?)(.*?)\\1\\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
-            if (next !== value) rule.style.setProperty(property, next, rule.style.getPropertyPriority(property));
-          }
+        if (!rule.style) continue;
+        for (const property of Array.from(rule.style)) {
+          const value = rule.style.getPropertyValue(property);
+          const next = value.replace(/url\((['"]?)(.*?)\1\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
+          if (next !== value) rule.style.setProperty(property, next, rule.style.getPropertyPriority(property));
         }
       }
     } catch (_) { /* Cross-origin stylesheets are intentionally skipped. */ }
   }
   for (const styleTag of document.querySelectorAll("style")) {
     const value = styleTag.textContent || "";
-    const next = value.replace(/url\\((['"]?)(.*?)\\1\\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
+    const next = value.replace(/url\((['"]?)(.*?)\1\)/gi, (all, quote, url) => "url(" + quote + winterUrl(url) + quote + ")");
     if (next !== value) styleTag.textContent = next;
   }
 }
@@ -112,15 +110,13 @@ async function applySeason() {
         for (const record of records) {
           if (record.type === "attributes") rewriteElement(record.target);
           for (const node of record.addedNodes || []) {
-            if (node.nodeType === Node.ELEMENT_NODE) {
-              rewriteElement(node);
-              node.querySelectorAll?.("*").forEach(rewriteElement);
-            }
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            rewriteElement(node);
+            node.querySelectorAll?.("*").forEach(rewriteElement);
           }
         }
       });
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src","href","poster","data-src","data-background","data-bg","srcset","style"] });
-      rewriteCss();
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "href", "poster", "data-src", "data-background", "data-bg", "srcset", "style"] });
       window.addEventListener("load", rewriteCss, { once: true });
     }
     if (season === "winter") await import("./winter-snow.js");
