@@ -338,12 +338,12 @@ export function createYdbEconomyRepository(sql) {
           // response timed out. Replay the original unlock payload so the
           // browser can still show the achievement notification.
           const priorResult = firstRow(await tx`
-            SELECT payload FROM achievement_events
+            SELECT result_payload FROM achievement_event_keys
             WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
             LIMIT 1
           `);
           return {
-            ...(parsePayload(priorResult?.payload) ?? { unlocked: [] }),
+            ...(parsePayload(priorResult?.result_payload) ?? { unlocked: [] }),
             duplicate: true,
           };
         }
@@ -405,8 +405,9 @@ export function createYdbEconomyRepository(sql) {
         }
 
         await tx`
-          INSERT INTO achievement_event_keys (participant_id, event_key, event_type, created_at)
-          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
+          INSERT INTO achievement_event_keys
+            (participant_id, event_key, event_type, result_payload, created_at)
+          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${"{}"}, ${now})
         `;
         await tx`
           INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
@@ -484,8 +485,8 @@ export function createYdbEconomyRepository(sql) {
         // response is lost after commit, an idempotent retry can replay the
         // notification instead of silently returning an empty duplicate.
         await tx`
-          UPDATE achievement_events
-          SET payload = ${JSON.stringify({ unlocked })}
+          UPDATE achievement_event_keys
+          SET result_payload = ${JSON.stringify({ unlocked })}
           WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
         `;
         return { unlocked, duplicate: false };
