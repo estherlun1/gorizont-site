@@ -30,7 +30,6 @@
   }
 
   function markBlocked(channel, value) {
-    blockedCount += 1;
     console.warn(blockedMessage, { channel, url: String(value || "") });
   }
 
