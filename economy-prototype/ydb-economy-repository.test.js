@@ -228,7 +228,7 @@ test("achievement level progression rewards only the newly reached level", async
     "the existing first level must not be announced or rewarded again");
   assert.equal(response.unlocked[0].level, 2);
   assert.equal(response.unlocked[0].reward_points, 10);
-  const rewards = mock.calls.filter(call => call.queryText.includes("INSERT INTO point_transactions"));
+  const rewards = mock.calls.filter(call => call.queryText.includes("UPSERT INTO achievement_reward_outbox"));
   assert.equal(rewards.length, 1);
   assert.ok(rewards[0].values.some(value =>
     String(value) === "achievement:" + PARTICIPANT_ID + ":backpack_repeat:2"
@@ -241,6 +241,56 @@ test("achievement level progression rewards only the newly reached level", async
   );
   assert.equal(earnedUpserts.length, 1);
   assert.ok(earnedUpserts[0].values.some(value => String(value) === existingEarnedId));
+});
+
+test("pending achievement rewards are credited separately and marked processed atomically", async () => {
+  const calls = [];
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM achievement_reward_outbox")) {
+      return result([{
+        achievement_code: "first_backpack", level: 1, amount: 15,
+        wallet_type: "regular", description: "Достижение: Первый рюкзак",
+        idempotency_key: "achievement:" + PARTICIPANT_ID + ":first_backpack:1",
+      }]);
+    }
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.processPendingAchievementRewards({}, { userId: PARTICIPANT_ID });
+  assert.deepEqual(response, { processed: 1, points_awarded: 15 });
+  const ledger = mock.calls.find(call => call.queryText.includes("INSERT INTO point_transactions"));
+  assert.ok(ledger, "the outbox processor should write the wallet ledger");
+  assert.ok(ledger.values.some(value => String(value) === "achievement:" + PARTICIPANT_ID + ":first_backpack:1"));
+  const mark = mock.calls.find(call => call.queryText.includes("UPDATE achievement_reward_outbox"));
+  assert.ok(mark, "the outbox row must be marked processed in the same transaction");
+  assert.ok(mark.queryText.includes("processed_at IS NULL"));
+});
+
+test("achievement unlock is committed to the outbox without writing the wallet ledger", async () => {
+  const ACHIEVEMENT_ID = "00000000-0000-4000-8000-000000000004";
+  const mock = createMockSql((queryText) => {
+    if (queryText.includes("FROM achievement_event_keys")) return result();
+    if (queryText.includes("FROM participants")) return result([{ status: "active", access_role: "participant" }]);
+    if (queryText.includes("FROM staff_profiles")) return result();
+    if (queryText.includes("FROM site_access_settings")) return result([{ mode: "open_all" }]);
+    if (queryText.includes("FROM achievements") && queryText.includes("WHERE is_active =")) return result([{
+      id: ACHIEVEMENT_ID, code: "instant_unlock", name: "Мгновенное достижение", reward_points: 20,
+      criteria: JSON.stringify({ event: "backpack_completed", thresholds: [1], rewards: [20] }),
+      icon_path: "assets/achievements/pack-again.png",
+    }]);
+    if (queryText.includes("FROM achievement_progress")) return result();
+    if (queryText.includes("FROM participant_achievements")) return result();
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.recordAchievementEvent(
+    { event: "backpack_completed", eventKey: "instant-unlock-event-key" },
+    { userId: PARTICIPANT_ID },
+  );
+  assert.equal(response.unlocked.length, 1);
+  assert.ok(mock.calls.some(call => call.queryText.includes("UPSERT INTO achievement_reward_outbox")));
+  assert.equal(mock.calls.some(call => call.queryText.includes("INSERT INTO point_transactions")), false,
+    "unlock notification must not wait for the separate wallet-credit transaction");
 });
 
 test("admin award accepts byte-backed YDB role and access mode values", async () => {
