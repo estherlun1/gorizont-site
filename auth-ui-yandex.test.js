@@ -78,3 +78,15 @@ test("Yandex auth restoration clears a session only after confirmed 401", () => 
   const restore = ui.slice(ui.lastIndexOf("async function restoreSession()"));
   assert.doesNotMatch(restore, /catch\s*\{\s*api\.clearLocalAuthState/);
 });
+
+
+test("Yandex participant profile renders unlocked achievements from the YDB social API", () => {
+  assert.match(ui, /normalizeAchievementList/);
+  assert.match(ui, /async function loadOwnAchievements/);
+  assert.match(ui, /api\.myAchievements\(\)/);
+  assert.match(ui, /gorizont-achievement-list/);
+  assert.match(ui, /Получено · уровень/);
+  assert.match(ui, /gorizont:achievement-unlocked/);
+  assert.match(ui, /void loadOwnAchievements\(\)/);
+  assert.match(apiClient, /myAchievements\(\)/);
+});
