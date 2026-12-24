@@ -57,7 +57,7 @@ export function initializeYandexApiConfig({
   write(storage, API_BASE_KEY, API_BASE);
   target.GORIZONT_API_BASE_URL = API_BASE;
   delete target.GORIZONT_API_CONFIG_ERROR;
-  return { preview: false, baseUrl: API_BASE, error: null };
+  return { preview: true, baseUrl: API_BASE, error: null };
 }
 
 initializeYandexApiConfig();
