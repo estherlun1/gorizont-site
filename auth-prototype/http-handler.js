@@ -59,6 +59,7 @@ const ROUTE_METHODS = new Map([
   ["/economy/stereograms/answer", ["POST"]],
   ["/economy/hint", ["POST"]],
   ["/economy/achievement", ["POST"]],
+  ["/economy/achievement/rewards/process", ["POST"]],
   ["/economy/admin/penalty", ["POST"]],
   ["/economy/admin/award", ["POST"]],
   ["/economy/admin/transactions", ["POST"]],
@@ -725,6 +726,10 @@ export function createAuthHttpHandler(repository, options = {}) {
           return response(200, await economyRepository.recordAchievementEvent({
             event: body.event, eventKey: body.event_key,
           }, principal), origin, allowedOrigins);
+        }
+        if (path === "/economy/achievement/rewards/process") {
+          await enforceRateLimit("economyWrite", rateIdentity);
+          return response(200, await economyRepository.processPendingAchievementRewards({}, principal), origin, allowedOrigins);
         }
         if (path === "/economy/admin/penalty") {
           await enforceRateLimit("adminWrite", rateIdentity);
