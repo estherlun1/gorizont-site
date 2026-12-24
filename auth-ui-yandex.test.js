@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const [html, entry, ui, apiClient] = await Promise.all([
+const [html, entry, ui, apiClient, soundPlayer] = await Promise.all([
   readFile(new URL("./index.html", import.meta.url), "utf8"),
   readFile(new URL("./auth-entry.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-ui-yandex.js", import.meta.url), "utf8"),
-  readFile(new URL("./api-client.js", import.meta.url), "utf8"),
+  readFile(new URL("./api-client.js", import.meta.url), "utf8"),\n  readFile(new URL("./sound-player.js", import.meta.url), "utf8"),
 ]);
 
 test("Yandex-only test branch loads Yandex auth and never falls back to the legacy auth UI", () => {
@@ -103,4 +103,20 @@ test("password reset page asks for the new password twice and consumes the reset
   assert.match(page, /name="confirm"/);
   assert.match(page, /api\.completePasswordReset/);
   assert.match(page, /history\.replaceState/);
+});
+
+
+test("password recovery form submits identity details directly to the Yandex admin reset queue", () => {
+  assert.match(ui, /function showPasswordResetForm/);
+  assert.match(ui, /name, "Логин аккаунта"/);
+  assert.match(ui, /name, "Имя и фамилия"/);
+  assert.match(ui, /name, "Игровой ник"/);
+  assert.match(ui, /api\.requestPasswordReset\(details\)/);
+  assert.match(apiClient, /rawRequest\("\/auth\/password-reset-requests"/);
+  assert.doesNotMatch(ui, /обратись к администрации лагеря и сообщи свой логин/);
+});
+
+test("music player shows volume percentage while dragging and opens expanded on page load", () => {
+  assert.match(soundPlayer, /let expanded = true/);
+  assert.match(soundPlayer, /addEventListener\('input',[\s\S]*?hspVolumeValue'\)\.textContent=Math\.round\(volume\*100\)\+'%'/);
 });
