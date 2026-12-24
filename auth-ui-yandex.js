@@ -506,23 +506,79 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
 
   function showPasswordResetForm() {
     clearTransientForms();
-    resetForm = document.createElement("div");
+    resetForm = document.createElement("form");
     resetForm.className = "auth-form";
+    resetForm.noValidate = false;
     const message = document.createElement("p");
     message.className = "auth-legal";
-    message.textContent = "Чтобы восстановить доступ, обратись к администрации лагеря и сообщи свой логин. Администратор проверит аккаунт, создаст одноразовую ссылку и отправит её на привязанную электронную почту.";
+    message.textContent = "Заполни данные аккаунта. Запрос сразу появится в административной панели лагеря. Администратор проверит данные и подготовит восстановление доступа.";
+    resetForm.append(message);
+
+    const fields = [
+      ["username", "Логин аккаунта", "text", "username", 3, 24],
+      ["full_name", "Имя и фамилия", "text", "name", 2, 100],
+      ["nickname", "Игровой ник", "text", "nickname", 2, 30],
+    ];
+    for (const [name, label, type, autocomplete, min, max] of fields) {
+      const field = document.createElement("label");
+      field.textContent = label;
+      const input = document.createElement("input");
+      input.name = name;
+      input.type = type;
+      input.autocomplete = autocomplete;
+      input.required = true;
+      input.minLength = min;
+      input.maxLength = max;
+      input.style.cssText = "display:block;width:100%;margin-top:5px;padding:11px;border:1px solid #d8e0d7;border-radius:10px";
+      field.append(input);
+      resetForm.append(field);
+    }
+
+    const formStatus = document.createElement("p");
+    formStatus.className = "auth-legal";
+    formStatus.setAttribute("role", "status");
+    formStatus.setAttribute("aria-live", "polite");
+    formStatus.style.minHeight = "20px";
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "auth-submit";
+    submit.textContent = "Отправить запрос";
     const back = document.createElement("button");
     back.type = "button";
     back.className = "auth-submit";
+    back.style.cssText = "margin-top:8px;background:#e8eee7;color:#315846";
     back.textContent = "Вернуться ко входу";
     back.addEventListener("click", showLogin);
-    resetForm.append(message, back);
+    resetForm.append(submit, formStatus, back);
+    resetForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !resetForm.reportValidity()) return;
+      const values = new FormData(resetForm);
+      const details = {
+        username: String(values.get("username") || "").trim(),
+        full_name: String(values.get("full_name") || "").trim(),
+        nickname: String(values.get("nickname") || "").trim(),
+      };
+      submit.disabled = true;
+      formStatus.textContent = "Отправляем запрос…";
+      try {
+        const result = await api.requestPasswordReset(details);
+        formStatus.textContent = result.message || "Запрос передан администрации лагеря.";
+        resetForm.querySelectorAll("input").forEach(input => { input.disabled = true; });
+        submit.hidden = true;
+      } catch (error) {
+        formStatus.textContent = error.message || "Не удалось отправить запрос. Попробуй ещё раз.";
+        formStatus.style.color = "#a33d2b";
+        submit.disabled = false;
+      }
+    });
     loginForm.parentElement.insertBefore(resetForm, loginForm);
     registerForm.hidden = true;
     loginForm.hidden = true;
     if (tabs) tabs.hidden = true;
     if (title) title.textContent = "Восстановление пароля";
-    if (intro) intro.textContent = "Восстановление через администрацию лагеря.";
+    if (intro) intro.textContent = "Отправь запрос прямо в администрацию лагеря.";
+    resetForm.querySelector('input[name="username"]')?.focus();
   }
 
   for (const opener of openers) opener.addEventListener("click", open);
