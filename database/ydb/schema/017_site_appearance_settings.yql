@@ -1,0 +1,11 @@
+-- Shared seasonal appearance setting for the isolated Yandex-backed site.
+-- The single boolean key keeps one globally active theme for all visitors.
+-- Apply only to the isolated gorizont-test database.
+
+CREATE TABLE IF NOT EXISTS site_appearance_settings (
+    id Bool NOT NULL,
+    season Utf8 NOT NULL,
+    updated_at Timestamp NOT NULL,
+    updated_by Uuid?,
+    PRIMARY KEY (id)
+);
