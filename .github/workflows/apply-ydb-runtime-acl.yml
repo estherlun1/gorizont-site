@@ -1,4 +1,5 @@
 name: Apply least-privilege YDB runtime ACL
+# Approved targeted ACL application for the isolated gorizont-test database.
 
 on:
   workflow_dispatch:
