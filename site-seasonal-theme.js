@@ -52,10 +52,10 @@ const WINTER_ASSETS = {
 
 function winterUrl(value) {
   if (typeof value !== "string" || !value || value.startsWith("data:") || value.startsWith("blob:")) return value;
-  return value.replace(/(^|[\\/])([^\\/]+\\.(?:webp|png|jpe?g|svg|gif))(?:([?#][^"'\\s)]*))?/gi, (match, slash, file, suffix = "") => {
+  return value.replace(/((?:\\.\\/|\\/)?assets\\/)(?:[^"'\\s)]*\\/)?([^/]+\\.(?:webp|png|jpe?g|svg|gif))(?:([?#][^"'\\s)]*))?/gi, (match, prefix, file, suffix = "") => {
     const winterFile = WINTER_ASSETS[file];
     if (!winterFile) return match;
-    return slash + "assets/winter/" + winterFile + suffix;
+    return prefix + "winter/" + winterFile + suffix;
   });
 }
 
