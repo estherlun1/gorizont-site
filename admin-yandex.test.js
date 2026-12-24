@@ -21,20 +21,20 @@ test("legacy admin URL redirects to the Yandex-only test admin", () => {
 test("Yandex admin page module parses", () => {
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/i);
   assert.ok(match, "module script exists");
-  const source = match[1].replace(/^\s*import\s+\{\s*api\s*\}\s+from\s+["']\.\/api-client\.js["'];?\s*/m, "");
+  const source = match[1].replace(/^\s*import\s+.*?;\s*/gm, "");
   assert.match(source, /api\.adminParticipants\(/);
   assert.doesNotThrow(() => new vm.Script(source, { filename: "admin-yandex.inline.js" }));
 });
 
 test("admin page uses only the Yandex API adapter", () => {
-  assert.match(html, /import \{ api \} from ["']\.\/api-client\.js["']/);
+  assert.match(html, /import \{ api \} from ["\']\.\/api-client\.js\?v=/);
   const moduleSource = html.match(/<script type="module">([\s\S]*?)<\/script>/i)?.[1] ?? "";
   assert.doesNotMatch(moduleSource, /supabase|createClient/i);
   for (const method of [
     "login", "me", "logout", "adminParticipants", "adminSetParticipantRole",
     "adminSiteAccess", "adminSetSiteAccess", "adminAwardPoints",
     "adminDeductPoints", "adminPointTransactions", "adminUpdateParticipantNickname", "adminPasswordResetRequests",
-    "adminProcessPasswordResetRequest",
+    "adminProcessPasswordResetRequest", "adminCreatePasswordResetLink",
   ]) {
     assert.match(apiClient, new RegExp("\\b" + method + "\\s*\\("), "API method " + method + " exists");
   }
@@ -45,7 +45,7 @@ test("admin page routes and request fields match the server handler", () => {
     "/auth/login", "/auth/me", "/auth/logout", "/admin/participants",
     "/admin/participants/role", "/site/access/admin",
     "/economy/admin/award", "/economy/admin/penalty", "/economy/admin/transactions",
-    "/auth/admin/password-reset-requests", "/auth/admin/update-participant-nickname",
+    "/auth/admin/password-reset-requests", "/auth/admin/password-reset-link", "/auth/admin/update-participant-nickname",
   ]) {
     assert.ok(handler.includes(route), "handler contains " + route);
   }
@@ -125,4 +125,13 @@ test("admin point adjustments retry transient failures using the same request pa
   const moduleSource = html.slice(scriptStart, scriptEnd);
   assert.match(moduleSource, /async function retryIdempotentAdminMutation\(action\)/);
   assert.match(moduleSource, /retryIdempotentAdminMutation\(\(\)=>type==="award"\?api\.adminAwardPoints\(payload\):api\.adminDeductPoints\(payload\)\)/);
+});
+
+
+test("admin displays the full participant email and creates a one-time reset link", () => {
+  assert.match(html, /passwordResetLinkAction\(p\)/);
+  assert.match(html, /api\.adminCreatePasswordResetLink\(p\.id\)/);
+  assert.match(html, /reset-password\.html/);
+  assert.match(authRepository, /participant_password_reset_tokens/);
+  assert.match(economyRepository, /email: asText\(row\.email\)/);
 });
