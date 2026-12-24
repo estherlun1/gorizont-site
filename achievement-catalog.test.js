@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { ACHIEVEMENT_CATALOG, normalizeAchievement, normalizeAchievementList } from "./achievement-catalog.js";
 
-test("static achievement catalog has all 30 named entries and existing icons", async () => {
-  assert.equal(ACHIEVEMENT_CATALOG.length, 30);
-  assert.equal(new Set(ACHIEVEMENT_CATALOG.map(item => item.code)).size, 30);
+test("static achievement catalog has all 31 named entries and existing icons", async () => {
+  assert.equal(ACHIEVEMENT_CATALOG.length, 31);
+  assert.equal(new Set(ACHIEVEMENT_CATALOG.map(item => item.code)).size, 31);
   for (const item of ACHIEVEMENT_CATALOG) {
     assert.ok(item.name, `${item.code} needs a real name`);
     assert.ok(item.description, `${item.code} needs a condition description`);
@@ -57,7 +57,7 @@ test("static metadata restores real map and secret achievement cards while prese
 test("full ordered achievement response without codes recovers real card names and icons", () => {
   const records = ACHIEVEMENT_CATALOG.map((_, index) => ({ progress: index, unlocked: index === 3, level: index === 3 ? 1 : 0 }));
   const normalized = normalizeAchievementList(records);
-  assert.equal(normalized.length, 30);
+  assert.equal(normalized.length, 31);
   assert.equal(normalized[0].name, "Первый поход");
   assert.equal(normalized[0].icon_path, "assets/achievements/first-expedition.png");
   assert.equal(normalized[3].name, "Первый след");
@@ -81,7 +81,7 @@ test("complete catalog response fills only missing per-row codes by stable catal
 });
 
 test("achievement response with unknown codes does not silently assign catalog entries", () => {
-  const normalized = normalizeAchievementList(Array.from({ length: 30 }, (_, index) => ({ code: `unexpected_${index}` })));
+  const normalized = normalizeAchievementList(Array.from({ length: 31 }, (_, index) => ({ code: `unexpected_${index}` })));
   assert.equal(normalized[0].name, undefined);
   assert.equal(normalized[0].code, "unexpected_0");
 });
