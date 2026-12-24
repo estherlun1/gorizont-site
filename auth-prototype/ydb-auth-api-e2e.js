@@ -29,6 +29,9 @@ const username = "ci_e2e_" + randomBytes(8).toString("hex");
 const nickname = "CI E2E " + randomBytes(4).toString("hex");
 const password = randomBytes(24).toString("base64url");
 const fullName = "CI API E2E Participant";
+const siblingUsername = "ci_e2e_" + randomBytes(8).toString("hex");
+const siblingNickname = "CI E2E sibling " + randomBytes(4).toString("hex");
+const siblingFullName = fullName + " Sibling";
 
 const credentialsProvider = new EnvironCredentialsProvider(connectionString);
 const driver = new Driver(connectionString, {
@@ -83,8 +86,8 @@ function cookiesFrom(response) {
   return [access, refresh].join("; ");
 }
 
-async function findSyntheticAccountId() {
-  const result = await sql`SELECT user_id FROM accounts WHERE username = ${username} LIMIT 1`;
+async function findSyntheticAccountId(accountUsername = username) {
+  const result = await sql`SELECT user_id FROM accounts WHERE username = ${accountUsername} LIMIT 1`;
   const row = result?.[0]?.[0];
   return row ? textValue(row.user_id) : null;
 }
@@ -142,6 +145,7 @@ async function cleanupSyntheticAccount(accountId) {
 }
 
 let syntheticUserId = null;
+let syntheticSiblingUserId = null;
 let resetLinkToken = null;
 let testError = null;
 try {
@@ -157,7 +161,7 @@ try {
     const staleId = textValue(row.user_id);
     if (!staleId) continue;
     const profileRows = await sql`SELECT full_name FROM participants WHERE id = ${new Uuid(staleId)} LIMIT 1`;
-    if (textValue(profileRows?.[0]?.[0]?.full_name) === fullName) {
+    if ([fullName, siblingFullName].includes(textValue(profileRows?.[0]?.[0]?.full_name))) {
       await cleanupSyntheticAccount(staleId);
       console.log("progress: removed a stale synthetic API fixture");
     }
@@ -173,6 +177,23 @@ try {
   syntheticUserId = registration.data?.participant?.id;
   assert.match(String(syntheticUserId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   console.log("progress: registration through API Gateway passed");
+
+  const siblingRegistration = await request("/api/v1/auth/register", {
+    method: "POST",
+    body: {
+      full_name: siblingFullName,
+      nickname: siblingNickname,
+      username: siblingUsername,
+      email: username + "@example.test",
+      password: randomBytes(24).toString("base64url"),
+    },
+  });
+  assert.equal(siblingRegistration.response.status, 201,
+    "Sibling accounts must be allowed to share a parent email: " + siblingRegistration.raw);
+  syntheticSiblingUserId = siblingRegistration.data?.participant?.id;
+  assert.match(String(syntheticSiblingUserId), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(siblingRegistration.data?.participant?.email, username + "@example.test");
+  console.log("progress: two sibling accounts share one parent email");
 
   const login = await request("/api/v1/auth/login", {
     method: "POST",
@@ -579,7 +600,9 @@ try {
 
   const afterLogout = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterLogout.response.status, 401, "Revoked session must return HTTP 401: " + afterLogout.raw);
-  console.log("progress: logout revoked the session family");  const supersededReset = await request("/api/v1/auth/password-reset/complete", {
+  console.log("progress: logout revoked the session family");
+
+  const supersededReset = await request("/api/v1/auth/password-reset/complete", {
     method: "POST",
     body: { token: supersededToken, new_password: "superseded-reset-pass-44" },
   });
@@ -595,7 +618,26 @@ try {
     body: { token: resetLinkToken, new_password: "reset-secure-pass-46" },
   });
   assert.equal(resetReplay.response.status, 401, "Used password reset link must be rejected: " + resetReplay.raw);
-  console.log("progress: password reset link is single-use and revokes prior sessions");
+
+  const oldPasswordLogin = await request("/api/v1/auth/login", {
+    method: "POST",
+    body: { username, password },
+  });
+  assert.equal(oldPasswordLogin.response.status, 401,
+    "The previous password must stop working after reset: " + oldPasswordLogin.raw);
+  const newPasswordLogin = await request("/api/v1/auth/login", {
+    method: "POST",
+    body: { username, password: "reset-secure-pass-45" },
+  });
+  assert.equal(newPasswordLogin.response.status, 200,
+    "The newly chosen password must work after reset: " + newPasswordLogin.raw);
+  const resetProfile = await request("/api/v1/auth/me", {
+    testSession: newPasswordLogin.data?.test_session,
+  });
+  assert.equal(resetProfile.response.status, 200,
+    "A new session must be available after password reset: " + resetProfile.raw);
+  assert.equal(resetProfile.data?.participant?.id, syntheticUserId);
+  console.log("progress: password reset is single-use, invalidates old password and permits new login");
 
   console.log(JSON.stringify({
     integration: "passed",
@@ -613,13 +655,13 @@ try {
   testError = error;
 } finally {
   try {
-    const accountId = syntheticUserId ?? await findSyntheticAccountId();
-    if (accountId) {
-      await cleanupSyntheticAccount(accountId);
-      const remaining = await sql`SELECT user_id FROM accounts WHERE username = ${username} LIMIT 1`;
-      assert.equal(remaining?.[0]?.length ?? 0, 0, "Synthetic account must be fully removed after the E2E test.");
-      console.log("progress: synthetic account and related records cleaned");
-    }
+    const accountId = syntheticUserId ?? await findSyntheticAccountId(username);
+    const siblingId = syntheticSiblingUserId ?? await findSyntheticAccountId(siblingUsername);
+    if (accountId) await cleanupSyntheticAccount(accountId);
+    if (siblingId) await cleanupSyntheticAccount(siblingId);
+    const remaining = await sql`SELECT user_id FROM accounts WHERE username IN (${username}, ${siblingUsername})`;
+    assert.equal(remaining?.[0]?.length ?? 0, 0, "Synthetic sibling accounts must be fully removed after the E2E test.");
+    console.log("progress: both synthetic accounts and related records cleaned");
   } catch (cleanupError) {
     console.error("CLEANUP_FAILED: synthetic API fixture may require manual cleanup.");
     if (!testError) testError = cleanupError;
