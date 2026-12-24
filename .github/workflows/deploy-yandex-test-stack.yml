@@ -77,6 +77,7 @@ on:
       - database/ydb/schema/015_participant_email_password_reset.yql
       - database/ydb/schema/016_achievement_reward_outbox.yql
       - database/ydb/schema/017_site_appearance_settings.yql
+      - database/ydb/schema/018_site_access_settings.yql
       - achievement-tracker-entry.js
       - achievement-tracker-yandex.js
       - achievement-tracker-yandex.test.js
@@ -364,6 +365,7 @@ jobs:
             bash scripts/apply-ydb-test-indexes.sh
           "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/016_achievement_reward_outbox.yql
           "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/017_site_appearance_settings.yql
+          "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/018_site_access_settings.yql
 
       - name: Set YDB test database throughput cap to 25 RU/s
         shell: bash
