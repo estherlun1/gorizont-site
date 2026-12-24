@@ -66,7 +66,11 @@ test("penalty cannot exceed policy maximum or available balance", () => {
 test("achievement progress can cross multiple configured levels once", () => {
   assert.equal(getAchievementLevel(0, [1, 10, 25, 50]), 0);
   assert.equal(getAchievementLevel(9, [1, 10, 25, 50]), 1);
+  assert.equal(getAchievementLevel(10, [1, 10, 25, 50]), 2);
+  assert.equal(getAchievementLevel(24, [1, 10, 25, 50]), 2);
   assert.equal(getAchievementLevel(25, [1, 10, 25, 50]), 3);
+  assert.equal(getAchievementLevel(49, [1, 10, 25, 50]), 3);
+  assert.equal(getAchievementLevel(50, [1, 10, 25, 50]), 4);
   assert.equal(getAchievementLevel(100, [1, 10, 25, 50]), 4);
   assert.throws(() => getAchievementLevel(5, [1, 1, 10]), TypeError);
 });
