@@ -145,7 +145,7 @@ test("achievement event uses scalar YDB authorization reads and batches progress
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "first_backpack");
   assert.equal(response.unlocked[0].reward_points, 15);
-  assert.equal(mock.calls.length, 12, "scalar authorization and progress reads must not depend on YDB JOIN projection");
+  assert.equal(mock.calls.length, 13, "scalar authorization, progress reads, and durable result payload must not depend on YDB JOIN projection");
   assert.ok(mock.calls.some(call =>
     call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")));
   assert.ok(mock.calls.some(call =>
@@ -374,4 +374,34 @@ test("achievement event does not retry permanent YDB schema errors", async () =>
     { userId: PARTICIPANT_ID },
   ), /Transaction failed/);
   assert.equal(transactionAttempts, 1);
+});
+
+
+test("duplicate achievement event replays the persisted unlock payload after a lost HTTP response", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM achievement_event_keys")) {
+      return result([{ event_type: "backpack_completed" }]);
+    }
+    if (queryText.includes("FROM achievement_events") && queryText.includes("event_key =")) {
+      return result([{
+        payload: JSON.stringify({ unlocked: [{
+          code: "backpack_first", name: "Первый поход",
+          icon_path: "assets/achievements/first-expedition.png",
+          reward_points: 5, level: 1,
+        }] }),
+      }]);
+    }
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.recordAchievementEvent(
+    { event: "backpack_completed", eventKey: "backpack-event-key-retry" },
+    { userId: PARTICIPANT_ID },
+  );
+  assert.equal(response.duplicate, true);
+  assert.equal(response.unlocked.length, 1);
+  assert.equal(response.unlocked[0].code, "backpack_first");
+  assert.ok(mock.calls.some(call => call.queryText.includes("FROM achievement_events")));
+  assert.equal(mock.calls.some(call => call.queryText.includes("FROM participants")), false,
+    "a duplicate retry should replay the saved result without rerunning achievement evaluation");
 });
