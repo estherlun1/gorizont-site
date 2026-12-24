@@ -264,7 +264,11 @@ try {
   assert.equal(firstFixtureLevel?.level, 1, "the synthetic achievement must unlock level 1");
   const achievementDuplicate = await repository.recordAchievementEvent({ ...achievementInput, eventId: randomUUID() }, { userId: participantId });
   assert.equal(achievementDuplicate.duplicate, true);
-  assert.equal(achievementDuplicate.unlocked.length, 0);
+  assert.deepEqual(
+    achievementDuplicate.unlocked,
+    achievementFirst.unlocked,
+    "a retry after a lost response must replay the original unlock payload",
+  );
   const achievementSecond = await repository.recordAchievementEvent({
     ...achievementInput, eventKey: "ci-achievement-event-2-" + suffix,
     eventId: randomUUID(), earnedIds: { ci_two_level: achievementInput.earnedIds.ci_two_level },
