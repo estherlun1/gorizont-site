@@ -729,6 +729,76 @@ export function createYdbAuthRepository(sql) {
       );
     },
 
+    async createParticipantPasswordResetToken(input) {
+      const adminId = new Uuid(input.admin_id);
+      const participantId = new Uuid(input.participant_id);
+      const now = new Date(input.created_at);
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const staff = firstRow(await tx\`
+            SELECT role, is_active FROM staff_profiles WHERE user_id = \${adminId} LIMIT 1
+          \`);
+          if (!staff || staff.is_active !== true || !["admin", "creator"].includes(textValue(staff.role))) {
+            throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
+          }
+          const participant = firstRow(await tx\`
+            SELECT id, username, email, status FROM participants WHERE id = \${participantId} LIMIT 1
+          \`);
+          const email = textValue(participant?.email) ?? "";
+          if (!participant || textValue(participant.status) !== "active" || !email) {
+            throw Object.assign(new Error("У участника не указан адрес электронной почты."), { statusCode: 409 });
+          }
+          await tx\`DELETE FROM participant_password_reset_tokens WHERE participant_id = \${participantId}\`;
+          await tx\`
+            INSERT INTO participant_password_reset_tokens (participant_id, token_hash, created_at)
+            VALUES (\${participantId}, \${input.token_hash}, \${now})
+          \`;
+          return { username: textValue(participant.username), email };
+        },
+      );
+    },
+
+    async consumeParticipantPasswordResetToken(input) {
+      const now = new Date(input.changed_at);
+      const passwordHash = passwordHashBytes(input.password_hash);
+      return sql.begin(
+        { isolation: "serializableReadWrite", idempotent: true },
+        async (tx) => {
+          const token = firstRow(await tx\`
+            SELECT participant_id FROM participant_password_reset_tokens
+            WHERE token_hash = \${input.token_hash} LIMIT 1
+          \`);
+          if (!token) return false;
+          const participantId = new Uuid(uuidValue(token.participant_id));
+          const participant = firstRow(await tx\`
+            SELECT status FROM participants WHERE id = \${participantId} LIMIT 1
+          \`);
+          const account = firstRow(await tx\`
+            SELECT user_id FROM accounts WHERE user_id = \${participantId} LIMIT 1
+          \`);
+          if (!participant || textValue(participant.status) !== "active" || !account) return false;
+          await tx\`
+            UPDATE accounts SET password_hash = \${passwordHash},
+              password_hash_scheme = \${"bcrypt"}, must_reset_password = \${false},
+              password_changed_at = \${now}
+            WHERE user_id = \${participantId}
+          \`;
+          await tx\`
+            UPDATE participants SET must_change_password = \${false},
+              temporary_password_expires_at = NULL, temporary_password_claimed_at = NULL
+            WHERE id = \${participantId}
+          \`;
+          await tx\`
+            UPDATE auth_sessions SET revoked_at = \${now}
+            WHERE user_id = \${participantId} AND revoked_at IS NULL
+          \`;
+          await tx\`DELETE FROM participant_password_reset_tokens WHERE participant_id = \${participantId}\`;
+          return true;
+        },
+      );
+    },
+
     async getOwnProfile(userId) {
       const row = firstRow(await sql`
         SELECT id, full_name, nickname, username, status, avatar_url,
