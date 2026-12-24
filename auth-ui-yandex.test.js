@@ -53,7 +53,7 @@ test("Yandex auth UI uses Yandex endpoints for registration, login and password 
   assert.match(ui, /api\.register\(/);
   assert.match(ui, /api\.login\(/);
   assert.match(ui, /api\.changeTemporaryPassword\(/);
-  assert.match(ui, /одноразовую ссылку/);
+  assert.match(ui, /Запрос сразу появится в административной панели лагеря/);
   assert.match(ui, /gorizont:auth-changed/);
 });
 
@@ -109,9 +109,9 @@ test("password reset page asks for the new password twice and consumes the reset
 
 test("password recovery form submits identity details directly to the Yandex admin reset queue", () => {
   assert.match(ui, /function showPasswordResetForm/);
-  assert.match(ui, /name, "Логин аккаунта"/);
-  assert.match(ui, /name, "Имя и фамилия"/);
-  assert.match(ui, /name, "Игровой ник"/);
+  assert.match(ui, /\["username", "Логин аккаунта"/);
+  assert.match(ui, /\["full_name", "Имя и фамилия"/);
+  assert.match(ui, /\["nickname", "Игровой ник"/);
   assert.match(ui, /api\.requestPasswordReset\(details\)/);
   assert.match(apiClient, /rawRequest\("\/auth\/password-reset-requests"/);
   assert.doesNotMatch(ui, /обратись к администрации лагеря и сообщи свой логин/);
