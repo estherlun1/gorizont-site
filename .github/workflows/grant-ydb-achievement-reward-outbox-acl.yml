@@ -1,6 +1,12 @@
 name: Grant App runtime access to achievement reward outbox
 
 on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - .github/workflows/grant-ydb-achievement-reward-outbox-acl.yml
+      - docs/yandex-migration/YDB_RUNTIME_ACL_MANIFEST.md
   workflow_dispatch:
     inputs:
       confirm_outbox_acl_grant:
@@ -13,14 +19,15 @@ permissions:
   id-token: write
   contents: read
 
-concurrency:
-  group: gorizont-test-ydb-exclusive
-  cancel-in-progress: false
-
 jobs:
   grant:
     name: Apply one additive App runtime table grant
-    if: inputs.confirm_outbox_acl_grant == true
+    concurrency:
+      group: gorizont-test-ydb-exclusive
+      cancel-in-progress: false
+    if: >-
+      (github.event_name == "workflow_dispatch" && inputs.confirm_outbox_acl_grant == true) ||
+      (github.event_name == "push" && contains(github.event.head_commit.message, "[apply-ydb-outbox-acl]"))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
