@@ -73,7 +73,7 @@ test("complete catalog response fills only missing per-row codes by stable catal
     unlocked: false,
   }));
   const normalized = normalizeAchievementList(records);
-  assert.equal(normalized.length, 30);
+  assert.equal(normalized.length, 31);
   assert.equal(normalized[7].code, ACHIEVEMENT_CATALOG[7].code);
   assert.equal(normalized[7].name, ACHIEVEMENT_CATALOG[7].name);
   assert.equal(normalized[7].icon_path, ACHIEVEMENT_CATALOG[7].icon_path);
