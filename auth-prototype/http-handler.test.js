@@ -865,6 +865,39 @@ test("password reset routes are exposed only by the Auth Function", () => {
   assert.equal(APP_ROUTE_ALLOWLIST.includes("/auth/admin/password-reset-requests"), false);
 });
 
+test("achievement reward outbox is exposed only through the authenticated App API", async () => {
+  const calls = [];
+  const repository = {
+    async consumeRateLimit() { return 1; },
+    async findSessionByTokenHash(hash) {
+      return hash === hashOpaqueToken(ACCESS_TOKEN) ? {
+        token_type: "access", user_id: USER_ID, session_id: SESSION_ID,
+        expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+      } : null;
+    },
+    async findParticipantById(id) { return id === USER_ID ? { id, status: "active" } : null; },
+    async findStaffProfileById() { return null; },
+  };
+  const economyRepository = {
+    async processPendingAchievementRewards(input, principal) {
+      calls.push({ input, principal });
+      return { processed: 1, points_awarded: 15 };
+    },
+  };
+  assert.ok(APP_ROUTE_ALLOWLIST.includes("/economy/achievement/rewards/process"));
+  assert.equal(AUTH_ROUTE_ALLOWLIST.includes("/economy/achievement/rewards/process"), false);
+  const handler = createAuthHttpHandler(repository, options({ rateLimitSecret: RATE_LIMIT_SECRET, economyRepository }));
+  const cookies = [`__Host-gorizont_access=${ACCESS_TOKEN}`];
+  const noCsrf = await handler(event("POST", "/economy/achievement/rewards/process", {}, {}, cookies));
+  assert.equal(noCsrf.statusCode, 403);
+  const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
+  const result = await handler(event("POST", "/economy/achievement/rewards/process", {}, { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(JSON.parse(result.body), { processed: 1, points_awarded: 15 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].principal.userId, USER_ID);
+});
+
 test("public password reset request is rate-limited and does not reveal account existence", async () => {
   const submitted = [];
   const repository = {
