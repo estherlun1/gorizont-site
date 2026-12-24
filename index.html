@@ -2268,6 +2268,9 @@ main {
       e.preventDefault();
       e.stopPropagation();
       playFire();
+      // stopPropagation prevents the delegated document click listener from seeing
+      // this button. Record the achievement explicitly at the actual click site.
+      void window.GorizontAchievements?.track("fires_button_clicked");
       fireHotspot.blur();
     });
   }
