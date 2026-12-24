@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const [html, legacyAdminHtml, apiClient, handler, authRepository, economyRepository] = await Promise.all([
+const [html, legacyAdminHtml, apiClient, handler, authRepository, economyRepository, seasonalSchema] = await Promise.all([
   readFile(new URL("./admin-yandex.html", import.meta.url), "utf8"),
   readFile(new URL("./admin.html", import.meta.url), "utf8"),
   readFile(new URL("./api-client.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-prototype/http-handler.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-prototype/ydb-repository.js", import.meta.url), "utf8"),
   readFile(new URL("./economy-prototype/ydb-economy-repository.js", import.meta.url), "utf8"),
+  readFile(new URL("./database/ydb/schema/017_site_appearance_settings.yql", import.meta.url), "utf8"),
 ]);
 
 test("legacy admin URL redirects to the Yandex-only test admin", () => {
@@ -151,4 +152,14 @@ test("seasonal appearance controls use the Yandex-backed admin API", () => {
   assert.match(handler, /\["\/site\/appearance", \["GET"\]\]/);
   assert.match(handler, /\["\/site\/appearance\/admin", \["GET", "POST"\]\]/);
   assert.match(economyRepository, /CREATE TABLE IF NOT EXISTS site_appearance_settings|site_appearance_settings/);
+});
+
+
+test("seasonal appearance table is included in the isolated YDB schema", () => {
+  assert.match(seasonalSchema, /CREATE TABLE IF NOT EXISTS site_appearance_settings/);
+  assert.match(seasonalSchema, /id Bool NOT NULL/);
+  assert.match(seasonalSchema, /season Utf8 NOT NULL/);
+  assert.match(seasonalSchema, /updated_at Timestamp NOT NULL/);
+  assert.match(seasonalSchema, /updated_by Uuid\?/);
+  assert.match(seasonalSchema, /PRIMARY KEY \(id\)/);
 });
