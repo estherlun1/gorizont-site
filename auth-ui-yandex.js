@@ -1,4 +1,4 @@
-import { api } from "./api-client.js";
+import { api } from "./api-client.js?v=20261224-reset-links-v1";
 import { normalizeAchievementList } from "./achievement-catalog.js";
 
 (() => {
