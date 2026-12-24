@@ -101,7 +101,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gorizont-test-ydb-exclusive
+  group: gorizont-test-stack-deploy
   cancel-in-progress: false
 
 jobs:
