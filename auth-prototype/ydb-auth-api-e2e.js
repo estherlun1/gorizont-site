@@ -163,7 +163,7 @@ try {
 
   const registration = await request("/api/v1/auth/register", {
     method: "POST",
-    body: { full_name: fullName, nickname, username, password },
+    body: { full_name: fullName, nickname, username, email: username + "@example.test", password },
   });
   assert.equal(registration.response.status, 201, "Registration must return HTTP 201: " + registration.raw);
   assert.equal(registration.data?.success, true);
