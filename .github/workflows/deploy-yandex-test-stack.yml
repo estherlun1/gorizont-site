@@ -307,7 +307,7 @@ jobs:
               echo "AUTH_RUNTIME_TABLE_ACCESS_OK"
             else
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
-                --query "SELECT COUNT(*) FROM participants UNION ALL SELECT COUNT(*) FROM auth_sessions UNION ALL SELECT COUNT(*) FROM notifications UNION ALL SELECT COUNT(*) FROM point_transactions UNION ALL SELECT COUNT(*) FROM stereogram_answers UNION ALL SELECT COUNT(*) FROM stereogram_answer_keys;" >/dev/null
+                --query "SELECT COUNT(*) FROM participants UNION ALL SELECT COUNT(*) FROM auth_sessions UNION ALL SELECT COUNT(*) FROM notifications UNION ALL SELECT COUNT(*) FROM point_transactions UNION ALL SELECT COUNT(*) FROM stereogram_answers UNION ALL SELECT COUNT(*) FROM stereogram_answer_keys UNION ALL SELECT COUNT(*) FROM achievement_reward_outbox;" >/dev/null
               local pids=()
               for table in accounts auth_identity_keys password_reset_requests nickname_blocklist; do
                 (
