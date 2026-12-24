@@ -485,15 +485,25 @@ export function createYdbEconomyRepository(sql) {
         for (const item of pending?.[0] ?? []) {
           const amount = Number(item.amount ?? 0);
           if (!Number.isInteger(amount) || amount < 1) continue;
-          await tx`
-            INSERT INTO point_transactions
-              (id, participant_id, amount, transaction_type, description,
-               idempotency_key, created_by, created_at, wallet_type)
-            VALUES
-              (${new Uuid(randomUUID())}, ${participantId}, ${amount}, ${"achievement"},
-               ${asText(item.description) ?? "Награда за достижение"},
-               ${asText(item.idempotency_key)}, NULL, ${now}, ${asText(item.wallet_type) ?? "regular"})
-          `;
+          const idempotencyKey = asText(item.idempotency_key);
+          const prior = firstRow(await tx`
+            SELECT id FROM point_transactions
+            WHERE participant_id = ${participantId}
+              AND idempotency_key = ${idempotencyKey}
+            LIMIT 1
+          `);
+          if (!prior) {
+            await tx`
+              INSERT INTO point_transactions
+                (id, participant_id, amount, transaction_type, description,
+                 idempotency_key, created_by, created_at, wallet_type)
+              VALUES
+                (${new Uuid(randomUUID())}, ${participantId}, ${amount}, ${"achievement"},
+                 ${asText(item.description) ?? "Награда за достижение"},
+                 ${idempotencyKey}, NULL, ${now}, ${asText(item.wallet_type) ?? "regular"})
+            `;
+            pointsAwarded += amount;
+          }
           await tx`
             UPDATE achievement_reward_outbox SET processed_at = ${now}
             WHERE participant_id = ${participantId}
@@ -501,7 +511,6 @@ export function createYdbEconomyRepository(sql) {
               AND level = ${Number(item.level)}
               AND processed_at IS NULL
           `;
-          pointsAwarded += amount;
           processed += 1;
         }
         return { processed, points_awarded: pointsAwarded };
