@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { normalizeNickname, normalizeUsername } from "./auth-core.js";
+import { hashOpaqueToken, normalizeNickname, normalizeUsername } from "./auth-core.js";
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/;
 const REQUEST_MESSAGE =
@@ -124,4 +124,50 @@ export async function processParticipantPasswordResetRequest(input, repository, 
     temporary_password: temporaryPassword,
     expires_at: expiresAt.toISOString(),
   };
+}
+
+
+const PARTICIPANT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const RESET_TOKEN_RE = /^[A-Za-z0-9_-]{40,100}$/;
+
+export async function createParticipantPasswordResetLink(input, repository, actorId, now = new Date()) {
+  if (typeof actorId !== "string" || !actorId) throw domainError("Требуется авторизация.", 401);
+  const participantId = typeof input?.participant_id === "string" ? input.participant_id : "";
+  if (!PARTICIPANT_ID_RE.test(participantId)) throw domainError("Не удалось определить участника.", 400);
+  if (typeof repository?.createParticipantPasswordResetToken !== "function") {
+    throw domainError("Сервис восстановления пароля временно недоступен.", 503);
+  }
+  const token = randomBytes(32).toString("base64url");
+  const result = await repository.createParticipantPasswordResetToken({
+    participant_id: participantId,
+    admin_id: actorId,
+    token_hash: hashOpaqueToken(token),
+    created_at: now,
+  });
+  return {
+    success: true,
+    username: result.username,
+    email: result.email,
+    reset_token: token,
+  };
+}
+
+export async function completeParticipantPasswordReset(input, repository, now = new Date()) {
+  const token = typeof input?.token === "string" ? input.token : "";
+  const password = typeof input?.new_password === "string" ? input.new_password : "";
+  if (!RESET_TOKEN_RE.test(token)) throw domainError("Ссылка восстановления недействительна или уже использована.", 400);
+  if (password.length < 10 || password.length > 72 || Buffer.byteLength(password, "utf8") > 72) {
+    throw domainError("Новый пароль должен содержать от 10 до 72 символов.", 400);
+  }
+  if (typeof repository?.consumeParticipantPasswordResetToken !== "function") {
+    throw domainError("Сервис восстановления пароля временно недоступен.", 503);
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
+  const consumed = await repository.consumeParticipantPasswordResetToken({
+    token_hash: hashOpaqueToken(token),
+    password_hash: passwordHash,
+    changed_at: now,
+  });
+  if (!consumed) throw domainError("Ссылка восстановления недействительна или уже использована.", 401);
+  return { success: true, message: "Пароль изменён. Теперь войди с новым паролем." };
 }
