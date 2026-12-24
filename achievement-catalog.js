@@ -62,8 +62,13 @@ export function normalizeAchievementList(records = []) {
   const hasAnyCode = records.some(raw => Boolean(codeOf(raw)));
   // Older deployed API versions returned the full ordered progress list without
   // the achievement code. Recover by catalog order only for a complete response.
-  if (!hasAnyCode && records.length === ACHIEVEMENT_CATALOG.length) {
-    return records.map((raw, index) => normalizeAchievement({ ...raw, code: ACHIEVEMENT_CATALOG[index].code }));
+  if (records.length === ACHIEVEMENT_CATALOG.length) {
+    // Some older API responses returned a complete ordered list but omitted
+    // the code on individual rows. Fill only missing codes by catalog order;
+    // never overwrite a real or unexpected code returned by the server.
+    return records.map((raw, index) => normalizeAchievement(
+      codeOf(raw) ? raw : { ...raw, code: ACHIEVEMENT_CATALOG[index].code }
+    ));
   }
   return records.map(normalizeAchievement);
 }
