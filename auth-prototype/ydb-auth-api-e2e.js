@@ -415,7 +415,15 @@ try {
   assert.equal(resetLink.data?.email, username + "@example.test");
   assert.match(String(resetLink.data?.reset_token), /^[A-Za-z0-9_-]{40,100}$/);
   resetLinkToken = resetLink.data.reset_token;
-  console.log("progress: admin one-time password reset link creation passed");
+  const replacementResetLink = await request("/api/v1/auth/admin/password-reset-link", {
+    method: "POST", testSession, csrfToken,
+    body: { participant_id: syntheticUserId },
+  });
+  assert.equal(replacementResetLink.response.status, 200, "Admin must be able to replace a reset link: " + replacementResetLink.raw);
+  assert.notEqual(replacementResetLink.data?.reset_token, resetLinkToken, "New link must use a different random token.");
+  const supersededToken = resetLinkToken;
+  resetLinkToken = replacementResetLink.data.reset_token;
+  console.log("progress: admin reset link generation replaces previous link");
 
   const awardKey = "ci-e2e-award-" + username;
   const award = await request("/api/v1/economy/admin/award", {
@@ -564,7 +572,12 @@ try {
 
   const afterLogout = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterLogout.response.status, 401, "Revoked session must return HTTP 401: " + afterLogout.raw);
-  console.log("progress: logout revoked the session family");  const resetComplete = await request("/api/v1/auth/password-reset/complete", {
+  console.log("progress: logout revoked the session family");  const supersededReset = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: supersededToken, new_password: "superseded-reset-pass-44" },
+  });
+  assert.equal(supersededReset.response.status, 401, "A replaced reset link must be rejected: " + supersededReset.raw);
+  const resetComplete = await request("/api/v1/auth/password-reset/complete", {
     method: "POST",
     body: { token: resetLinkToken, new_password: "reset-secure-pass-45" },
   });
