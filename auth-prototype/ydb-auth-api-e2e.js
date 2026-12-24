@@ -58,13 +58,21 @@ async function request(path, {
   }
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
-  const response = await fetch(gatewayBaseUrl + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    redirect: "error",
-  });
-  const raw = await response.text();
+  const safeToRetry = ["GET", "PATCH"].includes(String(method).toUpperCase());
+  let response;
+  let raw = "";
+  for (let attempt = 0; attempt < (safeToRetry ? 3 : 1); attempt += 1) {
+    response = await fetch(gatewayBaseUrl + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "error",
+    });
+    raw = await response.text();
+    if (![502, 503, 504].includes(response.status) || attempt >= (safeToRetry ? 2 : 0)) break;
+    console.warn("retrying transient gateway response", method, path, response.status, "attempt", attempt + 1);
+    await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+  }
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { /* retain raw response for diagnostics */ }
   return { response, data, raw };
