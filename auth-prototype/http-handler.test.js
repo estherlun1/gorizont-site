@@ -1134,3 +1134,39 @@ test("admin nickname correction is Auth-only, CSRF-protected and uses the signed
   assert.equal(calls[0].actorId, USER_ID);
   assert.equal(calls[0].input.participant_id, body.participant_id);
 });
+
+
+test("social friend-request writes accept a valid refresh session when the access cookie has expired", async () => {
+  const sessions = new Map([
+    [hashOpaqueToken(REFRESH_TOKEN), {
+      token_type: "refresh", user_id: USER_ID, session_id: SESSION_ID,
+      expires_at: "2099-01-01T00:00:00.000Z", revoked_at: null,
+    }],
+  ]);
+  const repository = {
+    async findSessionByTokenHash(hash) { return sessions.get(hash) ?? null; },
+    async findParticipantById(id) {
+      return id === USER_ID ? { id, status: "active" } : null;
+    },
+    async findStaffProfileById() { return null; },
+    async consumeRateLimit() { return 1; },
+  };
+  const calls = [];
+  const socialRepository = {
+    async sendFriendRequest(body, principal) {
+      calls.push({ body, principal });
+      return { success: true };
+    },
+  };
+  const handler = createAuthHttpHandler(repository, options({
+    socialRepository, rateLimitSecret: RATE_LIMIT_SECRET,
+  }));
+  const result = await handler(event("POST", "/social/friends/requests", {
+    participant_id: "00000000-0000-4000-8000-000000000009",
+  }, {
+    "X-CSRF-Token": createCsrfToken(SESSION_ID, CSRF_SECRET),
+  }, ["__Host-gorizont_refresh=" + REFRESH_TOKEN]));
+  assert.equal(result.statusCode, 201);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].principal.userId, USER_ID);
+});
