@@ -44,8 +44,8 @@ export async function registerParticipant(input, repository, now = new Date()) {
         login: await repository.findAccountByUsername(data.username),
         nickname: await repository.findParticipantByNormalizedNickname(normalized),
       };
-  if (existing.login || existing.nickname || existing.email) {
-    throw Object.assign(new Error("Логин, никнейм или электронная почта уже используются."), { statusCode: 409 });
+  if (existing.login || existing.nickname) {
+    throw Object.assign(new Error("Логин или никнейм уже используются."), { statusCode: 409 });
   }
   if (blocked.some(term => normalized.includes(normalizeNickname(term)))) {
     throw Object.assign(new Error("Выбери корректный ник без грубых слов, оскорблений и неприличных выражений."), { statusCode: 400 });
