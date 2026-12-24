@@ -202,6 +202,31 @@ test("friend list reads both indexed directions and loads profiles in bounded ba
   assert.equal(mock.calls.length, 3);
   assert.equal(mock.calls.filter(call => call.queryText.includes("FROM participants") && call.queryText.includes("WHERE id =")).length, 1);
 });
+test("friend list falls back to the base table when the reverse global index is unavailable", async () => {
+  const mock = createMockSql((queryText, values) => {
+    if (queryText.includes("VIEW idx_participant_friends_user_high_created")) {
+      throw new Error("Scheme error: required global index not found");
+    }
+    if (queryText.includes("FROM participant_friends") && queryText.includes("WHERE user_low =")) {
+      return result();
+    }
+    if (queryText.includes("FROM participant_friends") && queryText.includes("WHERE user_high =")) {
+      return result([{ participant_id: FRIEND_ID, created_at: new Date() }]);
+    }
+    if (queryText.includes("FROM participants") && queryText.includes("WHERE id =")) {
+      return result([{ id: FRIEND_ID, nickname: "Ромашка", full_name: "Рома", avatar_url: null }]);
+    }
+    throw new Error("Unexpected query: " + queryText);
+  });
+  const repository = createYdbSocialRepository(mock.sql);
+  const response = await repository.listFriends({}, { userId: USER_ID });
+  assert.equal(response.success, true);
+  assert.equal(response.results.length, 1);
+  assert.equal(response.results[0].id, FRIEND_ID);
+  assert.equal(mock.calls.some(call => call.queryText?.includes("WHERE user_high =") &&
+    !call.queryText.includes("VIEW idx_participant_friends_user_high_created")), true);
+});
+
 test("accepting a pending request adds the normalized friendship without notifications", async () => {
   const mock = createMockSql((queryText, values) => {
     if (queryText.includes("FROM friend_requests")) {
