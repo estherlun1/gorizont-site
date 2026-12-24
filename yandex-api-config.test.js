@@ -88,24 +88,21 @@ test("Yandex preview without a Gateway fails closed and never chooses the websit
   assert.equal(target.GORIZONT_API_BASE_URL, undefined);
 });
 
-test("explicit Supabase selection clears only tab-scoped Yandex preview values", () => {
-  const storage = fakeStorage({
-    "gorizont-auth-backend-preview": "yandex",
-    "gorizont-yandex-api-base": GATEWAY,
+test("Supabase URL selection cannot switch the site away from the Yandex backend", () => {
+  const storage = createStorage({
+    "gorizont-auth-backend": "yandex",
+    "gorizont-api-base": GATEWAY,
   });
-  const target = { GORIZONT_API_BASE_URL: GATEWAY, GORIZONT_API_CONFIG_ERROR: "old error" };
+  const target = {};
   const result = initializeYandexApiConfig({
     locationLike: { origin: PAGE, search: "?auth_backend=supabase" },
     storage,
     target,
   });
-  assert.equal(result.preview, false);
-  assert.deepEqual(storage.snapshot(), {});
-  assert.equal(target.GORIZONT_API_BASE_URL, undefined);
-  assert.equal(target.GORIZONT_API_CONFIG_ERROR, undefined);
+  assert.equal(result.baseUrl, GATEWAY);
+  assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
+  assert.equal(storage.getItem("gorizont-auth-backend"), "yandex");
 });
-
-
 test("Yandex preview still initializes when session storage is unavailable", () => {
   const target = {};
   const result = initializeYandexApiConfig({
