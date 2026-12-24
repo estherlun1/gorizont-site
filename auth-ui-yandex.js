@@ -337,7 +337,7 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
     loginForm.hidden = true;
     if (tabs) tabs.hidden = true;
     if (title) title.textContent = "Твой профиль";
-    if (intro) intro.textContent = "Аккаунт работает через Yandex Cloud.";
+    if (intro) intro.textContent = "Твой аккаунт Горизонта — место твоих приключений.";
     $("authProfileName").textContent = display;
     $("authProfileNick").textContent = participant?.nickname
       ? "@" + participant.nickname
@@ -630,7 +630,7 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
       return;
     }
     setBusy(true);
-    setStatus("Создаём аккаунт в Yandex Cloud…");
+    setStatus("Создаём аккаунт…");
     try {
       await api.register(payload);
       const loginResult = await api.login({
