@@ -61,13 +61,15 @@ test("admin session restoration uses the YDB staff profile shape", () => {
 });
 
 test("admin participant and history response fields match repository output", () => {
-  for (const field of ["participants", "is_admin", "staff_role", "balance", "winter_test_balance"]) {
+  for (const field of ["participants", "is_admin", "staff_role", "balance"]) {
     assert.ok(economyRepository.includes(field), "economy repository provides " + field);
     assert.ok(html.includes(field), "admin page consumes " + field);
   }
   assert.match(html, /Нажми «История» для просмотра баланса/);
   assert.match(html, /\["admin","creator"\]\.includes\(currentStaff\?\.role\)/);
-  assert.match(economyRepository, /balance: null, winter_test_balance: null/);
+  assert.match(economyRepository, /balance: null/);
+  assert.doesNotMatch(html, /Зимний тест|Зимний:/);
+  assert.doesNotMatch(economyRepository, /winter_test_balance/);
   for (const field of ["transactions", "created_at", "transaction_type", "description", "wallet_type"]) {
     assert.ok(economyRepository.includes(field), "economy repository provides history field " + field);
     assert.ok(html.includes(field), "admin page consumes history field " + field);
