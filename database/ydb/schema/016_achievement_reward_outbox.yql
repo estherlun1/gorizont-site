@@ -1,0 +1,14 @@
+-- Durable queue for achievement wallet rewards.
+-- Achievement unlocks are committed first; this outbox is processed separately.
+CREATE TABLE IF NOT EXISTS achievement_reward_outbox (
+    participant_id Uuid NOT NULL,
+    achievement_code Utf8 NOT NULL,
+    level Int32 NOT NULL,
+    amount Int32 NOT NULL,
+    wallet_type Utf8 NOT NULL,
+    description Utf8 NOT NULL,
+    idempotency_key Utf8 NOT NULL,
+    created_at Timestamp NOT NULL,
+    processed_at Timestamp?,
+    PRIMARY KEY (participant_id, achievement_code, level)
+);
