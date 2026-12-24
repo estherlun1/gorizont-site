@@ -90,3 +90,18 @@ test("Yandex participant profile renders unlocked achievements from the YDB soci
   assert.match(ui, /void loadOwnAchievements\(\)/);
   assert.match(apiClient, /myAchievements\(\)/);
 });
+
+
+test("registration requires a parent or participant email and submits it to Yandex", () => {
+  assert.match(html, /name="email" type="email"[^>]*required/);
+  assert.match(ui, /email: String/);
+  assert.match(apiClient, /register\(details\)/);
+});
+
+test("password reset page asks for the new password twice and consumes the reset token", async () => {
+  const page = await (await import("node:fs/promises")).readFile(new URL("./reset-password.html", import.meta.url), "utf8");
+  assert.match(page, /name="password"/);
+  assert.match(page, /name="confirm"/);
+  assert.match(page, /api\.completePasswordReset/);
+  assert.match(page, /history\.replaceState/);
+});
