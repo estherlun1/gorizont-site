@@ -72,6 +72,7 @@ on:
       - scripts/apply-ydb-test-indexes.sh
       - database/ydb/schema/014_participant_achievements_index.yql
       - database/ydb/schema/015_participant_email_password_reset.yql
+      - database/ydb/schema/016_achievement_reward_outbox.yql
       - achievement-tracker-entry.js
       - achievement-tracker-yandex.js
       - achievement-tracker-yandex.test.js
@@ -357,6 +358,7 @@ jobs:
           }
           YDB_ENDPOINT="$ENDPOINT" YDB_DATABASE_PATH="$DB_PATH" YDB_BIN="$YDB_BIN" \
             bash scripts/apply-ydb-test-indexes.sh
+          "$YDB_BIN" --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type scheme --file database/ydb/schema/016_achievement_reward_outbox.yql
 
       - name: Create or find the dedicated test functions and API Gateway
         id: resources
