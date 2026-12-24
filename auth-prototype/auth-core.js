@@ -15,15 +15,17 @@ export function validateRegistration(input) {
   const fullName = typeof input.full_name === "string" ? input.full_name.trim() : "";
   const nickname = typeof input.nickname === "string" ? input.nickname.trim().replace(/\s+/g, " ") : "";
   const username = normalizeUsername(input.username);
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const password = typeof input.password === "string" ? input.password : "";
   if (fullName.length < 2 || fullName.length > 100) throw Object.assign(new Error("Проверьте имя"), { statusCode: 400 });
   if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX || !normalizeNickname(nickname)) throw Object.assign(new Error("Проверьте никнейм"), { statusCode: 400 });
   if (/[<>\x00-\x1f]/.test(nickname)) throw Object.assign(new Error("Никнейм должен быть обычным текстом без разметки."), { statusCode: 400 });
   if (!USERNAME_RE.test(username)) throw Object.assign(new Error("Логин: 3–24 символа, только латинские буквы, цифры и _"), { statusCode: 400 });
+  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw Object.assign(new Error("Укажи корректный адрес электронной почты."), { statusCode: 400 });
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX || Buffer.byteLength(password, "utf8") > 72) {
     throw Object.assign(new Error("Пароль должен содержать от 10 до 72 символов"), { statusCode: 400 });
   }
-  return { full_name: fullName, nickname, username, password };
+  return { full_name: fullName, nickname, username, email, password };
 }
 
 export function normalizeNickname(value) {
@@ -37,7 +39,7 @@ export async function registerParticipant(input, repository, now = new Date()) {
   const blocked = await repository.findBlockedNicknameTerms();
   const normalized = normalizeNickname(data.nickname);
   const existing = typeof repository.findRegistrationConflicts === "function"
-    ? await repository.findRegistrationConflicts(data.username, normalized)
+    ? await repository.findRegistrationConflicts(data.username, normalized, data.email)
     : {
         login: await repository.findAccountByUsername(data.username),
         nickname: await repository.findParticipantByNormalizedNickname(normalized),
@@ -55,12 +57,12 @@ export async function registerParticipant(input, repository, now = new Date()) {
     password_hash_scheme: "bcrypt", auth_state: "active",
     must_reset_password: false, created_at: now.toISOString(),
     password_changed_at: now.toISOString(), full_name: data.full_name,
-    nickname: data.nickname, status: "active", must_change_password: false,
+    email: data.email, nickname: data.nickname, status: "active", must_change_password: false,
     temporary_password_expires_at: null, temporary_password_claimed_at: null,
     avatar_config: "{}", access_role: "participant",
   });
   return { success: true, message: "Аккаунт успешно создан!", participant: {
-    id, full_name: data.full_name, nickname: data.nickname, username: data.username,
+    id, full_name: data.full_name, nickname: data.nickname, username: data.username, email: data.email,
   }};
 }
 
