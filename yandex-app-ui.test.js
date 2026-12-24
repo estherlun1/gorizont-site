@@ -59,11 +59,19 @@ test("site access guard uses Yandex policy only in the full-site test branch", a
   assert.match(yandex, /api\.siteAccess\(/);
   assert.match(yandex, /api\.me\(/);
   assert.match(yandex, /closed_profile/);
-  assert.match(yandex, /winter_test/);
-  assert.match(yandex, /access_role !== "winter_test"/);
+  assert.doesNotMatch(yandex, /winter_test/);
+  assert.match(yandex, /open_all/);
   assert.match(yandex, /\["admin", "creator"\]/);
   assert.doesNotMatch(yandex, /supabase|functions\/v1|createClient/i);
   assert.match(legacy, /site-access-status/);
+});
+
+test("seasonal appearance is managed independently from site access", async () => {
+  const [admin, api, theme] = await Promise.all([read("admin-yandex.html"), read("api-client.js"), read("site-seasonal-theme.js")]);
+  assert.match(admin, /data-season="winter"/);
+  assert.match(admin, /data-season="summer"/);
+  assert.match(api, /adminSetSiteAppearance/);
+  assert.match(theme, /api\.siteAppearance/);
 });
 
 test("Yandex admin supports request status changes and replies", () => {
