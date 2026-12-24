@@ -10,6 +10,7 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
   const queues = readQueues();
   const activeFlushes = new Set();
   const activeRewardProcessors = new Set();
+  const rewardProcessRequested = new Set();
   const retryTimers = new Map();
   const rewardRetryTimers = new Map();
   const waiters = new Map();
@@ -203,7 +204,12 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
   }
 
   async function processPendingRewards(participantId) {
-    if (activeRewardProcessors.has(participantId)) return;
+    if (activeRewardProcessors.has(participantId)) {
+      // A second achievement may be unlocked while the first outbox pass is
+      // still running. Schedule another pass so its reward is not left behind.
+      rewardProcessRequested.add(participantId);
+      return;
+    }
     activeRewardProcessors.add(participantId);
     try {
       const currentId = await resolveParticipantId();
@@ -217,6 +223,9 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
       if (isRetryable(error)) scheduleRewardRetry(participantId);
     } finally {
       activeRewardProcessors.delete(participantId);
+      if (rewardProcessRequested.delete(participantId)) {
+        void processPendingRewards(participantId);
+      }
     }
   }
 
