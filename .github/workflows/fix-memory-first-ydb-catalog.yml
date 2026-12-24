@@ -85,9 +85,6 @@ jobs:
             echo "::error::Preconditions did not match the audited empty-history state and legacy criteria. Refusing to update."
             exit 1
           fi
-            echo "::error::Preconditions did not match the audited empty-history state and legacy criteria. Refusing to update."
-            exit 1
-          fi
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
             --query 'UPDATE achievements SET criteria = "{\"event\":\"memory_completed\",\"rewards\":[5],\"thresholds\":[1]}" WHERE code = "memory_first" AND criteria = "{\"event\":\"memory_completed\",\"rewards\":[5,5,10,15],\"thresholds\":[1,10,25,50]}";'
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty \
