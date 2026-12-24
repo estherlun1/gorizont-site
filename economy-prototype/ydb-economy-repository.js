@@ -381,7 +381,8 @@ export function createYdbEconomyRepository(sql) {
         const access = firstRow(await tx`
           SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
         `);
-        const mode = asText(access?.mode) ?? "open_all";
+        const storedMode = asText(access?.mode) ?? "open_all";
+        const mode = storedMode === "winter_test" ? "open_all" : storedMode;
         const privileged = staff?.is_active === true && ["admin", "creator"].includes(asText(staff.role));
         assertParticipantGameAccess(mode, asText(participant.access_role), privileged);
         const accessContext = { walletType: resolveWalletType(mode) };
