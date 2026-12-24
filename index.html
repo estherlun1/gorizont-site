@@ -3076,13 +3076,10 @@ render();
         </section>
       </details>
 
-      <nav class="profile-section-tabs" role="tablist" aria-label="Разделы профиля">
-        <button type="button" class="profile-section-tab" data-profile-tab="achievements" role="tab" aria-selected="false">🏅 <span>Достижения</span></button>
-        <button type="button" class="profile-section-tab" data-profile-tab="friends" role="tab" aria-selected="false">👥 <span>Друзья</span></button>
-        <button type="button" class="profile-section-tab active" data-profile-tab="balance" role="tab" aria-selected="true">⭐ <span>Баланс</span></button>
-      </nav>
+      <!-- Достижения и друзья временно скрыты до стабилизации YDB API. -->
+      <nav class="profile-section-tabs" role="tablist" aria-label="Разделы профиля" hidden></nav>
 
-      <section class="profile-tab-panel" data-profile-panel="achievements" role="tabpanel" hidden>
+      <section class="profile-tab-panel" data-profile-panel="achievements" role="tabpanel" hidden inert>
         <section id="gorizont-achievements">
           <h4>Мои достижения</h4>
           <p class="profile-panel-intro">Все награды, которые ты открыл в приключениях Горизонта.</p>
@@ -3090,7 +3087,7 @@ render();
         </section>
       </section>
 
-      <section class="profile-tab-panel" data-profile-panel="friends" role="tabpanel" hidden>
+      <section class="profile-tab-panel" data-profile-panel="friends" role="tabpanel" hidden inert>
         <section id="gorizont-friends">
           <h4>Друзья</h4>
           <p class="profile-panel-intro">Находи друзей по игровому нику и следи за их приключениями.</p>
@@ -3146,7 +3143,7 @@ render();
   </section>
 </div>
 <script type="module" src="auth-entry.js?v=20261224-email-reset-v4"></script>
-<script type="module" src="social-entry.js?v=20261224-own-achievements-scalar-v2"></script>
+<!-- social-entry.js временно отключён до исправления YDB social API. -->
 
 <script type="module" src="game-rewards-entry.js?v=20261223-yandex-rewards-v2"></script>
 <script type="module" src="achievement-tracker-entry.js?v=20261224-achievement-reward-outbox-v7"></script>
