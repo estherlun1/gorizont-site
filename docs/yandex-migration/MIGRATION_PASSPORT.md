@@ -409,3 +409,11 @@ Production и main не переключались.
 - закрыть end-to-end проверки оставшихся YDB бизнес-сценариев и производительности по текущим воспроизводимым дефектам;
 - финальная проверка отсутствия Supabase runtime-зависимостей, секретов в коде и чрезмерных IAM прав;
 - пользовательская приёмка тестовой ветки и отдельный cutover.
+
+### Дополнение: повторный dry-run и резервная копия (24.12.2026)
+
+- Cleanup dry-run run `51595796733` завершился **success**. Все пять identity/orphan/actor preflight gates прошли. Вне allowlist обнаружено: 4 accounts, 12 participant profiles, 10 staff profiles; 2 auth sessions, 7 identity keys, 34 game results, 2 unlocked achievements, 150 point transactions, 13 daily rewards, 2 achievement progress, 1 achievement event, 14 hint sessions, 18 hint uses, 23 stereogram answers, 62 idempotency rows, 12 daily reward claims, 1 achievement event key, 6 hint attempt states, 23 stereogram answer keys и 33 achievement reward outbox rows. Также 3 participant profiles не имеют игровых результатов. Все эти данные — только инвентаризация; DELETE не выполнялся.
+- Проверка nullable ownership references в 17 основных таблицах показала ноль строк с NULL-владельцем. Сохранённые глобальные данные в проверенных таблицах: 28 games, 43 achievements, 11 nickname blocklist entries, 3,239 auth rate-limit entries; 1 site access settings row. Значения catalog tables products/camp_sessions и site appearance settings — 0 на момент аудита.
+- Репозиторий GitHub `estherlun1/gorizont-site` имеет публичную видимость. Поэтому нельзя использовать GitHub Actions artifacts для хранения резервной копии с персональными/учётными данными. Доступные инструменты GitHub не дают права добавлять secrets или закрывать репозиторий. Резервный экспорт в Yandex Object Storage пока не настроен; подтверждённой резервной копии нет.
+- В cleanup workflow расширен dry-run inventory для support/social/notification/push таблиц и добавлен safety gate на NULL owner references. Новый run `51596611668` запущен автоматически и ожидает выполнения.
+- **Destructive cleanup запрещён до организации защищённого резервного экспорта** в приватное хранилище и проверки, что архив доступен для восстановления. Не сохранять дампы базы в публичный репозиторий или его незашифрованные artifacts.
