@@ -327,26 +327,36 @@ export function createYdbEconomyRepository(sql) {
       const participantId = requirePrincipal(principal);
       const now = new Date();
       return runSerializable(sql, async (tx) => {
+        // Reuse the existing composite-key idempotency table. The participant
+        // is part of the scope so identical browser keys cannot collide across users.
+        const eventScope = "achievement_event:" + String(participantId);
+        const priorResult = firstRow(await tx`
+          SELECT participant_id, result_payload
+          FROM operation_idempotency
+          WHERE scope = ${eventScope} AND idempotency_key = ${input.eventKey}
+          LIMIT 1
+        `);
+        if (priorResult) {
+          if (String(priorResult.participant_id) !== String(participantId)) {
+            const error = new Error("Idempotency key already used");
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          return {
+            ...(parsePayload(priorResult.result_payload) ?? { unlocked: [] }),
+            duplicate: true,
+          };
+        }
+
+        // Backward compatibility: events written before this replay payload
+        // mechanism only have the legacy key marker and cannot replay a result.
         const priorEvent = firstRow(await tx`
           SELECT event_type
           FROM achievement_event_keys
           WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
           LIMIT 1
         `);
-        if (priorEvent?.event_type) {
-          // A previous request may have committed the unlock while its HTTP
-          // response timed out. Replay the original unlock payload so the
-          // browser can still show the achievement notification.
-          const priorResult = firstRow(await tx`
-            SELECT result_payload FROM achievement_event_keys
-            WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
-            LIMIT 1
-          `);
-          return {
-            ...(parsePayload(priorResult?.result_payload) ?? { unlocked: [] }),
-            duplicate: true,
-          };
-        }
+        if (priorEvent?.event_type) return { unlocked: [], duplicate: true };
 
         // Keep these lookups scalar and index-friendly. YDB's JOIN projection
         // previously returned an incomplete participant context for this path.
@@ -406,8 +416,8 @@ export function createYdbEconomyRepository(sql) {
 
         await tx`
           INSERT INTO achievement_event_keys
-            (participant_id, event_key, event_type, result_payload, created_at)
-          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${"{}"}, ${now})
+            (participant_id, event_key, event_type, created_at)
+          VALUES (${participantId}, ${input.eventKey}, ${input.event}, ${now})
         `;
         await tx`
           INSERT INTO achievement_events (id, participant_id, event_type, event_key, payload, created_at)
@@ -485,9 +495,11 @@ export function createYdbEconomyRepository(sql) {
         // response is lost after commit, an idempotent retry can replay the
         // notification instead of silently returning an empty duplicate.
         await tx`
-          UPDATE achievement_event_keys
-          SET result_payload = ${JSON.stringify({ unlocked })}
-          WHERE participant_id = ${participantId} AND event_key = ${input.eventKey}
+          INSERT INTO operation_idempotency
+            (scope, idempotency_key, participant_id, operation_type, result_payload, created_at)
+          VALUES
+            (${eventScope}, ${input.eventKey}, ${participantId},
+             ${"achievement_event"}, ${JSON.stringify({ unlocked })}, ${now})
         `;
         return { unlocked, duplicate: false };
       });
