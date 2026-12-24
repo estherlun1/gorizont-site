@@ -58,7 +58,8 @@ async function getParticipantAccess(tx, participantId) {
   const access = firstRow(await tx`
     SELECT mode FROM site_access_settings WHERE id = ${true} LIMIT 1
   `);
-  const mode = asText(access?.mode) ?? "open_all";
+  const storedMode = asText(access?.mode) ?? "open_all";
+  const mode = storedMode === "winter_test" ? "open_all" : storedMode;
   const staff = firstRow(await tx`
     SELECT role, is_active FROM staff_profiles WHERE user_id = ${participantId} LIMIT 1
   `);
@@ -580,7 +581,7 @@ export function createYdbEconomyRepository(sql) {
         const staffRole = privileged.get(id) ?? null;
         return {
           id, full_name: asText(row.full_name), nickname: asText(row.nickname), username: asText(row.username), email: asText(row.email) || "",
-          status: asText(row.status), access_role: staffRole ?? asText(row.access_role) ?? "participant",
+          status: asText(row.status), access_role: staffRole ?? (asText(row.access_role) === "winter_test" ? "participant" : asText(row.access_role)) ?? "participant",
           must_change_password: row.must_change_password,
           temporary_password_expires_at: row.temporary_password_expires_at,
           is_admin: Boolean(staffRole), staff_role: staffRole,
@@ -666,7 +667,7 @@ export function createYdbEconomyRepository(sql) {
       const setting = firstRow(await sql`
         SELECT mode, updated_at, updated_by FROM site_access_settings WHERE id = ${true} LIMIT 1
       `);
-      return { success: true, mode: asText(setting?.mode) ?? "open_all",
+      return { success: true, mode: asText(setting?.mode) === "winter_test" ? "open_all" : asText(setting?.mode) ?? "open_all",
         updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
     },
 
