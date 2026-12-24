@@ -313,8 +313,15 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
     try {
       participantId = await resolveParticipantId();
     } catch (error) {
-      showNotice("Не удалось проверить вход. Войди в аккаунт и повтори действие после восстановления связи.");
-      return { error: String(error?.message || error), pending: false };
+      // A transient /auth/me failure must not discard a game event for a user
+      // who has already authenticated in this tab. Queue it under the known
+      // account ID; flush() still verifies the live session before any write.
+      participantId = currentParticipantId(api.getCurrentUser?.()) || storedParticipantId();
+      if (!participantId) {
+        showNotice("Не удалось проверить вход. Войди в аккаунт и повтори действие после восстановления связи.");
+        return { error: String(error?.message || error), pending: false };
+      }
+      showNotice("Действие сохранено. Достижение проверится автоматически, когда связь с аккаунтом восстановится.", "success");
     }
     if (!participantId) {
       showNotice("Чтобы сохранить достижение, сначала войди в аккаунт участника.");
