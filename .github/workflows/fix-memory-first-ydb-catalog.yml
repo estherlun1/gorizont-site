@@ -1,6 +1,11 @@
 name: Fix one-time memory achievement in YDB
 
 on:
+  push:
+    branches:
+      - test/yandex-full-site
+    paths:
+      - ".github/workflows/fix-memory-first-ydb-catalog.yml"
   workflow_dispatch:
     inputs:
       apply:
