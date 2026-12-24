@@ -80,9 +80,17 @@ import { api } from "./api-client.js";
     document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
     overlay.querySelector("#gn-settings").addEventListener("click", showSettings);
     overlay.querySelector("#gn-read-all").addEventListener("click", markAllRead);
+    // Notifications belong only in the site's navigation. Never fall back
+    // to a floating body-level button on standalone game/content pages.
     const menuLinks = document.querySelector("#menu .menu-links");
-    if (menuLinks) menuLinks.appendChild(launch);
-    else document.body.appendChild(launch);
+    if (!menuLinks) {
+      launch.remove();
+      overlay.remove();
+      style.remove();
+      launch = overlay = content = count = style = null;
+      return;
+    }
+    menuLinks.appendChild(launch);
     launch.hidden = false;
     mounted = true;
   }
