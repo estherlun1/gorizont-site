@@ -167,6 +167,7 @@ jobs:
           grant_table "$app_subject" participants read write
           grant_table "$app_subject" staff_profiles read
           grant_table "$app_subject" site_access_settings read write
+          grant_table "$app_subject" site_appearance_settings read write
           grant_table "$app_subject" developer_requests read write
           grant_table "$app_subject" developer_request_replies read write
           grant_table "$app_subject" friend_requests read write
