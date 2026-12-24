@@ -40,3 +40,12 @@ test("notification links are restricted to the same origin before navigation", a
   assert.match(source, /new URL\(item\.link, document\.baseURI\)/);
   assert.match(source, /target\.origin === window\.location\.origin \? target\.href : "\/"/);
 });
+
+
+test("notification launcher is never appended as a floating body-level button", async () => {
+  const source = await readFile(new URL("./notifications-yandex.js", import.meta.url), "utf8");
+  assert.match(source, /const menuLinks = document\.querySelector\("#menu \.menu-links"\)/);
+  assert.match(source, /if \(!menuLinks\)\s*\{[\s\S]*?launch\.remove\(\)[\s\S]*?return;/);
+  assert.match(source, /menuLinks\.appendChild\(launch\)/);
+  assert.doesNotMatch(source, /else\s+document\.body\.appendChild\(launch\)/);
+});
