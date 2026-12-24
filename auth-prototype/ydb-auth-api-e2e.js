@@ -140,6 +140,7 @@ async function cleanupSyntheticAccount(accountId) {
 
   // Achievement E2E events use participant-scoped rows and must be removed
   // with the synthetic account; never leave progress or unlock fixtures behind.
+  await sql`DELETE FROM achievement_reward_outbox WHERE participant_id = ${id}`;
   await sql`DELETE FROM participant_achievements WHERE participant_id = ${id}`;
   await sql`DELETE FROM achievement_progress WHERE participant_id = ${id}`;
   await sql`DELETE FROM achievement_events WHERE participant_id = ${id}`;
