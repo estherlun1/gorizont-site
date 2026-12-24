@@ -12,6 +12,7 @@ import {
   requestParticipantPasswordReset,
   createParticipantPasswordResetLink,
   completeParticipantPasswordReset,
+  adminUpdateParticipantEmail,
 } from "./password-reset-core.js";
 import { hashOpaqueToken } from "./auth-core.js";
 import { buildOwnProfilePatch } from "./profile-core.js";
@@ -47,6 +48,7 @@ const ROUTE_METHODS = new Map([
   ["/auth/password-reset-requests", ["POST"]],
   ["/auth/password-reset/complete", ["POST"]],
   ["/auth/admin/password-reset-link", ["POST"]],
+  ["/auth/admin/update-participant-email", ["POST"]],
   ["/auth/admin/password-reset-requests", ["GET", "POST"]],
   ["/auth/update-nickname", ["POST"]],
   ["/auth/admin/update-participant-nickname", ["POST"]],
@@ -98,6 +100,7 @@ export const AUTH_ROUTE_ALLOWLIST = Object.freeze([
   "/auth/password-reset-requests",
   "/auth/password-reset/complete",
   "/auth/admin/password-reset-link",
+  "/auth/admin/update-participant-email",
   "/auth/admin/password-reset-requests",
   "/auth/update-nickname",
   "/auth/admin/update-participant-nickname",
@@ -499,6 +502,11 @@ export function createAuthHttpHandler(repository, options = {}) {
         const identity = await verifyRequestCsrf(event, repository, csrfSecret);
         await enforceRateLimit("adminReset", { userId: identity.user_id });
         return response(200, await createParticipantPasswordResetLink(body, repository, identity.user_id), origin, allowedOrigins);
+      }
+      if (path === "/auth/admin/update-participant-email") {
+        const identity = await verifyRequestCsrf(event, repository, csrfSecret);
+        await enforceRateLimit("adminReset", { userId: identity.user_id });
+        return response(200, await adminUpdateParticipantEmail(body, repository, identity.user_id), origin, allowedOrigins);
       }
       if (path === "/auth/admin/password-reset-requests" && method === "GET") {
         const identity = await cookieIdentity(event, repository);
