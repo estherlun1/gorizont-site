@@ -144,20 +144,13 @@ test("achievement events retry the same idempotency key and survive a temporary 
     "backpack_forbidden_attempt",
     "stable-secret-event-key-0001",
   );
-  assert.equal(first.pending, false);
-  assert.equal(first.error, "temporary YDB overload");
-  assert.equal(calls.length, 0);
-  assert.equal(localStorage.getItem("gorizont-yandex-achievement-queue-v1"), null);
-
-  // Once /auth/me confirms the session, a later temporary write outage may
-  // safely be queued under that verified participant.
-  failuresRemaining = 6;
-  const recovered = await window.GorizontAchievements.track(
-    "backpack_forbidden_attempt",
-    "stable-secret-event-key-0001",
-  );
-  assert.equal(recovered.pending, true);
+  // A transient /auth/me failure must not discard the event when the
+  // tab has a previously known participant ID. The queue is account-scoped,
+  // and the live session is revalidated before every write.
+  assert.equal(first.pending, true);
   assert.equal(calls.length, 6);
+  assert.ok(localStorage.getItem("gorizont-yandex-achievement-queue-v1"));
+
   await new Promise(resolve => setImmediate(resolve));
   failuresRemaining = 0;
   const completed = await window.GorizontAchievements.track(
