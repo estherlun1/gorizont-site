@@ -62,15 +62,25 @@ export async function registerParticipant(input, repository, now = new Date()) {
   const id = (await import("node:crypto")).randomUUID();
   const passwordHash = await bcrypt.hash(data.password, 12);
   trace("password-hash-created");
-  await repository.createParticipantAccount({
-    user_id: id, username: data.username, password_hash: passwordHash,
-    password_hash_scheme: "bcrypt", auth_state: "active",
-    must_reset_password: false, created_at: now.toISOString(),
-    password_changed_at: now.toISOString(), full_name: data.full_name,
-    email: data.email, nickname: data.nickname, status: "active", must_change_password: false,
-    temporary_password_expires_at: null, temporary_password_claimed_at: null,
-    avatar_config: "{}", access_role: "participant",
-  });
+  try {
+    await repository.createParticipantAccount({
+      user_id: id, username: data.username, password_hash: passwordHash,
+      password_hash_scheme: "bcrypt", auth_state: "active",
+      must_reset_password: false, created_at: now.toISOString(),
+      password_changed_at: now.toISOString(), full_name: data.full_name,
+      email: data.email, nickname: data.nickname, status: "active", must_change_password: false,
+      temporary_password_expires_at: null, temporary_password_claimed_at: null,
+      avatar_config: "{}", access_role: "participant",
+    });
+  } catch (error) {
+    // The preflight lookup improves the normal error message; only the atomic
+    // identity-key reservation can decide a concurrent race safely.
+    if (typeof repository.isRegistrationConflictError === "function" &&
+        repository.isRegistrationConflictError(error)) {
+      throw Object.assign(new Error("Логин или никнейм уже используются."), { statusCode: 409, cause: error });
+    }
+    throw error;
+  }
   trace("account-transaction-committed");
   return { success: true, message: "Аккаунт успешно создан!", participant: {
     id, full_name: data.full_name, nickname: data.nickname, username: data.username, email: data.email,
