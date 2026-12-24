@@ -379,17 +379,15 @@ test("achievement event does not retry permanent YDB schema errors", async () =>
 
 test("duplicate achievement event replays the persisted unlock payload after a lost HTTP response", async () => {
   const mock = createMockSql(queryText => {
-    if (queryText.includes("FROM achievement_event_keys") && queryText.includes("result_payload")) {
+    if (queryText.includes("FROM operation_idempotency")) {
       return result([{
+        participant_id: PARTICIPANT_ID,
         result_payload: JSON.stringify({ unlocked: [{
           code: "backpack_first", name: "Первый поход",
           icon_path: "assets/achievements/first-expedition.png",
           reward_points: 5, level: 1,
         }] }),
       }]);
-    }
-    if (queryText.includes("FROM achievement_event_keys")) {
-      return result([{ event_type: "backpack_completed" }]);
     }
     return result();
   });
@@ -401,7 +399,24 @@ test("duplicate achievement event replays the persisted unlock payload after a l
   assert.equal(response.duplicate, true);
   assert.equal(response.unlocked.length, 1);
   assert.equal(response.unlocked[0].code, "backpack_first");
-  assert.ok(mock.calls.some(call => call.queryText.includes("FROM achievement_event_keys") && call.queryText.includes("result_payload")));
+  assert.ok(mock.calls.some(call => call.queryText.includes("FROM operation_idempotency")));
   assert.equal(mock.calls.some(call => call.queryText.includes("FROM participants")), false,
     "a duplicate retry should replay the saved result without rerunning achievement evaluation");
+});
+
+test("legacy achievement event keys remain duplicate-safe without the replay column", async () => {
+  const mock = createMockSql(queryText => {
+    if (queryText.includes("FROM operation_idempotency")) return result();
+    if (queryText.includes("FROM achievement_event_keys")) {
+      return result([{ event_type: "backpack_completed" }]);
+    }
+    return result();
+  });
+  const repository = createYdbEconomyRepository(mock.sql);
+  const response = await repository.recordAchievementEvent(
+    { event: "backpack_completed", eventKey: "legacy-event-key" },
+    { userId: PARTICIPANT_ID },
+  );
+  assert.deepEqual(response, { unlocked: [], duplicate: true });
+  assert.equal(mock.calls.some(call => call.queryText.includes("INSERT INTO achievement_event_keys")), false);
 });
