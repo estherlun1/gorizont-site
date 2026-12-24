@@ -773,7 +773,7 @@ export function createYdbEconomyRepository(sql) {
       ]);
       let balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
-        if (asText(row.wallet_type) !== "winter_test") balance += Number(row.balance ?? 0);
+        balance += Number(row.balance ?? 0);
       }
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
@@ -950,7 +950,7 @@ export function createYdbEconomyRepository(sql) {
       }
       let balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
-        if (asText(row.wallet_type) !== "winter_test") balance += Number(row.balance ?? 0);
+        balance += Number(row.balance ?? 0);
       }
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
