@@ -286,6 +286,7 @@ async function cookieIdentity(event, repository, { allowRefresh = false } = {}) 
   throw httpError("Требуется авторизация.", 401);
 }
 
+// Active refresh-cookie fallback is safe here because the CSRF token is bound to the resolved session.
 async function verifyRequestCsrf(event, repository, secret, { allowRefresh = true } = {}) {
   requireCsrfSecret(secret);
   const identity = await cookieIdentity(event, repository, { allowRefresh });
