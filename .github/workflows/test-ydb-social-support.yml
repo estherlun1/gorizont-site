@@ -8,6 +8,7 @@ on:
     paths:
       - "auth-prototype/ydb-social-support-integration.js"
       - "auth-prototype/ydb-social-repository.js"
+      - "auth-prototype/ydb-social-repository.test.js"
       - "auth-prototype/ydb-support-repository.js"
       - "auth-prototype/ydb-support-repository.test.js"
       - "auth-prototype/ydb-notifications-repository.js"
@@ -164,6 +165,9 @@ jobs:
           [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI executable was not found."; exit 1; }
           YDB_ENDPOINT="$ENDPOINT" YDB_DATABASE_PATH="$DB_PATH" YDB_BIN="$YDB_BIN" \
             bash "$GITHUB_WORKSPACE/scripts/apply-ydb-test-indexes.sh"
+      - name: Run YDB social repository unit tests
+        run: node --test ydb-social-repository.test.js
+
       - name: Check focused integration script syntax
         run: node --check ydb-social-support-integration.js
 
