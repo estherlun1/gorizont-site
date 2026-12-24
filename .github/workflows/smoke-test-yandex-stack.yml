@@ -37,7 +37,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: test/yandex-full-site
 
       - name: Validate isolated test target and allowed Origin
         shell: bash
