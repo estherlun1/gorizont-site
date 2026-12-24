@@ -209,7 +209,7 @@ export function createYdbAuthRepository(sql) {
     },
 
     async findRegistrationConflicts(username, normalizedNickname, email = "") {
-      // Both uniqueness checks are key lookups and can share one database round trip.
+      // Login, nickname and email reservations are resolved together.
       const [loginResult, nicknameResult, emailResult] = await Promise.all([
         sql`
           SELECT user_id FROM auth_identity_keys
@@ -736,24 +736,24 @@ export function createYdbAuthRepository(sql) {
       return sql.begin(
         { isolation: "serializableReadWrite", idempotent: true },
         async (tx) => {
-          const staff = firstRow(await tx\`
-            SELECT role, is_active FROM staff_profiles WHERE user_id = \${adminId} LIMIT 1
-          \`);
+          const staff = firstRow(await tx`
+            SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1
+          `);
           if (!staff || staff.is_active !== true || !["admin", "creator"].includes(textValue(staff.role))) {
             throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
           }
-          const participant = firstRow(await tx\`
-            SELECT id, username, email, status FROM participants WHERE id = \${participantId} LIMIT 1
-          \`);
+          const participant = firstRow(await tx`
+            SELECT id, username, email, status FROM participants WHERE id = ${participantId} LIMIT 1
+          `);
           const email = textValue(participant?.email) ?? "";
           if (!participant || textValue(participant.status) !== "active" || !email) {
             throw Object.assign(new Error("У участника не указан адрес электронной почты."), { statusCode: 409 });
           }
-          await tx\`DELETE FROM participant_password_reset_tokens WHERE participant_id = \${participantId}\`;
-          await tx\`
+          await tx`DELETE FROM participant_password_reset_tokens WHERE participant_id = ${participantId}`;
+          await tx`
             INSERT INTO participant_password_reset_tokens (participant_id, token_hash, created_at)
-            VALUES (\${participantId}, \${input.token_hash}, \${now})
-          \`;
+            VALUES (${participantId}, ${input.token_hash}, ${now})
+          `;
           return { username: textValue(participant.username), email };
         },
       );
@@ -765,35 +765,35 @@ export function createYdbAuthRepository(sql) {
       return sql.begin(
         { isolation: "serializableReadWrite", idempotent: true },
         async (tx) => {
-          const token = firstRow(await tx\`
+          const token = firstRow(await tx`
             SELECT participant_id FROM participant_password_reset_tokens
-            WHERE token_hash = \${input.token_hash} LIMIT 1
-          \`);
+            WHERE token_hash = ${input.token_hash} LIMIT 1
+          `);
           if (!token) return false;
           const participantId = new Uuid(uuidValue(token.participant_id));
-          const participant = firstRow(await tx\`
-            SELECT status FROM participants WHERE id = \${participantId} LIMIT 1
-          \`);
-          const account = firstRow(await tx\`
-            SELECT user_id FROM accounts WHERE user_id = \${participantId} LIMIT 1
-          \`);
+          const participant = firstRow(await tx`
+            SELECT status FROM participants WHERE id = ${participantId} LIMIT 1
+          `);
+          const account = firstRow(await tx`
+            SELECT user_id FROM accounts WHERE user_id = ${participantId} LIMIT 1
+          `);
           if (!participant || textValue(participant.status) !== "active" || !account) return false;
-          await tx\`
-            UPDATE accounts SET password_hash = \${passwordHash},
-              password_hash_scheme = \${"bcrypt"}, must_reset_password = \${false},
-              password_changed_at = \${now}
-            WHERE user_id = \${participantId}
-          \`;
-          await tx\`
-            UPDATE participants SET must_change_password = \${false},
+          await tx`
+            UPDATE accounts SET password_hash = ${passwordHash},
+              password_hash_scheme = ${"bcrypt"}, must_reset_password = ${false},
+              password_changed_at = ${now}
+            WHERE user_id = ${participantId}
+          `;
+          await tx`
+            UPDATE participants SET must_change_password = ${false},
               temporary_password_expires_at = NULL, temporary_password_claimed_at = NULL
-            WHERE id = \${participantId}
-          \`;
-          await tx\`
-            UPDATE auth_sessions SET revoked_at = \${now}
-            WHERE user_id = \${participantId} AND revoked_at IS NULL
-          \`;
-          await tx\`DELETE FROM participant_password_reset_tokens WHERE participant_id = \${participantId}\`;
+            WHERE id = ${participantId}
+          `;
+          await tx`
+            UPDATE auth_sessions SET revoked_at = ${now}
+            WHERE user_id = ${participantId} AND revoked_at IS NULL
+          `;
+          await tx`DELETE FROM participant_password_reset_tokens WHERE participant_id = ${participantId}`;
           return true;
         },
       );
