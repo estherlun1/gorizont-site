@@ -240,6 +240,10 @@ import { api } from "./api-client.js";
             toast(item);
             window.dispatchEvent(new CustomEvent("gorizont:achievement-unlocked", { detail: item }));
           });
+          // Refresh the profile even for an idempotent replay: the original
+          // request may have committed while its response was lost. A retry can
+          // return duplicate=true with no toast payload, but the card is in YDB.
+          window.dispatchEvent(new CustomEvent("gorizont:achievements-updated"));
           if (unlocked.length) {
             window.dispatchEvent(new CustomEvent("gorizont:points-updated"));
           }
