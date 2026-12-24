@@ -8,6 +8,7 @@ function textValue(value) {
   return value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value);
 }
 function uuidValue(value) { return value == null ? null : String(value); }
+// Parent recovery email is intentionally non-unique across participant accounts.
 function passwordHashBytes(value) {
   return value == null ? null : Buffer.from(String(value), "utf8");
 }
