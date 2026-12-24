@@ -74,74 +74,45 @@ test("Yandex selection persists to same-tab pages after query parameters disappe
   assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
 });
 
-test("Yandex preview without a Gateway fails closed and never chooses the website origin", () => {
-  const storage = fakeStorage();
-  const target = {};
-  const result = initializeYandexApiConfig({
-    locationLike: { origin: PAGE, search: "?auth_backend=yandex" },
-    storage,
-    target,
-  });
-  assert.equal(result.preview, true);
-  assert.equal(result.baseUrl, null);
-  assert.match(result.error, /API ещё не настроен/);
-  assert.equal(target.GORIZONT_API_BASE_URL, undefined);
+test("the application always uses Yandex regardless of URL backend parameters", () => {
+  for (const search of ["", "?auth_backend=supabase", "?auth_backend=yandex", "?auth_backend=supabase&api_base=https://evil.example/api/v1"]) {
+    const storage = fakeStorage({ "gorizont-auth-backend": "supabase", "gorizont-api-base": "https://old.example/api/v1" });
+    const target = {};
+    const result = initializeYandexApiConfig({
+      locationLike: { origin: PAGE, search },
+      storage,
+      target,
+    });
+    assert.equal(result.baseUrl, "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1");
+    assert.equal(target.GORIZONT_API_BASE_URL, result.baseUrl);
+    assert.equal(storage.getItem("gorizont-auth-backend"), "yandex");
+    assert.equal(storage.getItem("gorizont-api-base"), result.baseUrl);
+  }
 });
 
-test("Supabase URL selection cannot switch the site away from the Yandex backend", () => {
-  const storage = createStorage({
-    "gorizont-auth-backend": "yandex",
-    "gorizont-api-base": GATEWAY,
-  });
+test("the Yandex backend initializes when session storage is unavailable", () => {
   const target = {};
   const result = initializeYandexApiConfig({
     locationLike: { origin: PAGE, search: "?auth_backend=supabase" },
-    storage,
-    target,
-  });
-  assert.equal(result.baseUrl, GATEWAY);
-  assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
-  assert.equal(storage.getItem("gorizont-auth-backend"), "yandex");
-});
-test("Yandex preview still initializes when session storage is unavailable", () => {
-  const target = {};
-  const result = initializeYandexApiConfig({
-    locationLike: {
-      origin: PAGE,
-      search: "?auth_backend=yandex&api_base=" + encodeURIComponent(GATEWAY),
-    },
     storage: null,
     target,
   });
-  assert.equal(result.preview, true);
-  assert.equal(result.baseUrl, GATEWAY);
-  assert.equal(target.GORIZONT_API_BASE_URL, GATEWAY);
+  assert.equal(result.baseUrl, "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1");
+  assert.equal(target.GORIZONT_API_BASE_URL, result.baseUrl);
 });
 
-test("Yandex preview tolerates storage methods that throw", () => {
+test("the Yandex backend initializes when storage methods throw", () => {
   const brokenStorage = {
     getItem() { throw new Error("storage blocked"); },
     setItem() { throw new Error("storage blocked"); },
     removeItem() { throw new Error("storage blocked"); },
   };
-  const target = { GORIZONT_YANDEX_TEST_MODE: true };
+  const target = {};
   const result = initializeYandexApiConfig({
     locationLike: { origin: PAGE, search: "" },
     storage: brokenStorage,
     target,
   });
-  assert.equal(result.preview, true);
   assert.equal(result.baseUrl, "https://d5d8v399dneu5gjjrm0o.pzzsjmlr.apigw.yandexcloud.net/api/v1");
   assert.equal(target.GORIZONT_API_BASE_URL, result.baseUrl);
-});
-
-test("remembered Yandex preview can use global API config if storage is blocked", () => {
-  const target = { GORIZONT_API_BASE_URL: GATEWAY };
-  const result = initializeYandexApiConfig({
-    locationLike: { origin: PAGE, search: "?auth_backend=yandex" },
-    storage: null,
-    target,
-  });
-  assert.equal(result.preview, true);
-  assert.equal(result.baseUrl, GATEWAY);
 });
