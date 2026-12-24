@@ -84,10 +84,11 @@ jobs:
           fi
           export IAM_TOKEN="$YC_IAM_TOKEN"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme ls > "$RUNNER_TEMP/ydb-scheme.txt"
+          export YDB_SCHEME_FILE="$RUNNER_TEMP/ydb-scheme.txt"
           python3 - <<'PY'
-          import re
+          import os, re
           from pathlib import Path
-          listing = Path("'"$RUNNER_TEMP"'/ydb-scheme.txt").read_text()
+          listing = Path(os.environ["YDB_SCHEME_FILE"]).read_text()
           names = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", listing))
           required = {
               "accounts", "participants", "staff_profiles", "auth_sessions",
