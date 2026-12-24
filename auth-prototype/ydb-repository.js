@@ -415,11 +415,11 @@ export function createYdbAuthRepository(sql) {
         `;
         await tx`
           INSERT INTO participants
-            (id, full_name, nickname, username, status, created_at,
+            (id, full_name, nickname, username, email, status, created_at,
              must_change_password, temporary_password_expires_at,
              temporary_password_claimed_at, avatar_url, avatar_config, access_role)
           VALUES
-            (${userId}, ${data.full_name}, ${data.nickname}, ${data.username}, ${data.status},
+            (${userId}, ${data.full_name}, ${data.nickname}, ${data.username}, ${data.email}, ${data.status},
              ${now}, ${data.must_change_password}, NULL, NULL, NULL,
              ${data.avatar_config}, ${data.access_role})
         `;
