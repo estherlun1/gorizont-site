@@ -8,7 +8,8 @@
   const tracks = [
     {id:'night', name:'Ночной лес', desc:'Mysterious and Relaxing Nighttime Forest Soundscape', src:assetUrl('desifreemusic-mysterious-and-relaxing-nighttime-forest-soundscape-377061.mp3')},
     {id:'mist', name:'Лесной туман', desc:'Forest Mist Ambience', src:assetUrl('desifreemusic-forest-mist-ambience-dreamy-nature-pad-music-477513.mp3')},
-    {id:'whispers', name:'Шёпот леса', desc:'Forest Whispers', src:assetUrl('natureseye-forest-whispers-16466.mp3')}
+    {id:'whispers', name:'Шёпот леса', desc:'Forest Whispers', src:assetUrl('natureseye-forest-whispers-16466.mp3')},
+    {id:'horizont', name:'Горизонт', desc:'Гимн лагеря «Горизонт»', src:assetUrl('horizont.mp3')}
   ];
   const store = {
     get(k,d){try{return localStorage.getItem('horizon-audio-'+k)??d}catch{return d}},
