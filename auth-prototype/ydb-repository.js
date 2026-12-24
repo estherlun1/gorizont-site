@@ -386,6 +386,14 @@ export function createYdbAuthRepository(sql) {
       const result = await sql`SELECT term FROM nickname_blocklist`;
       return (result?.[0] ?? []).map(row => textValue(row.term));
     },
+    isRegistrationConflictError(error) {
+      const parts = [
+        error?.message, error?.code, error?.status,
+        error?.cause?.message, error?.cause?.code,
+        error?.issues?.map?.(item => item?.message).join(" "),
+      ].filter(Boolean).join(" ");
+      return /ALREADY_EXISTS|PRECONDITION_FAILED|unique|duplicate|already exists|already present|primary key|key.*exist/i.test(parts);
+    },
     async createParticipantAccount(data) {
       const userId = new Uuid(data.user_id);
       const now = new Date(data.created_at);
