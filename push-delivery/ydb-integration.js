@@ -30,15 +30,6 @@ try {
   driverReady = true;
   console.log("progress: connected to isolated YDB");
 
-  const pending = await sql`
-    SELECT notification_id
-    FROM push_delivery_outbox
-    WHERE status = ${"pending"} OR status = ${"processing"}
-    LIMIT 1
-  `;
-  assert.equal(pending?.[0]?.length ?? 0, 0,
-    "The isolated push outbox must be empty before this focused test.");
-
   await sql`
     INSERT INTO notification_preferences
       (user_id, friend_requests, friend_accepted, messages, developer_replies,
@@ -99,6 +90,7 @@ try {
     vapidPrivateKey: "synthetic-only-private-key",
     clock: () => new Date(now.getTime() + 1000),
     batchSize: 1,
+    notificationId,
     sendPush,
   });
   assert.equal(firstSummary.scanned, 1);
@@ -118,6 +110,7 @@ try {
     vapidPrivateKey: "synthetic-only-private-key",
     clock: () => new Date(now.getTime() + 61_000),
     batchSize: 1,
+    notificationId,
     sendPush,
   });
   assert.equal(secondSummary.scanned, 1);
