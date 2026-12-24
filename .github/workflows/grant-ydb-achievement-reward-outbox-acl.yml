@@ -1,5 +1,7 @@
 name: Grant App runtime access to achievement reward outbox
 
+# User-approved execution marker: [apply-ydb-outbox-acl]
+
 on:
   push:
     branches:
