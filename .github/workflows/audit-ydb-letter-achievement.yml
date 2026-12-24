@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gorizont-test-ydb-exclusive
+  group: ydb-letter-achievement-readonly
   cancel-in-progress: false
 
 jobs:
