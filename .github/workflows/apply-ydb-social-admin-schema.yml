@@ -3,9 +3,10 @@ name: Apply YDB social and admin schema
 on:
   push:
     branches:
-      - feat/yandex-serverless-migration
+      - test/yandex-full-site
     paths:
       - ".github/workflows/apply-ydb-social-admin-schema.yml"
+      - "database/ydb/schema/003_social_admin_notifications.yql"
   workflow_dispatch:
 
 permissions:
@@ -28,7 +29,7 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: feat/yandex-serverless-migration
+          ref: test/yandex-full-site
 
       - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
         id: yandex-iam
@@ -87,9 +88,9 @@ jobs:
             table query execute --type scheme \
             --file database/ydb/schema/003_social_admin_notifications.yql
 
-          echo "Verifying all 15 tables"
+          echo "Verifying all 16 tables"
           ydb --endpoint "$ENDPOINT" --database "$DB_PATH" scheme ls
-          for table in friend_requests participant_friends nickname_blocklist nickname_moderation_log site_access_settings developer_requests developer_request_replies notification_preferences notifications push_subscriptions password_reset_requests activity_log game_hint_sessions game_hint_uses stereogram_answers; do
+          for table in friend_requests participant_friends nickname_blocklist nickname_moderation_log site_access_settings site_appearance_settings developer_requests developer_request_replies notification_preferences notifications push_subscriptions password_reset_requests activity_log game_hint_sessions game_hint_uses stereogram_answers; do
             echo "Checking $table"
             ydb --endpoint "$ENDPOINT" --database "$DB_PATH" \
               table query execute --type data --format pretty \
