@@ -51,7 +51,8 @@ test("Yandex auth UI uses Yandex endpoints for registration, login and password 
   }
   assert.match(ui, /api\.register\(/);
   assert.match(ui, /api\.login\(/);
-  assert.match(ui, /api\.changeTemporaryPassword\(/);\n  assert.match(ui, /одноразовую ссылку/);
+  assert.match(ui, /api\.changeTemporaryPassword\(/);
+  assert.match(ui, /одноразовую ссылку/);
   assert.match(ui, /gorizont:auth-changed/);
 });
 
