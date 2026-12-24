@@ -41,7 +41,7 @@ function resolveSessionStorage(candidate) {
 function requireConfiguredBase(base) {
   if (!base) {
     throw new Error(globalThis.GORIZONT_API_CONFIG_ERROR ||
-      "Yandex API Gateway ещё не настроен для этой preview-ссылки.");
+      "Не удалось подключиться к серверу. Попробуй обновить страницу позже.");
   }
 }
 function makeHttpError(status, payload) {
@@ -264,7 +264,7 @@ export function createApiClient({
         } else if (payload.must_change_password === true) {
           clearTestSession();
         } else {
-          throw new Error("Yandex test API не вернул данные сессии. Вход не завершён.");
+          throw new Error("Не удалось завершить вход. Попробуй ещё раз.");
         }
       }
       csrfToken = payload.csrf_token ?? null;
