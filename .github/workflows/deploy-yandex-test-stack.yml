@@ -306,7 +306,7 @@ jobs:
 
             if [[ "$label" == "Auth runtime" ]]; then
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
-                --query "SELECT COUNT(*) FROM accounts UNION ALL SELECT COUNT(*) FROM password_reset_requests UNION ALL SELECT COUNT(*) FROM auth_sessions;" >/dev/null
+                --query "SELECT COUNT(*) FROM accounts UNION ALL SELECT COUNT(*) FROM password_reset_requests UNION ALL SELECT COUNT(*) FROM auth_sessions UNION ALL SELECT COUNT(*) FROM participant_password_reset_tokens;" >/dev/null
               echo "AUTH_RUNTIME_TABLE_ACCESS_OK"
             else
               ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data \
