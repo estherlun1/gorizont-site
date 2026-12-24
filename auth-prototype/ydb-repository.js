@@ -781,6 +781,7 @@ export function createYdbAuthRepository(sql) {
         async (tx) => {
           const token = firstRow(await tx`
             SELECT participant_id FROM participant_password_reset_tokens
+            VIEW idx_participant_password_reset_token_hash
             WHERE token_hash = ${input.token_hash} LIMIT 1
           `);
           if (!token) return false;
