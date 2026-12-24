@@ -15,9 +15,13 @@ function queryLabel(strings) {
 }
 
 function traceSql(base, scope = "YDB") {
+  const timeoutMs = Math.max(20_000, Number(process.env.YDB_QUERY_TIMEOUT_MS) || 20_000);
   const traceQuery = (statement, label) => {
     if (!statement || typeof statement.timeout !== "function") return statement;
-    return statement.timeout(20_000).then(
+    // @ydbjs/query also emits an "error" event on timeout. Attach a listener so
+    // the handled promise rejection does not become an unhandled EventEmitter error.
+    statement.on?.("error", () => {});
+    return statement.timeout(timeoutMs).then(
       result => {
         console.log("progress: completed " + scope + " " + label);
         return result;
@@ -31,10 +35,18 @@ function traceSql(base, scope = "YDB") {
       },
     );
   };
+  const execute = (makeStatement, label, attempt = 0, allowRetry = true) =>
+    traceQuery(makeStatement(), label).catch(async error => {
+      const retryable = /^(SELECT|DELETE FROM)\\b/i.test(label) && /timeout/i.test(String(error?.message || error));
+      if (!allowRetry || !retryable || attempt >= 2) throw error;
+      console.warn("retrying idempotent YDB query:", scope, label, "attempt", attempt + 1);
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      return execute(makeStatement, label, attempt + 1, allowRetry);
+    });
   const traced = (strings, ...values) => {
     const label = queryLabel(strings);
     console.log("progress: " + scope + " " + label);
-    return traceQuery(base(strings, ...values), label);
+    return execute(() => base(strings, ...values), label);
   };
   traced.begin = (options, callback) => {
     console.log("progress: " + scope + " transaction begin");
