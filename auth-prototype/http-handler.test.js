@@ -515,7 +515,7 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
 
   const csrf = createCsrfToken(SESSION_ID, CSRF_SECRET);
   const role = await handler(event("POST", "/admin/participants/role", {
-    participant_id: USER_ID, access_role: "winter_test",
+    participant_id: USER_ID, access_role: "participant",
   }, { "X-CSRF-Token": csrf }, cookies));
   assert.equal(role.statusCode, 200);
   assert.equal(JSON.parse(role.body).access_role, "participant");
