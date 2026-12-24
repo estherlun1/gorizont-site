@@ -1,0 +1,185 @@
+name: Clean non-allowlisted YDB test accounts
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "false = dry-run only; true = execute deletion"
+        type: choice
+        required: true
+        default: "false"
+        options:
+          - "false"
+          - "true"
+      confirmation:
+        description: "For apply=true, enter DELETE_NON_ALLOWLIST_TEST_DATA"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ydb-account-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Dry-run or delete non-allowlisted test data in isolated YDB
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
+      YDB_NAME: gorizont-test
+      APPLY: ${{ inputs.apply }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Exchange GitHub OIDC token for Yandex Cloud IAM token
+        id: yandex-iam
+        uses: docker://ghcr.io/yc-actions/yc-iam-token-fed:1.0.0
+        with:
+          yc-sa-id: aje4mdjrgljil3vqn3p0
+
+      - name: Install Yandex Cloud CLI and YDB CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i "$RUNNER_TEMP/yc" -n
+          echo "$RUNNER_TEMP/yc/bin" >> "$GITHUB_PATH"
+          curl -sSL https://install.ydb.tech/cli | bash
+          YDB_BIN="$(command -v ydb || true)"
+          if [[ -z "$YDB_BIN" ]]; then
+            YDB_BIN="$(find "$HOME" "$RUNNER_TEMP" /usr/local/bin -type f -name ydb -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          [[ -n "$YDB_BIN" ]] || { echo "::error::YDB CLI not found"; exit 1; }
+          echo "$(dirname "$YDB_BIN")" >> "$GITHUB_PATH"
+          "$YDB_BIN" --help >/dev/null
+
+      - name: Preflight, dry-run report, and optional cleanup
+        shell: bash
+        env:
+          YC_IAM_TOKEN: ${{ steps.yandex-iam.outputs.token }}
+        run: |
+          set -euo pipefail
+          [[ -n "${YC_IAM_TOKEN:-}" ]] || { echo "::error::Yandex IAM token missing"; exit 1; }
+          echo "::add-mask::$YC_IAM_TOKEN"
+          export IAM_TOKEN="$YC_IAM_TOKEN"
+          yc --token "$YC_IAM_TOKEN" --folder-id "$YC_FOLDER_ID" ydb database get "$YDB_NAME" --format json > "$RUNNER_TEMP/ydb.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/ydb.json")"
+          [[ "$STATUS" == "RUNNING" ]] || { echo "::error::YDB is not RUNNING"; exit 1; }
+          ENDPOINT="$(jq -r '.endpoint | split("?")[0] | sub("/+$"; "")' "$RUNNER_TEMP/ydb.json")"
+          DB_PATH="$(jq -r '.endpoint | capture("database=(?<path>[^&]+)").path' "$RUNNER_TEMP/ydb.json")"
+          YDB=(ydb --endpoint "$ENDPOINT" --database "$DB_PATH" table query execute --type data --format pretty)
+
+          KEEP_UUIDS='CAST("172e0488-6291-4bfc-b7b6-1da21bc9e594" AS Uuid), CAST("7de66a2e-43aa-4c99-8649-cd0ddeab4356" AS Uuid), CAST("0f3f4274-5840-4708-bfbd-49b869a67748" AS Uuid)'
+          KEEP_USERS="SELECT user_id FROM accounts WHERE user_id IN ($KEEP_UUIDS)"
+          KEEP_PARTICIPANTS="SELECT id FROM participants WHERE id IN ($KEEP_UUIDS)"
+
+          run_query() {
+            local label="$1"
+            local query="$2"
+            printf '\n### %s\n' "$label"
+            "${YDB[@]}" --query "$query"
+          }
+
+          echo "Database: $YDB_NAME"
+          echo "Mode requested: $APPLY"
+          echo "Allowlist: three stable UUIDs only; no identifiers or personal data are printed."
+
+          PREFLIGHT="SELECT CASE WHEN
+            (SELECT COUNT(*) FROM accounts) = 7
+            AND (SELECT COUNT(*) FROM accounts WHERE user_id IN ($KEEP_UUIDS)) = 3
+            AND (SELECT COUNT(*) FROM participants) = 15
+            AND (SELECT COUNT(*) FROM participants WHERE id IN ($KEEP_UUIDS)) = 3
+            AND (SELECT COUNT(*) FROM staff_profiles) = 12
+            AND (SELECT COUNT(*) FROM staff_profiles WHERE user_id IN ($KEEP_UUIDS)) = 2
+            AND (SELECT COUNT(*) FROM participants p INNER JOIN staff_profiles s ON s.user_id = p.id LEFT JOIN accounts a ON a.user_id = p.id WHERE a.user_id IS NULL) = 0
+            AND (SELECT COUNT(*) FROM staff_profiles s LEFT JOIN participants p ON p.id = s.user_id LEFT JOIN accounts a ON a.user_id = s.user_id WHERE a.user_id IS NULL AND p.id IS NOT NULL) = 0
+            AND (SELECT COUNT(*) FROM point_transactions WHERE participant_id IN ($KEEP_PARTICIPANTS) AND created_by IS NOT NULL AND created_by NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM nickname_moderation_log WHERE participant_id IN ($KEEP_PARTICIPANTS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM notifications WHERE user_id IN ($KEEP_USERS) AND actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM password_reset_requests WHERE participant_id IN ($KEEP_PARTICIPANTS) AND handled_by IS NOT NULL AND handled_by NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM activity_log WHERE actor_id IS NOT NULL AND actor_id NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM site_access_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM site_appearance_settings WHERE updated_by IS NOT NULL AND updated_by NOT IN ($KEEP_USERS)) = 0
+            THEN "SAFE" ELSE "BLOCKED" END AS cleanup_preflight;"
+          PREFLIGHT_RESULT="$("${YDB[@]}" --query "$PREFLIGHT")"
+          printf '\n### Safety gate\n%s\n' "$PREFLIGHT_RESULT"
+          echo "$PREFLIGHT_RESULT" | grep -q 'SAFE' || { echo "::error::Preflight blocked: identity mapping, counts, or retained actor references differ from the audited baseline."; exit 1; }
+
+          run_query "Exact account and profile candidates" "SELECT (SELECT COUNT(*) FROM accounts WHERE user_id NOT IN ($KEEP_UUIDS)) AS accounts_to_delete, (SELECT COUNT(*) FROM participants WHERE id NOT IN ($KEEP_UUIDS)) AS participants_to_delete, (SELECT COUNT(*) FROM staff_profiles WHERE user_id NOT IN ($KEEP_UUIDS)) AS staff_profiles_to_delete, (SELECT COUNT(*) FROM participants WHERE id NOT IN ($KEEP_UUIDS) AND id NOT IN (SELECT participant_id FROM game_results)) AS other_participants_without_game_results;"
+          run_query "User-linked rows scheduled for deletion" "SELECT (SELECT COUNT(*) FROM auth_sessions WHERE user_id NOT IN ($KEEP_USERS)) AS auth_sessions, (SELECT COUNT(*) FROM auth_identity_keys WHERE user_id NOT IN ($KEEP_USERS)) AS auth_identity_keys, (SELECT COUNT(*) FROM game_results WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS game_results, (SELECT COUNT(*) FROM participant_achievements WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS participant_achievements, (SELECT COUNT(*) FROM point_transactions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS point_transactions, (SELECT COUNT(*) FROM game_daily_rewards WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS daily_rewards, (SELECT COUNT(*) FROM achievement_progress WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_progress, (SELECT COUNT(*) FROM achievement_events WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_events, (SELECT COUNT(*) FROM game_hint_sessions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_sessions, (SELECT COUNT(*) FROM game_hint_uses WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_uses, (SELECT COUNT(*) FROM stereogram_answers WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS stereogram_answers, (SELECT COUNT(*) FROM operation_idempotency WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS operation_idempotency, (SELECT COUNT(*) FROM daily_reward_claims WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS daily_reward_claims, (SELECT COUNT(*) FROM achievement_event_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_event_keys, (SELECT COUNT(*) FROM hint_attempt_state WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS hint_attempt_state, (SELECT COUNT(*) FROM stereogram_answer_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS stereogram_answer_keys, (SELECT COUNT(*) FROM achievement_reward_outbox WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) AS achievement_reward_outbox;"
+          run_query "Rows explicitly preserved" "SELECT (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM achievements) AS achievements, (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM camp_sessions) AS camp_sessions, (SELECT COUNT(*) FROM site_access_settings) AS site_access_settings, (SELECT COUNT(*) FROM site_appearance_settings) AS site_appearance_settings, (SELECT COUNT(*) FROM nickname_blocklist) AS nickname_blocklist, (SELECT COUNT(*) FROM auth_rate_limits) AS auth_rate_limits;"
+
+          if [[ "$APPLY" != "true" ]]; then
+            echo "DRY-RUN COMPLETE. No rows were changed. Set apply=true and the exact confirmation phrase to execute."
+            exit 0
+          fi
+
+          [[ "$CONFIRMATION" == "DELETE_NON_ALLOWLIST_TEST_DATA" ]] || { echo "::error::Missing exact confirmation phrase."; exit 1; }
+
+          echo "APPLY=true confirmed. Deleting only non-allowlisted user-owned rows; global catalogs/configuration remain untouched."
+
+          # Dependent delivery records first.
+          run_query "Delete push delivery attempts" "DELETE FROM push_delivery_attempts WHERE notification_id IN (SELECT id FROM notifications WHERE user_id NOT IN ($KEEP_USERS)) OR subscription_id IN (SELECT id FROM push_subscriptions WHERE user_id NOT IN ($KEEP_USERS));"
+          run_query "Delete push delivery outbox" "DELETE FROM push_delivery_outbox WHERE notification_id IN (SELECT id FROM notifications WHERE user_id NOT IN ($KEEP_USERS));"
+
+          # User-facing support, social, notifications and recovery data.
+          run_query "Delete support replies" "DELETE FROM developer_request_replies WHERE request_id IN (SELECT id FROM developer_requests WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) OR author_id NOT IN ($KEEP_USERS);"
+          run_query "Delete support requests" "DELETE FROM developer_requests WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete friendship requests" "DELETE FROM friend_requests WHERE sender_id NOT IN ($KEEP_PARTICIPANTS) OR recipient_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete friendship links" "DELETE FROM participant_friends WHERE user_low NOT IN ($KEEP_PARTICIPANTS) OR user_high NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete nickname moderation rows" "DELETE FROM nickname_moderation_log WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete notification preferences" "DELETE FROM notification_preferences WHERE user_id NOT IN ($KEEP_USERS);"
+          run_query "Delete notifications" "DELETE FROM notifications WHERE user_id NOT IN ($KEEP_USERS);"
+          run_query "Delete push subscriptions" "DELETE FROM push_subscriptions WHERE user_id NOT IN ($KEEP_USERS);"
+          run_query "Delete password reset requests" "DELETE FROM password_reset_requests WHERE participant_id IS NOT NULL AND participant_id NOT IN ($KEEP_PARTICIPANTS);"
+
+          # Participant game, economy and idempotency history.
+          run_query "Delete enrollments" "DELETE FROM enrollments WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete game results" "DELETE FROM game_results WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete unlocked achievements" "DELETE FROM participant_achievements WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete point transactions" "DELETE FROM point_transactions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete orders" "DELETE FROM orders WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete weekly rewards" "DELETE FROM game_weekly_rewards WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete daily rewards" "DELETE FROM game_daily_rewards WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete achievement progress" "DELETE FROM achievement_progress WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete achievement events" "DELETE FROM achievement_events WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete hint sessions" "DELETE FROM game_hint_sessions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete hint uses" "DELETE FROM game_hint_uses WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete stereogram answers" "DELETE FROM stereogram_answers WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete operation idempotency" "DELETE FROM operation_idempotency WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete daily reward claims" "DELETE FROM daily_reward_claims WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete weekly reward claims" "DELETE FROM weekly_reward_claims WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete achievement event keys" "DELETE FROM achievement_event_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete hint attempt state" "DELETE FROM hint_attempt_state WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete stereogram answer keys" "DELETE FROM stereogram_answer_keys WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+          run_query "Delete achievement reward outbox" "DELETE FROM achievement_reward_outbox WHERE participant_id NOT IN ($KEEP_PARTICIPANTS);"
+
+          # Auth and profiles last. Keep the three approved stable UUIDs.
+          run_query "Delete auth sessions" "DELETE FROM auth_sessions WHERE user_id NOT IN ($KEEP_USERS);"
+          run_query "Delete auth identity keys" "DELETE FROM auth_identity_keys WHERE user_id NOT IN ($KEEP_USERS);"
+          run_query "Delete non-allowlisted staff profiles" "DELETE FROM staff_profiles WHERE user_id NOT IN ($KEEP_UUIDS);"
+          run_query "Delete non-allowlisted participant profiles" "DELETE FROM participants WHERE id NOT IN ($KEEP_UUIDS);"
+          run_query "Delete non-allowlisted accounts" "DELETE FROM accounts WHERE user_id NOT IN ($KEEP_UUIDS);"
+
+          FINAL_GATE="SELECT CASE WHEN
+            (SELECT COUNT(*) FROM accounts) = 3
+            AND (SELECT COUNT(*) FROM accounts WHERE user_id IN ($KEEP_UUIDS)) = 3
+            AND (SELECT COUNT(*) FROM participants) = 3
+            AND (SELECT COUNT(*) FROM participants WHERE id IN ($KEEP_UUIDS)) = 3
+            AND (SELECT COUNT(*) FROM staff_profiles) = 2
+            AND (SELECT COUNT(*) FROM staff_profiles WHERE user_id IN ($KEEP_UUIDS)) = 2
+            AND (SELECT COUNT(*) FROM game_results WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) = 0
+            AND (SELECT COUNT(*) FROM point_transactions WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) = 0
+            AND (SELECT COUNT(*) FROM participant_achievements WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) = 0
+            AND (SELECT COUNT(*) FROM achievement_progress WHERE participant_id NOT IN ($KEEP_PARTICIPANTS)) = 0
+            AND (SELECT COUNT(*) FROM auth_sessions WHERE user_id NOT IN ($KEEP_USERS)) = 0
+            AND (SELECT COUNT(*) FROM auth_identity_keys WHERE user_id NOT IN ($KEEP_USERS)) = 0
+            THEN "CLEAN" ELSE "CHECK" END AS cleanup_postcondition;"
+          FINAL_RESULT="$("${YDB[@]}" --query "$FINAL_GATE")"
+          printf '\n### Final postcondition\n%s\n' "$FINAL_RESULT"
+          echo "$FINAL_RESULT" | grep -q 'CLEAN' || { echo "::error::Post-cleanup verification failed. Stop and inspect the database before retrying."; exit 1; }
+          echo "Cleanup completed and postconditions passed. Global catalogs and site settings were not modified."
