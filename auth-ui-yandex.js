@@ -275,6 +275,9 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
   window.addEventListener("gorizont:achievement-unlocked", () => {
     if (currentUser?.participant) void loadOwnAchievements();
   });
+  window.addEventListener("gorizont:achievements-updated", () => {
+    if (currentUser?.participant) void loadOwnAchievements();
+  });
   window.addEventListener("gorizont:points-updated", () => {
     void loadOwnWallet();
     if (currentUser?.participant) void loadOwnAchievements();
