@@ -21,9 +21,6 @@ import { api } from "./api-client.js";
   function requiresProfileOnly(user) {
     if (isPrivileged(user)) return false;
     if (accessMode === "closed_profile") return true;
-    if (accessMode === "winter_test") {
-      return user?.participant?.access_role !== "winter_test";
-    }
     return false;
   }
 
@@ -57,9 +54,7 @@ import { api } from "./api-client.js";
 
     const intro = document.querySelector(".auth-intro");
     if (intro) {
-      intro.textContent = accessMode === "winter_test"
-        ? "Сейчас открыт только личный кабинет участникам зимнего теста."
-        : "Сейчас доступен только личный кабинет участника.";
+      intro.textContent = "Сейчас доступен только личный кабинет участника.";
     }
 
     if (!currentUser) showLoginOnly();
@@ -77,14 +72,10 @@ import { api } from "./api-client.js";
     panel.style.cssText =
       "width:min(520px,100%);padding:32px;border-radius:24px;background:#fffaf1;box-shadow:0 14px 38px #244c3b18;text-align:center";
     const title = document.createElement("h1");
-    title.textContent = accessMode === "winter_test"
-      ? "Доступ только для участников зимнего теста"
-      : "Доступен только личный кабинет";
+    title.textContent = "Доступен только личный кабинет";
     title.style.cssText = "font-family:Oswald,Inter,sans-serif;font-size:30px;margin:0 0 12px";
     const message = document.createElement("p");
-    message.textContent = accessMode === "winter_test"
-      ? "Для этого раздела нужна роль участника зимнего теста. Войди в свой аккаунт, чтобы открыть личный кабинет."
-      : "Игры, задания и остальные разделы временно закрыты. Личный кабинет остаётся доступен.";
+    message.textContent = "Игры, задания и остальные разделы временно закрыты. Личный кабинет остаётся доступен.";
     message.style.cssText = "line-height:1.6;color:#64736b;margin:0 0 22px";
     const link = document.createElement("a");
     link.href = new URL("./index.html", location.href).toString();
@@ -104,7 +95,7 @@ import { api } from "./api-client.js";
   async function initialize() {
     try {
       const access = await api.siteAccess();
-      if (!["open_all", "winter_test", "closed_profile"].includes(access?.mode)) {
+      if (!["open_all", "closed_profile"].includes(access?.mode)) {
         throw new Error("Сервер вернул неизвестный режим доступа.");
       }
       accessMode = access.mode;
