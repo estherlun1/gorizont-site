@@ -39,12 +39,18 @@ function fail(message, statusCode) {
 }
 
 async function runTransaction(sql, callback) {
-  try {
-    return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
-  } catch (error) {
-    const cause = error?.cause;
-    if (cause && (cause.statusCode || typeof cause.code === "string")) throw cause;
-    throw error;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await sql.begin({ isolation: "serializableReadWrite", idempotent: true }, callback);
+    } catch (error) {
+      const cause = error?.cause;
+      const candidate = cause && (cause.statusCode || typeof cause.code === "string") ? cause : error;
+      const message = [candidate?.message, candidate?.code, error?.message, error?.code].filter(Boolean).join(" ").toLowerCase();
+      const retryable = /throughput limit exceeded|resource_exhausted|throttlingexception|overloaded|temporarily unavailable|locks invalidated|aborted/.test(message) &&
+        !/scheme_error|type annotation|required global index not found|validation error/.test(message);
+      if (!retryable || attempt >= 4) throw candidate;
+      await new Promise(resolve => setTimeout(resolve, 150 * (2 ** attempt)));
+    }
   }
 }
 function validUuid(value) {
