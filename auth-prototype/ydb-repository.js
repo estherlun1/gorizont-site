@@ -723,7 +723,6 @@ export function createYdbAuthRepository(sql) {
       const adminId = new Uuid(input.admin_id);
       const participantId = new Uuid(input.participant_id);
       const email = String(input.email ?? "").trim().toLowerCase();
-      const now = new Date();
       return sql.begin(
         { isolation: "serializableReadWrite", idempotent: true },
         async (tx) => {
@@ -734,27 +733,9 @@ export function createYdbAuthRepository(sql) {
             throw Object.assign(new Error("Недостаточно прав."), { statusCode: 403 });
           }
           const participant = firstRow(await tx`
-            SELECT id, email FROM participants WHERE id = ${participantId} LIMIT 1
+            SELECT id FROM participants WHERE id = ${participantId} LIMIT 1
           `);
           if (!participant) throw Object.assign(new Error("Участник не найден."), { statusCode: 404 });
-          const duplicate = firstRow(await tx`
-            SELECT user_id FROM auth_identity_keys
-            WHERE identity_type = ${"email"} AND normalized_value = ${email} LIMIT 1
-          `);
-          if (duplicate && uuidValue(duplicate.user_id) !== String(participantId)) {
-            throw Object.assign(new Error("Этот адрес электронной почты уже привязан к другому аккаунту."), { statusCode: 409 });
-          }
-          const oldEmail = textValue(participant.email) ?? "";
-          if (oldEmail && oldEmail !== email) {
-            await tx`DELETE FROM auth_identity_keys
-              WHERE identity_type = ${"email"} AND normalized_value = ${oldEmail} AND user_id = ${participantId}`;
-          }
-          if (!duplicate) {
-            await tx`
-              INSERT INTO auth_identity_keys (identity_type, normalized_value, user_id, created_at)
-              VALUES (${"email"}, ${email}, ${participantId}, ${now})
-            `;
-          }
           await tx`UPDATE participants SET email = ${email} WHERE id = ${participantId}`;
           return { success: true, participant_id: String(participantId), email };
         },
