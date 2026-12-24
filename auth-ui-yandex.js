@@ -506,54 +506,23 @@ import { normalizeAchievementList } from "./achievement-catalog.js";
 
   function showPasswordResetForm() {
     clearTransientForms();
-    resetForm = document.createElement("form");
+    resetForm = document.createElement("div");
     resetForm.className = "auth-form";
-    resetForm.innerHTML = `
-      <p class="auth-legal" style="margin:0 0 12px">Укажи те же данные, которые вводил при регистрации. Мы отправим запрос администраторам лагеря.</p>
-      <label>Логин<input name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+" required></label>
-      <label>Имя и фамилия<input name="full_name" autocomplete="name" minlength="2" maxlength="100" required></label>
-      <label>Игровой ник<input name="nickname" autocomplete="nickname" minlength="2" maxlength="30" required></label>
-      <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
-      <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;cursor:pointer">← Вернуться ко входу</button>
-    `;
+    const message = document.createElement("p");
+    message.className = "auth-legal";
+    message.textContent = "Чтобы восстановить доступ, обратись к администрации лагеря и сообщи свой логин. Администратор проверит аккаунт, создаст одноразовую ссылку и отправит её на привязанную электронную почту.";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "auth-submit";
+    back.textContent = "Вернуться ко входу";
+    back.addEventListener("click", showLogin);
+    resetForm.append(message, back);
     loginForm.parentElement.insertBefore(resetForm, loginForm);
     registerForm.hidden = true;
     loginForm.hidden = true;
     if (tabs) tabs.hidden = true;
     if (title) title.textContent = "Восстановление пароля";
-    if (intro) intro.textContent = "Отправим администраторам запрос на сброс пароля.";
-    resetForm.querySelector("[data-reset-back]").addEventListener("click", showLogin);
-    resetForm.addEventListener("submit", async event => {
-      event.preventDefault();
-      if (busy || !resetForm.reportValidity()) return;
-      const data = new FormData(resetForm);
-      const payload = {
-        username: String(data.get("username") || "").trim().toLowerCase(),
-        full_name: String(data.get("full_name") || "").trim(),
-        nickname: String(data.get("nickname") || "").trim(),
-      };
-      setBusy(true);
-      setStatus("Отправляем запрос…");
-      try {
-        const result = await api.requestPasswordReset(payload);
-        resetForm.replaceChildren();
-        const message = document.createElement("p");
-        message.className = "auth-legal";
-        message.textContent = result.message || "Если данные совпадают с аккаунтом, запрос отправлен администраторам.";
-        const back = document.createElement("button");
-        back.type = "button";
-        back.className = "auth-submit";
-        back.textContent = "Вернуться ко входу";
-        back.addEventListener("click", showLogin);
-        resetForm.append(message, back);
-        setStatus("Запрос отправлен.");
-      } catch (error) {
-        setStatus(error.message || "Не удалось отправить запрос.", true);
-      } finally {
-        setBusy(false);
-      }
-    });
-    resetForm.querySelector('input[name="username"]').focus();
+    if (intro) intro.textContent = "Восстановление через администрацию лагеря.";
   }
 
   for (const opener of openers) opener.addEventListener("click", open);
