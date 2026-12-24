@@ -1,4 +1,5 @@
 name: Recover verified Yandex test achievement events
+# Explicitly scoped repair; invoked only with the [repair-yandex-test-achievements] commit marker or confirmed manual dispatch.
 
 on:
   workflow_dispatch:
