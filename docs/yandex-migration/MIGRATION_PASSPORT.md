@@ -446,3 +446,12 @@ Production и main не переключались.
 ## Уточнение по достижению memory_first — 24.12.2026
 
 Канонический источник правил — `achievement-catalog.js` и `docs/yandex-migration/ACHIEVEMENT_RULES_SOURCE_OF_TRUTH.md`. Для `memory_first` правильная конфигурация — `event=memory_completed`, `thresholds=[1]`, `rewards=[5]`. Порогов `[1,5]` нет: число 5 — награда в горизонтиках, а не второй порог. Повторные прохождения учитывает отдельное достижение `memory_training` с порогами `[10,25,50]` и наградами `[5,10,15]`. Исправление YDB должно менять только JSON criteria строки `memory_first`, не прогресс, историю, баланс или аккаунты. Live E2E авторизации пока не запускается автоматически: workflow содержит создание/удаление синтетических fixtures и требует явного подтверждения.
+
+## Повторная live-проверка memory_first — 24.12.2026 (run 51604939204)
+
+- Исправлена синтаксическая ошибка YAML в workflow: двоеточие в названии шага заключено в кавычки. После этого GitHub корректно создал job; прежние запуски завершались до создания job.
+- Run `51604939204` завершился **success** на commit `fc41b96ec2ea32049eb4d017eb7f29e5936050b6`. Успешно выполнены GitHub OIDC → Yandex IAM, установка YC CLI/YDB CLI и read-only запросы к базе `gorizont-test`.
+- Live catalog: `memory_first` всё ещё имеет старые criteria: `event=memory_completed`, `thresholds=[1,10,25,50]`, `rewards=[5,5,10,15]`. Канонические значения по источнику правил: `thresholds=[1]`, `rewards=[5]`.
+- Read-only counts: `achievement_progress=0`, `participant_achievements=0`, `achievement_reward_outbox=0`, соответствующие point transactions=0.
+- Run был строго dry-run (`APPLY=false`); ни одна строка YDB не изменялась. UPDATE остаётся отдельным действием и не выполнялся.
+- Аккаунты, балансы и история не изменялись. Все существующие аккаунты сохраняются. `main` и production не затрагивались.
