@@ -13,13 +13,13 @@ const [html, entry, ui, apiClient] = await Promise.all([
 test("Yandex-only test branch loads Yandex auth and never falls back to the legacy auth UI", () => {
   assert.match(html, /src="auth-entry\.js\?v=/);
   assert.match(entry, /yandex-test-mode\.js/);
-  assert.match(entry, /import\("\.\/auth-ui-yandex\.js"\)/);
+  assert.match(entry, /import\("\.\/auth-ui-yandex\.js\?v=/);
   assert.doesNotMatch(entry, /auth-ui\.js/);
   assert.doesNotMatch(entry, /createClient|SUPABASE_URL/);
 });
 
 test("Yandex auth UI module parses and does not import Supabase", () => {
-  const source = ui.replace(/^import\s+\{\s*api\s*\}\s+from\s+["']\.\/api-client\.js["'];?\s*/m, "");
+  const source = ui.replace(/^import\s+.*?;\s*/gm, "");
   assert.doesNotMatch(ui, /supabase|createClient|functions\/v1/i);
   assert.doesNotThrow(() => new vm.Script(source, { filename: "auth-ui-yandex.js" }));
 });
