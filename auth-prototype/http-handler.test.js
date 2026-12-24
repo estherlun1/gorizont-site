@@ -490,12 +490,15 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
       calls.push(["role", input, principal.userId]); return { success: true, access_role: input.accessRole };
     },
     async getSiteAccessMode(principal) {
-      calls.push(["getMode", principal.userId]); return { success: true, mode: "winter_test" };
+      calls.push(["getMode", principal.userId]); return { success: true, mode: "open_all" };
     },
     async setSiteAccessMode(input, principal) {
       calls.push(["setMode", input.mode, principal.userId]); return { success: true, mode: input.mode };
     },
     async getPublicSiteAccessMode() { return { success: true, mode: "closed_profile" }; },
+    async getPublicSeasonalTheme() { return { success: true, season: "winter" }; },
+    async getSeasonalTheme(principal) { calls.push(["getSeason", principal.userId]); return { success: true, season: "normal" }; },
+    async setSeasonalTheme(input, principal) { calls.push(["setSeason", input.season, principal.userId]); return { success: true, season: input.season }; },
   };
   const handler = createAuthHttpHandler(authRepository, options({
     rateLimitSecret: RATE_LIMIT_SECRET, economyRepository,
@@ -506,7 +509,7 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
   assert.deepEqual(JSON.parse(list.body).participants, []);
 
   const noCsrf = await handler(event("POST", "/admin/participants/role", {
-    participant_id: USER_ID, access_role: "winter_test",
+    participant_id: USER_ID, access_role: "participant",
   }, {}, cookies));
   assert.equal(noCsrf.statusCode, 403);
 
@@ -515,11 +518,11 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
     participant_id: USER_ID, access_role: "winter_test",
   }, { "X-CSRF-Token": csrf }, cookies));
   assert.equal(role.statusCode, 200);
-  assert.equal(JSON.parse(role.body).access_role, "winter_test");
+  assert.equal(JSON.parse(role.body).access_role, "participant");
 
   const mode = await handler(event("GET", "/site/access/admin", undefined, {}, cookies));
   assert.equal(mode.statusCode, 200);
-  assert.equal(JSON.parse(mode.body).mode, "winter_test");
+  assert.equal(JSON.parse(mode.body).mode, "open_all");
   const setMode = await handler(event("POST", "/site/access/admin", { mode: "open_all" },
     { "X-CSRF-Token": csrf }, cookies));
   assert.equal(setMode.statusCode, 200);
@@ -528,7 +531,17 @@ test("admin participant and site-access routes authenticate, enforce CSRF, and d
   const publicMode = await handler(event("GET", "/site/access"));
   assert.equal(publicMode.statusCode, 200);
   assert.equal(JSON.parse(publicMode.body).mode, "closed_profile");
-  assert.deepEqual(calls.map(call => call[0]), ["list", "role", "getMode", "setMode"]);
+  const appearance = await handler(event("GET", "/site/appearance"));
+  assert.equal(appearance.statusCode, 200);
+  assert.equal(JSON.parse(appearance.body).season, "winter");
+  const adminAppearance = await handler(event("GET", "/site/appearance/admin", undefined, {}, cookies));
+  assert.equal(adminAppearance.statusCode, 200);
+  assert.equal(JSON.parse(adminAppearance.body).season, "normal");
+  const setAppearance = await handler(event("POST", "/site/appearance/admin", { season: "summer" },
+    { "X-CSRF-Token": csrf }, cookies));
+  assert.equal(setAppearance.statusCode, 200);
+  assert.equal(JSON.parse(setAppearance.body).season, "summer");
+  assert.deepEqual(calls.map(call => call[0]), ["list", "role", "getMode", "setMode", "getSeason", "setSeason"]);
 });
 
 
