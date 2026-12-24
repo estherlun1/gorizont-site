@@ -25,6 +25,7 @@ Database: `gorizont-test` (`etnofu6o1378vhl61amp`, `ru-central1`)
 | nickname_blocklist | yes | no | no |
 | nickname_moderation_log | no | yes | no |
 | password_reset_requests | yes | yes | no |
+| participant_password_reset_tokens | yes | yes | yes |
 | notification_preferences | yes | no | no |
 | notifications | no | yes | no |
 | push_delivery_outbox | no | yes | no |
