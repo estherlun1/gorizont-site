@@ -586,7 +586,7 @@ export function createYdbEconomyRepository(sql) {
           is_admin: Boolean(staffRole), staff_role: staffRole,
           // Wallet totals are fetched on demand in the participant history panel.
           // Avoid scanning and grouping the entire ledger on every admin refresh.
-          balance: null, winter_test_balance: null,
+          balance: null,
         };
       });
       return { success: true, participants };
@@ -596,7 +596,7 @@ export function createYdbEconomyRepository(sql) {
       const adminId = requirePrincipal(principal);
       const participantId = new Uuid(input.participantId);
       const role = input.accessRole;
-      if (!["participant", "winter_test"].includes(role)) {
+      if (role !== "participant") {
         const error = new Error("Invalid participant access role"); error.code = "INVALID_ACCESS_ROLE"; throw error;
       }
       return runSerializable(sql, async tx => {
@@ -647,7 +647,7 @@ export function createYdbEconomyRepository(sql) {
     async setSiteAccessMode(input, principal) {
       const adminId = requirePrincipal(principal);
       const mode = input.mode;
-      if (!["open_all", "winter_test", "closed_profile"].includes(mode)) {
+      if (!["open_all", "closed_profile"].includes(mode)) {
         const error = new Error("Invalid access mode"); error.code = "INVALID_ACCESS_MODE"; throw error;
       }
       return runSerializable(sql, async tx => {
@@ -661,21 +661,7 @@ export function createYdbEconomyRepository(sql) {
           UPSERT INTO site_access_settings (id, mode, updated_at, updated_by)
           VALUES (${true}, ${mode}, ${new Date()}, ${adminId})
         `;
-        let updated = 0;
-        if (mode === "winter_test" || mode === "open_all") {
-          const people = await tx`SELECT id FROM participants`;
-          const staff = await tx`SELECT user_id, role, is_active FROM staff_profiles`;
-          const protectedIds = new Set((staff?.[0] ?? [])
-            .filter(row => row.is_active === true && ["admin", "creator"].includes(asText(row.role)))
-            .map(row => String(row.user_id)));
-          const nextRole = mode === "winter_test" ? "winter_test" : "participant";
-          for (const row of people?.[0] ?? []) {
-            if (protectedIds.has(String(row.id))) continue;
-            await tx`UPDATE participants SET access_role = ${nextRole} WHERE id = ${row.id}`;
-            updated += 1;
-          }
-        }
-        return { success: true, mode, participants_updated: updated };
+        return { success: true, mode };
       });
     },
 
@@ -786,18 +772,15 @@ export function createYdbEconomyRepository(sql) {
         `,
       ]);
       let balance = 0;
-      let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
-        const amount = Number(row.balance ?? 0);
-        if (asText(row.wallet_type) === "winter_test") winter_test_balance += amount;
-        else balance += amount;
+        if (asText(row.wallet_type) !== "winter_test") balance += Number(row.balance ?? 0);
       }
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
         transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at, created_by: row.created_by == null ? null : String(row.created_by),
       }));
-      return { success: true, balance, winter_test_balance, transactions };
+      return { success: true, balance, transactions };
     },
 
     async stereogramProgress(_input = {}, principal) {
@@ -966,18 +949,15 @@ export function createYdbEconomyRepository(sql) {
         throw error;
       }
       let balance = 0;
-      let winter_test_balance = 0;
       for (const row of balanceResult?.[0] ?? []) {
-        const amount = Number(row.balance ?? 0);
-        if (asText(row.wallet_type) === "winter_test") winter_test_balance += amount;
-        else balance += amount;
+        if (asText(row.wallet_type) !== "winter_test") balance += Number(row.balance ?? 0);
       }
       const transactions = (result?.[0] ?? []).map(row => ({
         id: String(row.id), amount: Number(row.amount), wallet_type: asText(row.wallet_type),
         transaction_type: asText(row.transaction_type), description: asText(row.description),
         created_at: row.created_at,
       }));
-      return { success: true, balance, winter_test_balance, transactions };
+      return { success: true, balance, transactions };
     },
     async deductRegularPoints(input, principal) {
       requireKey(input.idempotencyKey);
