@@ -157,7 +157,7 @@ test("seasonal appearance controls use the Yandex-backed admin API", () => {
 
 test("seasonal appearance table is included in the isolated YDB schema", () => {
   assert.match(seasonalSchema, /CREATE TABLE IF NOT EXISTS site_appearance_settings/);
-  assert.match(seasonalSchema, /id Bool NOT NULL/);
+  assert.match(seasonalSchema, /id Utf8 NOT NULL/);
   assert.match(seasonalSchema, /season Utf8 NOT NULL/);
   assert.match(seasonalSchema, /updated_at Timestamp NOT NULL/);
   assert.match(seasonalSchema, /updated_by Uuid\?/);
