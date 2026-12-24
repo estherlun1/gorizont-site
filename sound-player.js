@@ -16,7 +16,8 @@
   };
   let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','night')));
   let playing = false;
-  // The player opens expanded on every page load; the visitor can still collapse it manually.\n  let expanded = true;
+  // The player opens expanded on every page load; the visitor can still collapse it manually.
+  let expanded = true;
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
   let manualPause = false;
