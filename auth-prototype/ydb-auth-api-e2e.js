@@ -133,6 +133,7 @@ async function cleanupSyntheticAccount(accountId) {
   await sql`DELETE FROM achievement_events WHERE participant_id = ${id}`;
   await sql`DELETE FROM achievement_event_keys WHERE participant_id = ${id}`;
 
+  await sql`DELETE FROM participant_password_reset_tokens WHERE participant_id = ${id}`;
   await sql`DELETE FROM auth_sessions WHERE user_id = ${id}`;
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${id}`;
   await sql`DELETE FROM staff_profiles WHERE user_id = ${id}`;
@@ -141,6 +142,7 @@ async function cleanupSyntheticAccount(accountId) {
 }
 
 let syntheticUserId = null;
+let resetLinkToken = null;
 let testError = null;
 try {
   await driver.ready();
@@ -404,7 +406,16 @@ try {
   const adminParticipants = await request("/api/v1/admin/participants", { testSession });
   assert.equal(adminParticipants.response.status, 200, "Admin participant list must open: " + adminParticipants.raw);
   assert.ok(!adminParticipants.data?.participants?.some(item => item.id === syntheticUserId),
-    "CI fixture accounts must not appear in the admin participant list");
+    "CI fixture accounts must not appear in the admin participant list");  const resetLink = await request("/api/v1/auth/admin/password-reset-link", {
+    method: "POST", testSession, csrfToken,
+    body: { participant_id: syntheticUserId },
+  });
+  assert.equal(resetLink.response.status, 200, "Admin must create a password reset link: " + resetLink.raw);
+  assert.equal(resetLink.data?.success, true);
+  assert.equal(resetLink.data?.email, username + "@example.test");
+  assert.match(String(resetLink.data?.reset_token), /^[A-Za-z0-9_-]{40,100}$/);
+  resetLinkToken = resetLink.data.reset_token;
+  console.log("progress: admin one-time password reset link creation passed");
 
   const awardKey = "ci-e2e-award-" + username;
   const award = await request("/api/v1/economy/admin/award", {
@@ -553,7 +564,18 @@ try {
 
   const afterLogout = await request("/api/v1/auth/me", { testSession });
   assert.equal(afterLogout.response.status, 401, "Revoked session must return HTTP 401: " + afterLogout.raw);
-  console.log("progress: logout revoked the session family");
+  console.log("progress: logout revoked the session family");  const resetComplete = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: resetLinkToken, new_password: "reset-secure-pass-45" },
+  });
+  assert.equal(resetComplete.response.status, 200, "Password reset link must update password: " + resetComplete.raw);
+  assert.equal(resetComplete.data?.success, true);
+  const resetReplay = await request("/api/v1/auth/password-reset/complete", {
+    method: "POST",
+    body: { token: resetLinkToken, new_password: "reset-secure-pass-46" },
+  });
+  assert.equal(resetReplay.response.status, 401, "Used password reset link must be rejected: " + resetReplay.raw);
+  console.log("progress: password reset link is single-use and revokes prior sessions");
 
   console.log(JSON.stringify({
     integration: "passed",
