@@ -2046,7 +2046,7 @@ main {
     <div class="counselors-hint">нажми на вожатого — познакомимся поближе</div><button id="mysteryLetterTrigger" type="button" aria-label="Открыть найденное письмо" hidden><img id="mysteryLetterNotificationImage" src="assets/letter/letter-1.webp" alt=""></button>
   </div>
 </section>
-<div id="mysteryLetterModal" class="mystery-letter-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mysteryLetterTitle"><div class="mystery-letter-card"><button id="mysteryLetterClose" type="button" aria-label="Закрыть">×</button><img id="mysteryLetterVisual" src="assets/letter/letter-1.webp" alt="" aria-hidden="true"><h2 id="mysteryLetterTitle">Письмо для тебя</h2><p id="mysteryLetterText"></p><p id="mysteryLetterAchievementStatus" role="status" aria-live="polite" style="min-height:1.4em;margin:10px 0 0;font:600 13px/1.4 Inter,system-ui,sans-serif;color:#315747"></p><small>Твой Горизонт 🌲</small></div></div>
+<div id="mysteryLetterModal" class="mystery-letter-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mysteryLetterTitle"><div class="mystery-letter-card"><button id="mysteryLetterClose" type="button" aria-label="Закрыть">×</button><img id="mysteryLetterVisual" src="assets/letter/letter-1.webp" alt="" aria-hidden="true"><h2 id="mysteryLetterTitle">Письмо для тебя</h2><p id="mysteryLetterText"></p><small>Твой Горизонт 🌲</small></div></div>
 
 <div class="counselors-shade" id="counselorsShade"></div>
 <div class="counselors-modal" id="counselorsModal" role="dialog" aria-modal="true" aria-labelledby="counselorsName">
@@ -2600,31 +2600,17 @@ main {
     visitedCounselors.clear();
     removeLetterStorage('gorizont-visited-counselors');
   }
-  async function submitLetterAchievement(){
-    const status=document.getElementById('mysteryLetterAchievementStatus');
-    const report=message=>{if(status)status.textContent=message;};
-    report('Письмо открыто! Приятного чтения 🌲');
-    const moduleUrl='./achievement-tracker-yandex.js?v=20261223-unlock-toast-stack-v2';
-    if(typeof window.GorizontAchievements?.track!=='function'){
-      await import(moduleUrl);
-    }
-    const tracker=window.GorizontAchievements;
-    if(typeof tracker?.track!=='function'){
-      throw new Error('Не удалось подключить сохранение достижений.');
-    }
-    const result=await tracker.track('letter_opened','letter-opened-once-v1');
-    if(result?.pending){
-      report('Нет связи с сервером. Событие сохранено в очереди и будет отправлено позже.');
-    }else if(result?.error){
-      report('Не удалось сохранить достижение. Проверь, что ты вошла в аккаунт, и открой письмо ещё раз.');
-    }else if(result?.duplicate){
-      report('Открытие письма уже сохранено. Проверь раздел достижений в профиле.');
-    }else if((result?.unlocked||[]).some(item=>item.code==='letter_from_nowhere')){
-      report('Достижение «Письмо из ниоткуда» получено!');
-    }else{
-      report('Письмо сохранено. Проверь достижение в своём профиле.');
-    }
-    return result;
+  function submitLetterAchievement(){
+    const moduleUrl='./achievement-tracker-yandex.js?v=20261224-letter-toast-v1';
+    const send=async()=>{
+      if(typeof window.GorizontAchievements?.track!=='function')await import(moduleUrl);
+      const tracker=window.GorizontAchievements;
+      if(typeof tracker?.track!=='function')throw new Error('Achievement tracker unavailable');
+      // The letter stays clean: successful unlocks are announced by the global
+      // bottom toast. Wallet refresh/credit is a separate operation.
+      return tracker.track('letter_opened','letter-opened-once-v1');
+    };
+    void send().catch(error=>console.error('Secret letter achievement delivery failed:',error));
   }
   function openLetter(){
     if(!letterModal.hidden)return;
@@ -2636,11 +2622,7 @@ main {
     letterModal.hidden=false;
     letterModal.classList.remove('opening','opened');
     letterModal.classList.add('opening');
-    void submitLetterAchievement().catch(error=>{
-      const status=document.getElementById('mysteryLetterAchievementStatus');
-      if(status)status.textContent='Не удалось отправить событие достижения. Проверь вход и соединение, затем открой письмо ещё раз.';
-      console.error('Secret letter achievement delivery failed:',error);
-    });
+    submitLetterAchievement();
     playLetterFrames(letterVisual,()=>{
       if(letterModal.hidden)return;
       letterModal.classList.remove('opening');
