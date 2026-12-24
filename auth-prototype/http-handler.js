@@ -533,8 +533,11 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/notifications" || path.startsWith("/notifications/")) {
         if (!notificationsRepository) throw httpError("Сервис уведомлений временно недоступен.", 503);
         const isWrite = method === "POST" || method === "PATCH";
+        // Social actions may arrive with an expired access cookie while the
+        // refresh cookie is still valid. Resolve the active session through
+        // refresh here, matching /auth/csrf, then verify the session-bound CSRF.
         const identity = isWrite
-          ? await verifyRequestCsrf(event, repository, csrfSecret)
+          ? await verifyRequestCsrf(event, repository, csrfSecret, { allowRefresh: true })
           : await cookieIdentity(event, repository);
         const principal = { userId: identity.user_id };
         if (path === "/notifications" && method === "GET") {
