@@ -17,6 +17,15 @@ const ALLOWED_USER_IDS = new Set([
   "0f3f4274-5840-4708-bfbd-49b869a67748",
 ]);
 const IMPORT_APPLY = process.env.IMPORT_APPLY === "true";
+const EXPECTED_USERNAMES = new Map([
+  ["172e0488-6291-4bfc-b7b6-1da21bc9e594", "test1"],
+  ["7de66a2e-43aa-4c99-8649-cd0ddeab4356", "sonya123456789"],
+  ["0f3f4274-5840-4708-bfbd-49b869a67748", "lunni"],
+]);
+const EXPECTED_ADMIN_IDS = new Set([
+  "7de66a2e-43aa-4c99-8649-cd0ddeab4356",
+  "0f3f4274-5840-4708-bfbd-49b869a67748",
+]);
 
 const env = {
   projectRef: process.env.SUPABASE_PROJECT_REF,
@@ -281,7 +290,7 @@ try {
   if (authRows.length !== 3 || participantRows.length !== 3 || staffRows.length !== 2 || authRows.some(row => !ALLOWED_USER_IDS.has(uuidString(row.id)))) {
     throw new Error("Allowlisted source inventory must contain exactly the three approved accounts, their three profiles and two staff profiles");
   }
-  if (staffRows.some(row => !["admin", "creator"].includes(String(row.role)))) throw new Error("Unexpected staff role in approved account set");
+  if (staffRows.length !== EXPECTED_ADMIN_IDS.size || staffRows.some(row => !EXPECTED_ADMIN_IDS.has(uuidString(row.user_id)) || String(row.role) !== "admin" || row.is_active !== true)) throw new Error("Staff profiles do not match the two approved active administrators");
 
   const participantsById = new Map(participantRows.map(row => [uuidString(row.id), row]));
   const staffById = new Map(staffRows.map(row => [uuidString(row.user_id), row]));
@@ -331,6 +340,7 @@ try {
       username = normalizedUsername(email.slice(0, -suffix.length));
     }
 
+    if (EXPECTED_USERNAMES.get(id) !== username) throw new Error("Approved account UUID does not match its expected login");
     if (!/^[a-z0-9_]{3,24}$/.test(username) || seenUsernames.has(username)) {
       throw new Error("Duplicate or invalid normalized username");
     }
