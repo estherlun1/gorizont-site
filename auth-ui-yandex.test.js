@@ -7,7 +7,8 @@ const [html, entry, ui, apiClient, soundPlayer] = await Promise.all([
   readFile(new URL("./index.html", import.meta.url), "utf8"),
   readFile(new URL("./auth-entry.js", import.meta.url), "utf8"),
   readFile(new URL("./auth-ui-yandex.js", import.meta.url), "utf8"),
-  readFile(new URL("./api-client.js", import.meta.url), "utf8"),\n  readFile(new URL("./sound-player.js", import.meta.url), "utf8"),
+  readFile(new URL("./api-client.js", import.meta.url), "utf8"),
+  readFile(new URL("./sound-player.js", import.meta.url), "utf8"),
 ]);
 
 test("Yandex-only test branch loads Yandex auth and never falls back to the legacy auth UI", () => {
