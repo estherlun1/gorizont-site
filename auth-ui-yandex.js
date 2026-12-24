@@ -1,4 +1,5 @@
 import { api } from "./api-client.js";
+import { normalizeAchievementList } from "./achievement-catalog.js";
 
 (() => {
   const modal = document.getElementById("campAuthModal");
@@ -217,7 +218,67 @@ import { api } from "./api-client.js";
     }
   }
 
-  window.addEventListener("gorizont:points-updated", () => void loadOwnWallet());
+
+  let achievementLoadVersion = 0;
+
+  async function loadOwnAchievements() {
+    const target = $("gorizont-achievement-list");
+    if (!target || !currentUser?.participant) return;
+    const version = ++achievementLoadVersion;
+    target.textContent = "Загружаем достижения…";
+    try {
+      const data = await api.myAchievements();
+      if (version !== achievementLoadVersion || !currentUser?.participant) return;
+      const achievements = normalizeAchievementList(data.achievements || []);
+      target.replaceChildren();
+      const summary = document.createElement("p");
+      const unlockedCount = achievements.filter(item => item.unlocked).length;
+      summary.textContent = "Открыто " + unlockedCount + " из " + achievements.length;
+      summary.style.cssText = "margin:0 0 12px;color:#71816c;font-size:12px";
+      target.append(summary);
+      const grid = document.createElement("div");
+      grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px";
+      for (const item of achievements) {
+        const card = document.createElement("article");
+        card.style.cssText = "min-width:0;padding:11px 9px;border-radius:13px;background:#fff;border:1px solid #e2e9dc;text-align:center";
+        const image = document.createElement("img");
+        image.src = item.icon_path || "assets/achievements/first-look.png";
+        image.alt = "";
+        image.loading = "lazy";
+        image.style.cssText = "width:68px;height:68px;object-fit:contain" +
+          (item.unlocked ? "" : ";filter:grayscale(1);opacity:.5");
+        const name = document.createElement("strong");
+        name.textContent = item.name || "Достижение";
+        name.style.cssText = "display:block;margin:5px 0;font-size:12px;color:#3c5140";
+        const description = document.createElement("small");
+        description.textContent = item.description || "";
+        description.style.cssText = "display:block;font-size:10px;line-height:1.35;color:#788273";
+        const status = document.createElement("small");
+        const thresholds = Array.isArray(item.thresholds) && item.thresholds.length ? item.thresholds : [1];
+        const progress = Number(item.progress || 0);
+        const level = Number(item.level || 0);
+        status.textContent = item.unlocked
+          ? "Получено · уровень " + Math.max(1, level)
+          : "Прогресс " + progress + " / " + thresholds[Math.min(level, thresholds.length - 1)];
+        status.style.cssText = "display:block;margin-top:7px;font-size:10px;font-weight:700;color:" +
+          (item.unlocked ? "#47734f" : "#8b7656");
+        card.append(image, name, description, status);
+        grid.append(card);
+      }
+      target.append(grid);
+    } catch (error) {
+      if (version !== achievementLoadVersion) return;
+      target.textContent = error.message || "Не удалось загрузить достижения.";
+    }
+  }
+
+  window.addEventListener("gorizont:achievement-unlocked", () => {
+    if (currentUser?.participant) void loadOwnAchievements();
+  });
+  window.addEventListener("gorizont:points-updated", () => {
+    void loadOwnWallet();
+    if (currentUser?.participant) void loadOwnAchievements();
+  });
 
   function bindNicknameEditor(participant) {
     const details = $("profileNicknameDetails");
@@ -298,6 +359,7 @@ import { api } from "./api-client.js";
     }
 
     void loadOwnWallet();
+    void loadOwnAchievements();
     ensurePasswordChangePanel();
     profile.querySelector(".auth-avatar-edit")?.setAttribute("hidden", "");
     persistParticipantCache(participant || staff);
