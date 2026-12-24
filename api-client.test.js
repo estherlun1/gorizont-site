@@ -247,10 +247,11 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
   await api.updateNickname("НовыйНик");
   await api.myAchievements();
   await api.recordAchievementEvent("letter_opened", "letter-event-2026-12-20");
+  await api.processPendingAchievementRewards();
 
   const requests = calls.filter(call => call.url.includes("/social/") || call.url.includes("/auth/update-nickname") || call.url.includes("/economy/achievement"));
   assert.deepEqual(requests.map(call => call.options.method), [
-    "POST", "GET", "GET", "GET", "POST", "POST", "POST", "POST", "GET", "POST",
+    "POST", "GET", "GET", "GET", "POST", "POST", "POST", "POST", "GET", "POST", "POST",
   ]);
   assert.deepEqual(JSON.parse(requests[0].options.body), { query: "Ромашка" });
   assert.deepEqual(JSON.parse(requests[4].options.body), { participant_id: friendId });
@@ -260,6 +261,7 @@ test("social API methods map the legacy friend actions to authenticated YDB endp
   assert.deepEqual(JSON.parse(requests[9].options.body), {
     event: "letter_opened", event_key: "letter-event-2026-12-20",
   });
+  assert.deepEqual(JSON.parse(requests[10].options.body), {});
   const writes = requests.filter(call => call.options.method === "POST");
   assert.ok(writes.every(call =>
     call.options.headers.get("X-CSRF-Token") === "csrf-social-token-123456789"
