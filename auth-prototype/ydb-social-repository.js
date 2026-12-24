@@ -365,40 +365,42 @@ export function createYdbSocialRepository(sql) {
 
     async getOwnAchievements(_input = {}, principal) {
       const userId = requireUser(principal);
-      const result = await sql`
-        SELECT a.id, a.code, a.is_secret,
-               p.progress AS progress,
-               p.level AS progress_level,
-               earned.level AS earned_level
-        FROM achievements AS a
-        LEFT JOIN (
+      // YDB's previous multi-join projection could omit the participant's
+      // earned/progress columns. Read each small participant-scoped set
+      // independently, then merge by achievement UUID in application code.
+      const definitions = rows(await sql`
+        SELECT id, code, is_secret
+        FROM achievements
+        WHERE is_active = ${true}
+        ORDER BY sort_order
+      `).filter(definition => !asText(definition.code)?.startsWith("ci_"));
+      const [progressRows, earnedRows] = await Promise.all([
+        sql`
           SELECT achievement_id, progress, level
-          FROM achievement_progress WHERE participant_id = ${userId}
-        ) AS p
-          ON p.achievement_id = a.id
-        LEFT JOIN (
-          SELECT achievement_id, MAX(level) AS level
+          FROM achievement_progress
+          WHERE participant_id = ${userId}
+        `,
+        sql`
+          SELECT achievement_id, level
           FROM participant_achievements VIEW idx_participant_achievements_participant_achievement
           WHERE participant_id = ${userId}
-          GROUP BY achievement_id
-        ) AS earned
-          ON earned.achievement_id = a.id
-        WHERE a.is_active = ${true}
-        ORDER BY a.sort_order
-      `;
-      const achievements = rows(result)
-        // Synthetic CI definitions may remain in gorizont-test for repeatable integration tests;
-        // never expose them as participant achievements, even if a fixture is accidentally active.
-        .filter(definition => !asText(definition.code)?.startsWith("ci_"))
-        .map(definition => {
+        `,
+      ]);
+      const progressById = new Map(rows(progressRows).map(item => [asId(item.achievement_id), item]));
+      const earnedById = new Map(rows(earnedRows).map(item => [asId(item.achievement_id), item]));
+      const achievements = definitions.map(definition => {
         const id = asId(definition.id);
-        const unlocked = definition.earned_level !== null && definition.earned_level !== undefined;
+        const progress = progressById.get(id);
+        const earned = earnedById.get(id);
+        const unlocked = Boolean(earned);
         const secret = definition.is_secret === true && !unlocked;
         return {
-          id, code: asText(definition.code),
-          secret, unlocked,
-          level: Number(definition.earned_level ?? definition.progress_level ?? 0),
-          progress: Number(definition.progress ?? 0),
+          id,
+          code: asText(definition.code),
+          secret,
+          unlocked,
+          level: Number(earned?.level ?? progress?.level ?? 0),
+          progress: Number(progress?.progress ?? 0),
         };
       });
       return { success: true, achievements };
