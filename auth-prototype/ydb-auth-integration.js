@@ -250,10 +250,18 @@ try {
     full_name: "CI Duplicate " + index,
     nickname: "CI Duplicate " + randomBytes(4).toString("hex"),
     username: duplicateUsername,
+    email: "ci-dup-" + randomBytes(8).toString("hex") + "@example.test",
     password: randomBytes(24).toString("base64url"),
   }, repository, now)));
   const duplicateWinners = duplicateAttempts.filter(item => item.status === "fulfilled");
+  const duplicateFailures = duplicateAttempts.filter(item => item.status === "rejected");
   assert.equal(duplicateWinners.length, 1, "concurrent duplicate username registration must have exactly one winner");
+  assert.equal(duplicateFailures.length, 1, "the competing duplicate username registration must be rejected");
+  assert.equal(
+    duplicateFailures[0].reason?.statusCode,
+    409,
+    "the losing duplicate username registration must fail with HTTP 409",
+  );
   const duplicateUserId = duplicateWinners[0].value.participant.id;
   console.log("progress: concurrent duplicate registration completed");
   await sql`DELETE FROM auth_identity_keys WHERE user_id = ${new Uuid(duplicateUserId)}`;
