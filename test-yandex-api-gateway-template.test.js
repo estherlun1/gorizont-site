@@ -9,7 +9,7 @@ test("all credential and password-reset routes are explicitly routed to the dedi
   const routes = [
     "register", "login", "refresh", "logout", "csrf", "change-password",
     "change-temporary-password", "admin/reset-password",
-    "password-reset-requests", "password-reset/complete", "admin/password-reset-link", "admin/password-reset-requests", "update-nickname", "admin/update-participant-nickname",
+    "password-reset-requests", "password-reset/complete", "admin/password-reset-link", "admin/update-participant-email", "admin/password-reset-requests", "update-nickname", "admin/update-participant-nickname",
   ];
   for (const route of routes) {
     const marker = `/api/v1/auth/${route}:`;
@@ -35,7 +35,7 @@ test("non-Auth API routes are forwarded to App API through a greedy path", () =>
 
 test("Gateway uses payload v1.0 for the real path and multi-value Set-Cookie compatibility", () => {
   const integrations = template.match(/payload_format_version: "1\.0"/g) ?? [];
-  assert.equal(integrations.length, 15);
+  assert.equal(integrations.length, 16);
   assert.doesNotMatch(template, /service_account_id:\s*__AUTH_FUNCTION_ID__/);
 });
 
