@@ -622,6 +622,39 @@ export function createYdbEconomyRepository(sql) {
       });
     },
 
+    async getPublicSeasonalTheme() {
+      const setting = firstRow(await sql`SELECT season, updated_at FROM site_appearance_settings WHERE id = ${true} LIMIT 1`);
+      return { success: true, season: asText(setting?.season) ?? "normal", updated_at: setting?.updated_at ?? null };
+    },
+
+    async getSeasonalTheme(principal) {
+      const adminId = requirePrincipal(principal);
+      const admin = firstRow(await sql`SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1`);
+      if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
+        const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+      }
+      const setting = firstRow(await sql`SELECT season, updated_at, updated_by FROM site_appearance_settings WHERE id = ${true} LIMIT 1`);
+      return { success: true, season: asText(setting?.season) ?? "normal",
+        updated_at: setting?.updated_at ?? null, updated_by: setting?.updated_by == null ? null : String(setting.updated_by) };
+    },
+
+    async setSeasonalTheme(input, principal) {
+      const adminId = requirePrincipal(principal);
+      const season = input.season;
+      if (!["normal", "winter", "summer"].includes(season)) {
+        const error = new Error("Invalid seasonal appearance"); error.code = "INVALID_SEASON"; throw error;
+      }
+      return runSerializable(sql, async tx => {
+        const admin = firstRow(await tx`SELECT role, is_active FROM staff_profiles WHERE user_id = ${adminId} LIMIT 1`);
+        if (!admin || admin.is_active !== true || !["admin", "creator"].includes(asText(admin.role))) {
+          const error = new Error("Insufficient permissions"); error.code = "FORBIDDEN"; throw error;
+        }
+        await tx`UPSERT INTO site_appearance_settings (id, season, updated_at, updated_by)
+          VALUES (${true}, ${season}, ${new Date()}, ${adminId})`;
+        return { success: true, season };
+      });
+    },
+
     async getSiteAccessMode(principal) {
       const adminId = requirePrincipal(principal);
       const admin = firstRow(await sql`
