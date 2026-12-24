@@ -138,3 +138,17 @@ test("admin displays the full participant email and creates a one-time reset lin
   assert.match(authRepository, /participant_password_reset_tokens/);
   assert.match(economyRepository, /email: asText\(row\.email\)/);
 });
+
+
+test("seasonal appearance controls use the Yandex-backed admin API", () => {
+  assert.match(html, /data-season="normal"/);
+  assert.match(html, /data-season="winter"/);
+  assert.match(html, /data-season="summer"/);
+  assert.match(html, /api\.adminSiteAppearance\(/);
+  assert.match(html, /api\.adminSetSiteAppearance\(/);
+  assert.match(apiClient, /siteAppearance\(\)\s*\{\s*return rawRequest\("\/site\/appearance"\)/);
+  assert.match(apiClient, /adminSetSiteAppearance\(season\)\s*\{\s*return rawRequest\("\/site\/appearance\/admin"/);
+  assert.match(handler, /\["\/site\/appearance", \["GET"\]\]/);
+  assert.match(handler, /\["\/site\/appearance\/admin", \["GET", "POST"\]\]/);
+  assert.match(economyRepository, /CREATE TABLE IF NOT EXISTS site_appearance_settings|site_appearance_settings/);
+});
