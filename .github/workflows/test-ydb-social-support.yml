@@ -39,6 +39,7 @@ jobs:
     env:
       YC_FOLDER_ID: b1g8avehg39rlmpjh9gb
       YDB_NAME: gorizont-test
+      YDB_QUERY_TIMEOUT_MS: "60000"
     steps:
       - name: Checkout migration branch
         uses: actions/checkout@v4
