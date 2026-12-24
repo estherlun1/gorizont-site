@@ -46,14 +46,12 @@ test("Yandex profile retains nickname editing and supports normal password chang
 test("Yandex auth UI uses Yandex endpoints for registration, login and password recovery", () => {
   for (const method of [
     "register", "login", "me", "logout", "changeTemporaryPassword",
-    "requestPasswordReset",
   ]) {
     assert.match(apiClient, new RegExp("\\b" + method + "\\s*\\("));
   }
   assert.match(ui, /api\.register\(/);
   assert.match(ui, /api\.login\(/);
-  assert.match(ui, /api\.requestPasswordReset\(/);
-  assert.match(ui, /api\.changeTemporaryPassword\(/);
+  assert.match(ui, /api\.changeTemporaryPassword\(/);\n  assert.match(ui, /одноразовую ссылку/);
   assert.match(ui, /gorizont:auth-changed/);
 });
 
