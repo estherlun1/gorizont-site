@@ -1,5 +1,3 @@
-import { api } from "./api-client.js";
-
 const WINTER_ASSETS = {
   "01-morning.webp": "01-morning-winter.webp",
   "02-workshops.webp": "02-workshops-winter.webp",
@@ -100,8 +98,8 @@ function rewriteCss() {
 
 async function applySeason() {
   try {
-    const result = await api.siteAppearance();
-    const season = ["normal", "winter", "summer"].includes(result?.season) ? result.season : "normal";
+    // Winter is temporarily enabled in code; no admin setting or App API request is required.
+    const season = "winter";
     document.documentElement.dataset.season = season;
     if (season === "winter") {
       document.querySelectorAll("*").forEach(rewriteElement);
