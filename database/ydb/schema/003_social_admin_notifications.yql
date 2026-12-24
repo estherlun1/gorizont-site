@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS site_access_settings (
     PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS site_appearance_settings (
+    id Bool NOT NULL,
+    season Utf8 NOT NULL,
+    updated_at Timestamp NOT NULL,
+    updated_by Uuid?,
+    PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS developer_requests (
     id Uuid NOT NULL,
     participant_id Uuid NOT NULL,
