@@ -86,3 +86,13 @@ test("achievement response with unknown codes does not silently assign catalog e
   assert.equal(normalized[0].name, undefined);
   assert.equal(normalized[0].code, "unexpected_0");
 });
+
+test("one-time game achievements do not overlap repeat milestones", () => {
+  const byCode = new Map(ACHIEVEMENT_CATALOG.map(item => [item.code, item]));
+  assert.deepEqual(byCode.get("differences_all").thresholds, [1]);
+  assert.deepEqual(byCode.get("difference_repeat").thresholds, [10, 25, 50]);
+  assert.deepEqual(byCode.get("memory_first").thresholds, [1]);
+  assert.deepEqual(byCode.get("memory_training").thresholds, [10, 25, 50]);
+  assert.equal(byCode.get("differences_all").reward_points, 10);
+  assert.equal(byCode.get("memory_first").reward_points, 5);
+});
