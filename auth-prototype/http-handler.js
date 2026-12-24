@@ -64,6 +64,8 @@ const ROUTE_METHODS = new Map([
   ["/economy/admin/award", ["POST"]],
   ["/economy/admin/transactions", ["POST"]],
   ["/site/access", ["GET"]],
+  ["/site/appearance", ["GET"]],
+  ["/site/appearance/admin", ["GET", "POST"]],
   ["/site/access/admin", ["GET", "POST"]],
   ["/admin/participants", ["GET"]],
   ["/admin/participants/role", ["POST"]],
@@ -641,6 +643,18 @@ export function createAuthHttpHandler(repository, options = {}) {
       if (path === "/site/access") {
         if (!economyRepository) throw httpError("Сервис проверки доступа временно недоступен.", 503);
         return response(200, await economyRepository.getPublicSiteAccessMode(), origin, allowedOrigins);
+      }
+      if (path === "/site/appearance") {
+        if (!economyRepository) throw httpError("Сервис оформления временно недоступен.", 503);
+        return response(200, await economyRepository.getPublicSeasonalTheme(), origin, allowedOrigins);
+      }
+      if (path === "/site/appearance/admin") {
+        if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
+        const identity = method === "POST" ? await verifyRequestCsrf(event, repository, csrfSecret) : await cookieIdentity(event, repository);
+        await enforceRateLimit("adminWrite", { userId: identity.user_id });
+        if (method === "GET") return response(200, await economyRepository.getSeasonalTheme({ userId: identity.user_id }), origin, allowedOrigins);
+        if (typeof body.season !== "string") throw httpError("Не указан сезон оформления.", 400);
+        return response(200, await economyRepository.setSeasonalTheme({ season: body.season }, { userId: identity.user_id }), origin, allowedOrigins);
       }
       if (path === "/admin/participants") {
         if (!economyRepository) throw httpError("Административный сервис временно недоступен.", 503);
