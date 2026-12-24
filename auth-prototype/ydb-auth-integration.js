@@ -228,6 +228,7 @@ try {
     full_name: "CI Registration Participant",
     nickname: "CI " + randomBytes(4).toString("hex"),
     username: "ci_reg_" + randomBytes(5).toString("hex"),
+    email: "ci-reg-" + randomBytes(8).toString("hex") + "@example.test",
     password: registrationPassword,
   }, repository, now);
   registeredUserId = registration.participant.id;
