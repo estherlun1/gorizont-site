@@ -4,7 +4,7 @@
   // Resolve assets relative to this script, so playback works both on a custom domain
   // and on GitHub Pages project paths such as /gorizont-site/.
   const scriptUrl = document.currentScript && document.currentScript.src ? document.currentScript.src : location.href;
-  const assetUrl = file => new URL('./assets/' + file, scriptUrl).href;
+  const assetUrl = file => new URL('./assets/' + file, document.baseURI).href;
   const tracks = [
     {id:'horizont', name:'Гимн лагеря «Горизонт»', desc:'Официальный гимн лагеря', src:assetUrl('horizont.mp3')},
     {id:'night', name:'Ночной лес', desc:'Mysterious and Relaxing Nighttime Forest Soundscape', src:assetUrl('desifreemusic-mysterious-and-relaxing-nighttime-forest-soundscape-377061.mp3')},
@@ -15,12 +15,11 @@
     get(k,d){try{return localStorage.getItem('horizon-audio-'+k)??d}catch{return d}},
     set(k,v){try{localStorage.setItem('horizon-audio-'+k,v)}catch{}}
   };
-  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','horizont')));
+  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track-v2','horizont')));
   let playing = false;
   let expanded = store.get('expanded','0') === '1';
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
-  let audioReady = false;
   let manualPause = false;
   let startPromise = null;
 
@@ -131,7 +130,7 @@
   function setTrack(next){
     const wasPlaying = playing;
     index = (next + tracks.length) % tracks.length;
-    store.set('track',tracks[index].id);
+    store.set('track-v2',tracks[index].id);
     music.src = tracks[index].src;
     music.load();
     render();
@@ -149,7 +148,7 @@
   root.querySelector('#hspVolume').addEventListener('input',e=>{
     volume=Number(e.target.value);store.set('volume',String(volume));applyVolume();
   });
-  music.addEventListener('canplay',()=>{audioReady=true;status.textContent='';});
+  music.addEventListener('canplay',()=>{status.textContent='';});
   music.addEventListener('error',()=>{
     playing=false;
     const code = music.error ? music.error.code : 'неизвестно';
