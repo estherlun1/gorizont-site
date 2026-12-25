@@ -67,7 +67,7 @@
   }
   function applyImg(img) {
     const current=img.getAttribute("src")||"";
-    const base=img.dataset.seasonBase||getBaseAsset(current);
+    const detectedBase=getBaseAsset(current); const base=detectedBase||img.dataset.seasonBase;
     if(!base) return;
     img.dataset.seasonBase=base;
     const target=season==="winter"?winterAssets[base]:base;
