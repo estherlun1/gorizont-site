@@ -688,7 +688,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     let participantData = data.participant;
     const { data: freshParticipant, error: profileError } = await supabase
       .from("participants")
-      .select("id, full_name, nickname, username, avatar_url, avatar_config")
+      .select("id, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
       .eq("id", data.participant.id)
       .maybeSingle();
     if (!profileError && freshParticipant) participantData = { ...data.participant, ...freshParticipant };
@@ -706,13 +706,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if (busy || !registerForm.reportValidity()) return;
     const form = new FormData(registerForm);
     const payload = {
-      full_name: String(form.get("full_name") || "").trim(),
-      nickname: String(form.get("nickname") || "").trim(),
+      email: String(form.get("email") || "").trim().toLowerCase(),
       username: String(form.get("username") || "").trim().toLowerCase(),
       password: String(form.get("password") || ""),
     };
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email)) return setStatus("Укажи корректную электронную почту.", true);
     if (payload.password.length < 10 || payload.password.length > 72) return setStatus("Пароль должен содержать от 10 до 72 символов.", true);
-    if (payload.nickname.length < 2 || payload.nickname.length > 30) return setStatus("Никнейм должен содержать от 2 до 30 символов.", true);
     setBusy(true); setStatus("Создаём аккаунт...");
     try {
       await callFunction("register-user", payload);
@@ -753,10 +752,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     resetRequestForm = document.createElement("form");
     resetRequestForm.className = "auth-form";
     resetRequestForm.innerHTML = `
-      <p class="auth-legal" style="margin:0 0 12px">Укажи те же данные, которые вводил при регистрации. Мы отправим запрос администраторам лагеря.</p>
-      <label>Логин<input name="username" autocomplete="username" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+" placeholder="Твой логин"></label>
-      <label>Имя и фамилия<input name="full_name" autocomplete="name" required minlength="2" maxlength="100" placeholder="Как при регистрации"></label>
-      <label>Игровой ник<input name="nickname" autocomplete="nickname" required minlength="2" maxlength="30" placeholder="Твой никнейм"></label>
+      <p class="auth-legal" style="margin:0 0 12px">Укажи почту, привязанную к аккаунту. Администраторы подготовят ссылку для восстановления.</p>
+      <label>Электронная почта<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com"></label>
       <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
       <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;cursor:pointer">← Вернуться ко входу</button>
     `;
@@ -766,7 +763,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if (title) title.textContent = "Восстановление пароля";
     if (intro) intro.textContent = "Отправим администраторам запрос на сброс пароля.";
     loginForm.parentElement.insertBefore(resetRequestForm, loginForm);
-    resetRequestForm.querySelector('input[name="username"]').focus();
+    resetRequestForm.querySelector('input[name="email"]').focus();
     resetRequestForm.querySelector("[data-reset-back]").addEventListener("click", () => {
       resetRequestForm.remove(); resetRequestForm = null;
       if (tabs) tabs.hidden = false;
@@ -778,11 +775,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       event.preventDefault();
       if (busy || !resetRequestForm.reportValidity()) return;
       const data = new FormData(resetRequestForm);
-      const payload = {
-        username: String(data.get("username") || "").trim().toLowerCase(),
-        full_name: String(data.get("full_name") || "").trim(),
-        nickname: String(data.get("nickname") || "").trim()
-      };
+      const payload = { email: String(data.get("email") || "").trim().toLowerCase() };
       const submit = resetRequestForm.querySelector('button[type="submit"]');
       busy = true; submit.disabled = true; submit.textContent = "Отправляем...";
       setStatus("Отправляем запрос...");
