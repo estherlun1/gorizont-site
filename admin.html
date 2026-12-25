@@ -397,7 +397,15 @@ $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();$("loginButton").disabled=true;status("Проверяем доступ...");
  try{
   const username=$("adminUsername").value.trim().toLowerCase();if(!/^[a-z0-9_]{3,32}$/.test(username))throw new Error("Введи корректный логин администратора.");
-  const {data,error}=await supabase.auth.signInWithPassword({email:username+"@login.gorizont.invalid",password:$("adminPassword").value});
+  // Admin login aliases are resolved to their existing Auth email addresses.
+  // This preserves the familiar username login without changing account emails or passwords.
+  const adminLoginEmails={
+   "lunni":"marp200383@gmail.com",
+   "esthermoony":"esthermoony@login.gorizont.invalid",
+   "sonya123456789":"sonya123456789@login.gorizont.invalid"
+  };
+  const loginEmail=adminLoginEmails[username]||username+"@login.gorizont.invalid";
+  const {data,error}=await supabase.auth.signInWithPassword({email:loginEmail,password:$("adminPassword").value});
   if(error) throw new Error("Не удалось войти. Проверь пароль администратора.");
   await call("admin-list-participants");
   $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await load();await loadAppearanceSetting();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
