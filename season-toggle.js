@@ -1,11 +1,5 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
 (() => {
-  const URL = "https://jrvukdqqrmfjbtskrayy.supabase.co";
-  const KEY = "sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
-  const supabase = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-
-  // Explicit summer -> winter pairs. Both desktop and mobile artwork use the same map.
+  "use strict";
   const winterAssets = {
     "assets/hero-cover.webp":"assets/winter/hero-cover-winter.webp",
     "assets/hero-characters.webp":"assets/winter/hero-characters-winter.webp",
@@ -46,123 +40,92 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     "assets/games/games-board.webp":"assets/winter/games-board-winter.webp",
     "assets/games/games-foreground.webp":"assets/winter/games-foreground-winter.webp"
   };
-  const winterToSummer = Object.fromEntries(Object.entries(winterAssets).map(([summer,winter]) => [winter,summer]));
+  const reverseAssets = Object.fromEntries(Object.entries(winterAssets).map(([summer,winter])=>[winter,summer]));
   const preferenceKey = "gorizont-season-preference";
-  let globalSeason = "winter";
-  let currentSeason = "winter";
-
-  function assetKeyFromSrc(src) {
-    let path = src || "";
-    try { path = new URL(path, document.baseURI).pathname; } catch (_) {}
-    for (const asset of Object.keys(winterAssets)) if (path === "/" + asset || path.endsWith("/" + asset)) return asset;
-    for (const [winter,summer] of Object.entries(winterToSummer)) if (path === "/" + winter || path.endsWith("/" + winter)) return summer;
+  let season = "winter";
+  const toPath = value => { try { return new URL(value, document.baseURI).pathname.replace(/^\\//,""); } catch (_) { return value; } };
+  function getBaseAsset(value) {
+    const path=toPath(value);
+    if (winterAssets[path]) return path;
+    if (reverseAssets[path]) return reverseAssets[path];
     return null;
   }
-
-  function applyImageSeason(img) {
-    const src = img.getAttribute("src") || "";
-    const foundKey = assetKeyFromSrc(src);
-    if (foundKey) img.dataset.seasonAssetKey = foundKey;
-    const key = img.dataset.seasonAssetKey;
-    if (!key || !winterAssets[key]) return;
-    const target = currentSeason === "winter" ? winterAssets[key] : key;
-    const targetUrl = new URL(target, document.baseURI).href;
-    if (img.src !== targetUrl) img.src = targetUrl;
+  function rewriteUrl(value) {
+    return String(value).replace(/url\\((['"]?)([^)'"]+)\\1\\)/g,(whole,q,url)=>{
+      const base=getBaseAsset(url);
+      if(!base) return whole;
+      const target=season==="winter"?winterAssets[base]:base;
+      return "url("+q+new URL(target,document.baseURI).href+q+")";
+    });
   }
-
-  function applySeasonAssets() {
-    document.querySelectorAll("img").forEach(applyImageSeason);
+  function applyImg(img) {
+    const current=img.getAttribute("src")||"";
+    const base=img.dataset.seasonBase||getBaseAsset(current);
+    if(!base) return;
+    img.dataset.seasonBase=base;
+    const target=season==="winter"?winterAssets[base]:base;
+    const url=new URL(target,document.baseURI).href;
+    if(img.src!==url) img.src=url;
   }
-
-  function renderSeasonControl() {
-    const button = document.getElementById("seasonPreference");
-    if (!button) return;
-    button.textContent = currentSeason === "winter" ? "❄ Зимнее оформление" : "☀ Летнее оформление";
-    button.setAttribute("aria-label", "Сейчас выбрано " + (currentSeason === "winter" ? "зимнее" : "летнее") + " оформление. Нажми, чтобы переключить.");
-    button.setAttribute("aria-pressed", currentSeason === "winter" ? "true" : "false");
+  function applyAll() {
+    document.querySelectorAll("img").forEach(applyImg);
+    document.querySelectorAll("[style]").forEach(el=>{
+      const before=el.getAttribute("style")||"";
+      const after=rewriteUrl(before);
+      if(before!==after) el.setAttribute("style",after);
+    });
+    for(const sheet of Array.from(document.styleSheets)){
+      try{
+        for(const rule of Array.from(sheet.cssRules||[])){
+          if(rule.style){
+            for(const prop of Array.from(rule.style)){
+              const value=rule.style.getPropertyValue(prop);
+              if(/url\\(/i.test(value)){
+                const changed=rewriteUrl(value);
+                if(changed!==value) rule.style.setProperty(prop,changed,rule.style.getPropertyPriority(prop));
+              }
+            }
+          }
+        }
+      }catch(_){}
+    }
   }
-
-  function applySeason(season) {
-    currentSeason = season === "winter" ? "winter" : "summer";
-    document.documentElement.dataset.season = currentSeason;
-    applySeasonAssets();
-    renderSeasonControl();
-    window.dispatchEvent(new CustomEvent("gorizont:season-change", {detail:{season:currentSeason}}));
+  function renderButton(){
+    const button=document.getElementById("seasonPreference");
+    if(!button)return;
+    button.textContent=season==="winter"?"❄ Зимнее оформление":"☀ Летнее оформление";
+    button.setAttribute("aria-pressed",String(season==="winter"));
   }
-
-  function chooseSeason(season) {
-    try { localStorage.setItem(preferenceKey, season); } catch (_) {}
-    applySeason(season);
+  function setSeason(next,save=true){
+    season=next==="summer"?"summer":"winter";
+    document.documentElement.dataset.season=season;
+    if(save){try{localStorage.setItem(preferenceKey,season);}catch(_){}}
+    applyAll();renderButton();
+    window.dispatchEvent(new CustomEvent("gorizont:season-change",{detail:{season}}));
   }
-
-  async function loadSeason() {
-    const { data, error } = await supabase
-      .from("site_appearance_settings")
-      .select("season")
-      .eq("id", true)
-      .single();
-    if (error) throw error;
-    globalSeason = data.season === "winter" ? "winter" : "summer";
-    let saved = null;
-    try { saved = localStorage.getItem(preferenceKey); } catch (_) {}
-    applySeason(saved === "winter" || saved === "summer" ? saved : globalSeason);
-  }
-
-  function init() {
-    const control = document.getElementById("seasonPreference");
-    if (control) control.addEventListener("click", () => chooseSeason(currentSeason === "winter" ? "summer" : "winter"));
-
-    // Dynamic schedule/game images are also updated when their src changes later.
-    const observer = new MutationObserver(records => {
-      for (const record of records) {
-        if (record.type === "attributes" && record.target instanceof HTMLImageElement) applyImageSeason(record.target);
-        for (const node of record.addedNodes || []) {
-          if (node instanceof HTMLImageElement) applyImageSeason(node);
-          else if (node.querySelectorAll) node.querySelectorAll("img").forEach(applyImageSeason);
+  function init(){
+    let saved=null;try{saved=localStorage.getItem(preferenceKey);}catch(_){}
+    setSeason(saved==="summer"?"summer":"winter",false);
+    const button=document.getElementById("seasonPreference");
+    if(button)button.addEventListener("click",()=>setSeason(season==="winter"?"summer":"winter"));
+    const observer=new MutationObserver(records=>{
+      let refresh=false;
+      for(const record of records){
+        if(record.type==="attributes"){
+          if(record.target instanceof HTMLImageElement)applyImg(record.target);
+          else refresh=true;
+        }else{
+          for(const node of record.addedNodes||[]){
+            if(node instanceof HTMLImageElement)applyImg(node);
+            else if(node.querySelectorAll)node.querySelectorAll("img").forEach(applyImg);
+          }
         }
       }
+      if(refresh)applyAll();
     });
-    observer.observe(document.documentElement, {subtree:true, childList:true, attributes:true, attributeFilter:["src"]});
-
-    // CSS artwork that is not an <img>.
-    const css = document.createElement("style");
-    css.id = "gorizont-season-backgrounds";
-    css.textContent = `
-      html[data-season="winter"] .camp-flame-sprite{background-image:url("assets/winter/fire-sprite-winter.webp") !important}
-      html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/board-bg-winter.webp") !important}
-      html[data-season="summer"] .camp-flame-sprite{background-image:url("assets/camp-scene/fire-sprite.webp") !important}
-      html[data-season="summer"] #legends .legends-board{background-image:url("assets/legends/board-bg.webp") !important}
-      @media(max-width:760px){
-        html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/legends-mobile-bg-winter.webp") !important}
-        html[data-season="summer"] #legends .legends-board{background-image:url("assets/legends-mobile-bg.webp") !important}
-      }
-    `;
-    document.head.appendChild(css);
-
-    applySeason(globalSeason);
-    void loadSeason().catch(error => {
-      console.error("Не удалось загрузить общее оформление сайта:", error);
-      applySeason(globalSeason);
-    });
-
-    supabase.channel("site-appearance-live")
-      .on("postgres_changes", {event:"UPDATE",schema:"public",table:"site_appearance_settings",filter:"id=eq.true"}, payload => {
-        globalSeason = payload.new.season === "winter" ? "winter" : "summer";
-        let saved = null;
-        try { saved = localStorage.getItem(preferenceKey); } catch (_) {}
-        if (saved !== "winter" && saved !== "summer") applySeason(globalSeason);
-      })
-      .subscribe();
-
-    const refresh = () => {
-      if (document.hidden) return;
-      void loadSeason().catch(error => console.warn("Не удалось обновить оформление:", error));
-    };
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("pageshow", refresh);
-    window.setInterval(refresh, 60000);
+    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["src","style"]});
+    window.addEventListener("pageshow",applyAll);
+    applyAll();
   }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, {once:true});
-  else init();
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
