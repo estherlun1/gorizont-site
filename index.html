@@ -3202,6 +3202,18 @@ render();
 
 <script src="./sound-player.js?v=20261205-sidetab1" defer></script>
 <script type="module" src="./site-seasonal-theme.js?v=winter-theme-1"></script>
+<style id="mobile-hero-layout-fix">
+@media (max-width:600px){
+  /* Используем вертикальную обложку в естественном масштабе без дополнительного увеличения. */
+  .hero{height:auto!important;min-height:0!important;aspect-ratio:375 / 812!important;margin:0!important;padding:0!important}
+  .hero-art-picture{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;overflow:hidden}
+  .hero-art-picture>.bg{inset:0!important;left:0!important;width:100%!important;height:100%!important;max-width:none!important;object-fit:fill!important;object-position:center!important;transform:none!important}
+  .hero+.camp-world{margin-top:0!important;padding-top:0!important}
+  .camp-world{display:block;height:auto!important;min-height:0!important;aspect-ratio:375 / 812!important;margin:0!important;padding:0!important}
+  .camp-scene{inset:0!important}
+  .mobile-camp-art{inset:0!important;width:100%!important;height:100%!important;object-fit:fill!important;object-position:center!important}
+}
+</style>
 </body>
 </html>
 
