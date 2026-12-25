@@ -833,6 +833,31 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
   modal.addEventListener("pointercancel", () => { backdropPressed = false; });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && modal.classList.contains("open")) close(); });
 
+  // Password recovery links return a one-time Supabase session in the URL hash.
+  (async()=>{
+    const hash=new URLSearchParams(window.location.hash.replace(/^#/,""));
+    if(hash.get("type")!=="recovery"||!hash.get("access_token")||!hash.get("refresh_token")) return;
+    const {error}=await supabase.auth.setSession({access_token:hash.get("access_token"),refresh_token:hash.get("refresh_token")});
+    history.replaceState({}, "", window.location.pathname+window.location.search);
+    if(error){open();tab("login");setStatus("Ссылка восстановления недействительна или уже использована.",true);return;}
+    open();
+    registerForm.hidden=true;loginForm.hidden=true;if(tabs)tabs.hidden=true;
+    if(title)title.textContent="Новый пароль";if(intro)intro.textContent="Придумай новый пароль для своего аккаунта.";
+    const panel=document.createElement("form");panel.className="auth-form";
+    panel.innerHTML='<label>Новый пароль<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label><label>Повтори пароль<input name="confirm" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label><button class="auth-submit" type="submit">Сохранить пароль <span>→</span></button>';
+    loginForm.parentElement.insertBefore(panel,loginForm);
+    panel.addEventListener("submit",async e=>{
+      e.preventDefault();if(!panel.reportValidity())return;
+      const f=new FormData(panel),pw=String(f.get("password")||"");
+      if(pw!==String(f.get("confirm")||"")){setStatus("Пароли не совпадают.",true);return;}
+      const button=panel.querySelector("button");button.disabled=true;button.textContent="Сохраняем…";
+      const {error:updateError}=await supabase.auth.updateUser({password:pw});
+      if(updateError){button.disabled=false;button.textContent="Сохранить пароль →";setStatus("Не удалось изменить пароль: "+updateError.message,true);return;}
+      panel.remove();if(tabs)tabs.hidden=false;tab("login");if(title)title.textContent="Вход в Горизонт";if(intro)intro.textContent="Пароль успешно изменён. Теперь войди в аккаунт.";setStatus("Пароль изменён. Войди с новым паролем.");
+      await supabase.auth.signOut();
+    });
+  })();
+
   supabase.auth.getSession().then(async ({ data, error }) => {
     if (error || !data.session) {
       localStorage.removeItem("gorizont-participant");
@@ -842,7 +867,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     try {
       const { data: freshParticipant, error: profileError } = await supabase
         .from("participants")
-        .select("id, full_name, nickname, username, avatar_url, avatar_config")
+        .select("id, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
         .eq("id", data.session.user.id)
         .maybeSingle();
       if (!profileError && freshParticipant) {
