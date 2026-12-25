@@ -45,9 +45,16 @@
   let season = "winter";
   const toPath = value => { try { return new URL(value, document.baseURI).pathname.replace(/^\//,""); } catch (_) { return value; } };
   function getBaseAsset(value) {
-    const path=toPath(value);
-    if (winterAssets[path]) return path;
-    if (reverseAssets[path]) return reverseAssets[path];
+    const path=toPath(value).replace(/\\/+$/, "");
+    // GitHub Pages project sites add a repository prefix, e.g.
+    // /gorizont-site/assets/hero-cover.webp. Match by the asset suffix,
+    // not only by an exact root-relative path (the Yandex domain has no prefix).
+    for (const asset of Object.keys(winterAssets)) {
+      if (path === asset || path.endsWith("/" + asset)) return asset;
+    }
+    for (const winter of Object.keys(reverseAssets)) {
+      if (path === winter || path.endsWith("/" + winter)) return reverseAssets[winter];
+    }
     return null;
   }
   function rewriteUrl(value) {
@@ -74,20 +81,27 @@
       const after=rewriteUrl(before);
       if(before!==after) el.setAttribute("style",after);
     });
-    for(const sheet of Array.from(document.styleSheets)){
-      try{
-        for(const rule of Array.from(sheet.cssRules||[])){
-          if(rule.style){
-            for(const prop of Array.from(rule.style)){
-              const value=rule.style.getPropertyValue(prop);
-              if(/url\(/i.test(value)){
-                const changed=rewriteUrl(value);
-                if(changed!==value) rule.style.setProperty(prop,changed,rule.style.getPropertyPriority(prop));
-              }
+    const visitRules = rules => {
+      for (const rule of Array.from(rules || [])) {
+        if (rule.style) {
+          for (const prop of Array.from(rule.style)) {
+            const value = rule.style.getPropertyValue(prop);
+            if (/url\\(/i.test(value)) {
+              const changed = rewriteUrl(value);
+              if (changed !== value) rule.style.setProperty(prop, changed, rule.style.getPropertyPriority(prop));
             }
           }
         }
-      }catch(_){}
+        // Recurse into @media, @supports and other nested rule lists.
+        if (rule.cssRules) {
+          try { visitRules(rule.cssRules); } catch (_) {}
+        }
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      try { visitRules(sheet.cssRules); } catch (_) {
+        // A browser may prevent access to a cross-origin stylesheet.
+      }
     }
   }
   function renderButton(){
