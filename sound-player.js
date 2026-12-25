@@ -15,11 +15,12 @@
     get(k,d){try{return localStorage.getItem('horizon-audio-'+k)??d}catch{return d}},
     set(k,v){try{localStorage.setItem('horizon-audio-'+k,v)}catch{}}
   };
-  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','night')));
+  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','horizont')));
   let playing = false;
   let expanded = store.get('expanded','0') === '1';
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
   let autoplayPending = true;
+  let audioReady = false;
   let manualPause = false;
   let startPromise = null;
 
@@ -148,10 +149,11 @@
   root.querySelector('#hspVolume').addEventListener('input',e=>{
     volume=Number(e.target.value);store.set('volume',String(volume));applyVolume();
   });
+  music.addEventListener('canplay',()=>{audioReady=true;status.textContent='';});
   music.addEventListener('error',()=>{
     playing=false;
     const code = music.error ? music.error.code : 'неизвестно';
-    status.textContent='Не удалось загрузить файл музыки (ошибка '+code+'). Проверь путь к файлу или подключение.';
+    status.textContent='Не удалось загрузить аудио (ошибка '+code+'). Проверь подключение; файл гимна: '+tracks[index].src;
     render();
   });
   music.addEventListener('play',()=>{playing=true;autoplayPending=false;render()});
