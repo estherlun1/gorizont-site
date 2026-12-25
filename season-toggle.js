@@ -43,7 +43,7 @@
   const reverseAssets = Object.fromEntries(Object.entries(winterAssets).map(([summer,winter])=>[winter,summer]));
   const preferenceKey = "gorizont-season-preference";
   let season = "winter";
-  const toPath = value => { try { return new URL(value, document.baseURI).pathname.replace(/^\\//,""); } catch (_) { return value; } };
+  const toPath = value => { try { return new URL(value, document.baseURI).pathname.replace(/^\//,""); } catch (_) { return value; } };
   function getBaseAsset(value) {
     const path=toPath(value);
     if (winterAssets[path]) return path;
