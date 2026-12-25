@@ -1,6 +1,6 @@
 (() => {
   if (document.documentElement.dataset.season !== "winter") return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Keep the requested gentle snowfall visible on mobile as well; motion is intentionally slow and subtle.
   const canvas = document.createElement("canvas");
   canvas.id = "winterSnowCanvas";
   canvas.setAttribute("aria-hidden", "true");
