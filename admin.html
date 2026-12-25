@@ -327,7 +327,7 @@ async function loadPasswordResetRequests(){
    .select("id,username,email,recovery_link,full_name,nickname,participant_id,status,admin_note,created_at")
    .order("created_at",{ascending:false}).limit(50);
   if(error)throw error;
-  const labels={new:"Новое",in_progress:"Ссылка подготовлена",completed:"Ссылка отправлена",rejected:"Отклонено"};
+  const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
   if(!data.length){$("passwordResetRequestsList").textContent="Новых запросов пока нет."; $("passwordResetRequestsStatus").textContent="";return;}
   for(const item of data){
    const card=document.createElement("article");card.className="request-card";
@@ -356,22 +356,27 @@ async function loadPasswordResetRequests(){
     }catch(e){status(e.message,true,"dashboardStatus");}
     finally{save.disabled=false;}
    });
-   if(item.recovery_link){
-    const linkLabel=document.createElement("p");linkLabel.className="request-meta";
-    linkLabel.textContent="Ссылка восстановления. Скопируй её и отправь участнику на указанную электронную почту. Пароль участник задаст самостоятельно.";
-    const linkField=document.createElement("textarea");linkField.readOnly=true;linkField.value=item.recovery_link;
-    linkField.setAttribute("aria-label","Ссылка восстановления пароля");
-    const copyLink=document.createElement("button");copyLink.type="button";copyLink.className="secondary";copyLink.textContent="Скопировать ссылку";
-    copyLink.addEventListener("click",async()=>{
-     try{await navigator.clipboard.writeText(item.recovery_link);status("Ссылка скопирована. Отправь её участнику по электронной почте.",false,"dashboardStatus");}
-     catch{linkField.focus();linkField.select();status("Автоматическое копирование недоступно. Скопируй выделенную ссылку вручную.",true,"dashboardStatus");}
-    });
-    card.append(linkLabel,linkField,copyLink);
-   }else{
-    const missing=document.createElement("p");missing.className="request-meta";
-    missing.textContent="Для этого запроса ссылка не была сохранена. Попроси участника отправить запрос восстановления повторно.";
-    card.append(missing);
-   }
+   const deliveryInfo=document.createElement("p");deliveryInfo.className="request-meta";
+   deliveryInfo.textContent="После выдачи временного пароля отправь его участнику на указанную электронную почту. Пароль действует 24 часа; при первом входе участник задаст новый.";
+   const issue=document.createElement("button");issue.type="button";issue.textContent="Выдать временный пароль";
+   issue.addEventListener("click",async()=>{
+    issue.disabled=true;issue.textContent="Создаём пароль…";
+    try{
+     const result=await call("admin-reset-participant-password",{username:item.username});
+     const wrap=document.createElement("div");wrap.className="request-controls";
+     const passwordField=document.createElement("input");passwordField.type="text";passwordField.readOnly=true;passwordField.value=result.temporary_password;passwordField.autocomplete="off";
+     passwordField.setAttribute("aria-label","Временный пароль участника");
+     const copy=document.createElement("button");copy.type="button";copy.className="secondary";copy.textContent="Скопировать пароль";
+     copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(result.temporary_password);status("Пароль скопирован. Отправь его участнику по электронной почте.",false,"dashboardStatus");}catch{passwordField.focus();passwordField.select();status("Скопируй выделенный пароль вручную.",true,"dashboardStatus");}});
+     const expiry=document.createElement("p");expiry.className="request-meta";expiry.textContent="Действует до: "+new Date(result.expires_at).toLocaleString("ru-RU");
+     wrap.append(passwordField,copy,expiry);card.append(wrap);
+     select.value="completed";note.value="Временный пароль выдан администратором. Отправить участнику на электронную почту.";
+     await supabase.from("password_reset_requests").update({status:"completed",admin_note:note.value,updated_at:new Date().toISOString(),resolved_at:new Date().toISOString()}).eq("id",item.id);
+     issue.textContent="Пароль выдан";
+     status("Временный пароль создан. Отправь его участнику по электронной почте в течение суток.",false,"dashboardStatus");
+    }catch(e){status(e.message,true,"dashboardStatus");issue.disabled=false;issue.textContent="Выдать временный пароль";}
+   });
+   card.append(deliveryInfo,issue);
    actions.append(save);card.append(actions);
    $("passwordResetRequestsList").append(card);
   }
