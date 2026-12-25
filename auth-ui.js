@@ -751,7 +751,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     resetRequestForm = document.createElement("form");
     resetRequestForm.className = "auth-form";
     resetRequestForm.innerHTML = `
-      <p class="auth-legal" style="margin:0 0 12px">Укажи почту, привязанную к аккаунту. Администраторы подготовят ссылку для восстановления.</p>
+      <p class="auth-legal" style="margin:0 0 12px">Укажи почту, привязанную к аккаунту. Администраторы подготовят временный пароль и отправят его на эту почту в течение суток. Проверь папку «Спам», чтобы не пропустить письмо.</p>
       <label>Электронная почта<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com"></label>
       <button class="auth-submit" type="submit">Отправить запрос <span>→</span></button>
       <button type="button" data-reset-back style="display:block;width:100%;margin-top:10px;padding:10px;border:0;background:transparent;color:#315846;font:600 13px Arial,sans-serif;cursor:pointer">← Вернуться ко входу</button>
@@ -784,7 +784,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
         const message = document.createElement("p");
         message.className = "auth-legal";
         message.style.cssText = "font-size:14px;line-height:1.6";
-        message.textContent = result.message || "Если данные совпадают с аккаунтом, запрос отправлен администраторам.";
+        message.textContent = "Запрос принят. Временный пароль будет отправлен на указанную электронную почту в течение суток. Проверь папку «Спам», чтобы не пропустить письмо.";
         const back = document.createElement("button");
         back.type = "button"; back.className = "auth-submit"; back.textContent = "Вернуться ко входу";
         back.addEventListener("click", () => {
