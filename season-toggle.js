@@ -51,7 +51,7 @@
     return null;
   }
   function rewriteUrl(value) {
-    return String(value).replace(/url\\((['"]?)([^)'"]+)\\1\\)/g,(whole,q,url)=>{
+    return String(value).replace(/url\((['"]?)([^)'"]+)\1\)/g,(whole,q,url)=>{
       const base=getBaseAsset(url);
       if(!base) return whole;
       const target=season==="winter"?winterAssets[base]:base;
@@ -80,7 +80,7 @@
           if(rule.style){
             for(const prop of Array.from(rule.style)){
               const value=rule.style.getPropertyValue(prop);
-              if(/url\\(/i.test(value)){
+              if(/url\(/i.test(value)){
                 const changed=rewriteUrl(value);
                 if(changed!==value) rule.style.setProperty(prop,changed,rule.style.getPropertyPriority(prop));
               }
