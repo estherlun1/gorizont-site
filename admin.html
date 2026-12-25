@@ -321,7 +321,7 @@ async function loadPasswordResetRequests(){
  $("passwordResetRequestsList").replaceChildren();
  try{
   const {data,error}=await supabase.from("password_reset_requests")
-   .select("id,username,full_name,nickname,participant_id,status,admin_note,created_at")
+   .select("id,username,email,recovery_link,full_name,nickname,participant_id,status,admin_note,created_at")
    .order("created_at",{ascending:false}).limit(50);
   if(error)throw error;
   const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
