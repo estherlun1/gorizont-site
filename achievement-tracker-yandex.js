@@ -318,12 +318,10 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
       // account ID; flush() still verifies the live session before any write.
       participantId = currentParticipantId(api.getCurrentUser?.()) || storedParticipantId();
       if (!participantId) {
-        showNotice("Не удалось проверить вход. Войди в аккаунт и повтори действие после восстановления связи.");
         return { error: String(error?.message || error), pending: false };
       }
     }
     if (!participantId) {
-      showNotice("Чтобы сохранить достижение, сначала войди в аккаунт участника.");
       return { error: "Требуется авторизация.", pending: false };
     }
 
@@ -336,7 +334,6 @@ import { api } from "./api-client.js?v=20261224-achievement-reward-outbox-v1";
     let job = queue.find(item => item.key === key);
     if (!job) {
       if (queue.length >= MAX_QUEUED_PER_ACCOUNT) {
-        showNotice("Очередь достижений заполнена. Подключись к интернету и обнови страницу.");
         return { error: "ACHIEVEMENT_QUEUE_FULL", pending: false };
       }
       job = { event: String(event), key, createdAt: Date.now() };
