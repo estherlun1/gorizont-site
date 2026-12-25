@@ -58,6 +58,18 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <h1>Участники лагеря · модерация</h1>
 <p class="muted">Поиск работает по настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
 <div class="toolbar"><input id="search" type="search" placeholder="Поиск: имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
+<section id="appearancePanel" class="access-panel" aria-labelledby="appearanceHeading">
+<h2 id="appearanceHeading">Оформление сайта</h2>
+<p class="muted">Единое оформление для всех посетителей. Изменение применяется на всём сайте и автоматически обновляется у открытых посетителей страниц.</p>
+<div class="toolbar" style="margin-bottom:8px">
+<select id="siteSeasonSelect" aria-label="Общее оформление сайта" style="max-width:240px;padding:12px;border:1px solid #d8e0d7;border-radius:12px;background:white;font:600 14px Inter">
+<option value="summer">☀ Летнее оформление</option>
+<option value="winter">❄ Зимнее оформление</option>
+</select>
+<button id="saveSiteSeason" type="button">Применить для всех</button>
+</div>
+<p id="siteSeasonStatus" class="muted" role="status">Загружаем текущее оформление…</p>
+</section>
 <div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
@@ -110,6 +122,29 @@ async function call(name,payload={}){
  if(!res.ok||data.error) throw new Error(data.error||"Не удалось выполнить запрос.");
  return data;
 }
+async function loadAppearanceSetting(){
+ const statusNode=$("siteSeasonStatus");
+ statusNode.textContent="Загружаем текущее оформление…";
+ try{
+  const {data,error}=await supabase.from("site_appearance_settings").select("season").eq("id",true).single();
+  if(error)throw error;
+  $("siteSeasonSelect").value=data.season;
+  statusNode.textContent="Сейчас включено: "+(data.season==="winter"?"зимнее":"летнее")+" оформление.";
+ }catch(e){statusNode.textContent="Не удалось загрузить оформление: "+e.message;statusNode.classList.add("error");}
+}
+$("saveSiteSeason").addEventListener("click",async()=>{
+ const button=$("saveSiteSeason"),season=$("siteSeasonSelect").value;
+ button.disabled=true;
+ try{
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError||!user)throw userError||new Error("Сессия администратора завершилась. Войди снова.");
+  const {error}=await supabase.from("site_appearance_settings").update({season,updated_at:new Date().toISOString(),updated_by:user.id}).eq("id",true);
+  if(error)throw error;
+  $("siteSeasonStatus").classList.remove("error");
+  $("siteSeasonStatus").textContent="Готово. Для всех посетителей включено "+(season==="winter"?"зимнее":"летнее")+" оформление.";
+ }catch(e){$("siteSeasonStatus").textContent="Не удалось изменить оформление: "+e.message;$("siteSeasonStatus").classList.add("error");}
+ finally{button.disabled=false;}
+});
 async function load(){
  status("Загружаем участников... ",false,"dashboardStatus");
  try{const data=await call("admin-list-participants");participants=data.participants||[];render();status("Участников: "+participants.length,false,"dashboardStatus");}
@@ -348,7 +383,7 @@ $("loginForm").addEventListener("submit",async e=>{
   const {data,error}=await supabase.auth.signInWithPassword({email:username+"@login.gorizont.invalid",password:$("adminPassword").value});
   if(error) throw new Error("Не удалось войти. Проверь пароль администратора.");
   await call("admin-list-participants");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await load();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await load();await loadAppearanceSetting();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
  }catch(err){await supabase.auth.signOut();status(err.message,true);}
  finally{$("loginButton").disabled=false;}
 });
