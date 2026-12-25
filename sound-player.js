@@ -15,7 +15,7 @@
     get(k,d){try{return localStorage.getItem('horizon-audio-'+k)??d}catch{return d}},
     set(k,v){try{localStorage.setItem('horizon-audio-'+k,v)}catch{}}
   };
-  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','horizont')));
+  let index = Math.max(0, tracks.findIndex(t=>t.id===store.get('track','night')));
   let playing = false;
   let expanded = store.get('expanded','0') === '1';
   let volume = Math.min(1,Math.max(0,Number(store.get('volume','0.42')) || 0.42));
@@ -24,7 +24,7 @@
   let startPromise = null;
 
   const music = new Audio();
-  music.preload = 'metadata';
+  music.preload = 'auto';
   music.loop = true;
   music.src = tracks[index].src;
 
@@ -45,7 +45,6 @@
     #hspTrack{font-size:13px;font-weight:850;margin:11px 0 2px}
     #hspDesc{font-size:10px;color:#68776c}
     #hspControls{display:flex;align-items:center;gap:8px;margin-top:12px}
-    #hspTrackSelect{min-width:0;flex:1;padding:8px 10px;border:1px solid rgba(255,255,255,.8);border-radius:10px;background:rgba(255,255,255,.7);color:#315b49;font:600 11px Inter,sans-serif}
     #hspVolumeRow{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:12px;color:#315b49}#hspVolumeLabel{white-space:nowrap;font-weight:650}#hspVolumeIcon{width:16px;height:16px;flex:0 0 16px;opacity:.82}
     #hspVolumeRow input{min-width:0;flex:1;accent-color:#bd6b35;cursor:pointer}
     #hspVolumeValue{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
@@ -67,7 +66,6 @@
       <div id="hspDetails"><div id="hspDetailsInner"><div id="hspContent">
         <div id="hspTrack"></div><div id="hspDesc"></div>
         <div id="hspControls">
-          <select id="hspTrackSelect" aria-label="Выбрать музыку"></select>
           <button id="hspPrev" type="button" aria-label="Предыдущая мелодия">‹</button>
           <button id="hspNext" type="button" aria-label="Следующая мелодия">›</button>
         </div>
@@ -92,7 +90,6 @@
     root.querySelector('#hspNow').textContent = tracks[index].name;
     root.querySelector('#hspTrack').textContent = tracks[index].name;
     root.querySelector('#hspDesc').textContent = tracks[index].desc;
-    root.querySelector('#hspTrackSelect').value = tracks[index].id;
     playButton.textContent = playing ? 'Ⅱ' : '▶';
     playButton.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
     root.querySelector('#hspVolume').value = String(volume);
@@ -146,15 +143,6 @@
     if(e.target.closest('button')) return;
     expanded=!expanded;render();
   });
-  const trackSelect = root.querySelector('#hspTrackSelect');
-  tracks.forEach(track=>{
-    const option=document.createElement('option');
-    option.value=track.id;option.textContent=track.name;trackSelect.append(option);
-  });
-  trackSelect.addEventListener('change',()=>{
-    const next=tracks.findIndex(track=>track.id===trackSelect.value);
-    if(next>=0)setTrack(next);
-  });
   root.querySelector('#hspPrev').addEventListener('click',()=>setTrack(index-1));
   root.querySelector('#hspNext').addEventListener('click',()=>setTrack(index+1));
   root.querySelector('#hspVolume').addEventListener('input',e=>{
@@ -163,8 +151,7 @@
   music.addEventListener('error',()=>{
     playing=false;
     const code = music.error ? music.error.code : 'неизвестно';
-    console.error('Ошибка загрузки аудио:',music.currentSrc,music.error);
-    status.textContent='Не удалось загрузить «'+tracks[index].name+'» (код '+code+'). Проверь подключение и доступность файла.';
+    status.textContent='Не удалось загрузить файл музыки (ошибка '+code+'). Проверь путь к файлу или подключение.';
     render();
   });
   music.addEventListener('play',()=>{playing=true;autoplayPending=false;render()});
