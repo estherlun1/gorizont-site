@@ -329,13 +329,13 @@ async function loadPasswordResetRequests(){
    .select("id,username,email,recovery_link,full_name,nickname,participant_id,status,admin_note,created_at")
    .order("created_at",{ascending:false}).limit(50);
   if(error)throw error;
-  const labels={new:"Новое",in_progress:"В работе",completed:"Временный пароль выдан",rejected:"Отклонено"};
+  const labels={new:"Новое",in_progress:"Ссылка подготовлена",completed:"Ссылка отправлена",rejected:"Отклонено"};
   if(!data.length){$("passwordResetRequestsList").textContent="Новых запросов пока нет."; $("passwordResetRequestsStatus").textContent="";return;}
   for(const item of data){
    const card=document.createElement("article");card.className="request-card";
    const h=document.createElement("h3");h.textContent="Запрос на сброс пароля · "+item.username;card.append(h);
    const meta=document.createElement("div");meta.className="request-meta";
-   meta.textContent=item.full_name+" · ник: "+item.nickname+" · "+new Date(item.created_at).toLocaleString("ru-RU");
+   meta.textContent=(item.full_name||"Имя не указано")+" · ник: "+(item.nickname||"не указан")+" · "+(item.email||"почта не указана")+" · "+new Date(item.created_at).toLocaleString("ru-RU");
    card.append(meta);
    const controls=document.createElement("div");controls.className="request-controls";
    const select=document.createElement("select");
@@ -358,10 +358,23 @@ async function loadPasswordResetRequests(){
     }catch(e){status(e.message,true,"dashboardStatus");}
     finally{save.disabled=false;}
    });
-   const resetButton=document.createElement("button");resetButton.type="button";resetButton.textContent="Сбросить пароль и выдать временный";
-   resetButton.disabled=item.status==="completed"||item.status==="rejected";
-   resetButton.addEventListener("click",()=>reset(item.username,resetButton,item.id));
-   actions.append(save,resetButton);card.append(actions);
+   if(item.recovery_link){
+    const linkLabel=document.createElement("p");linkLabel.className="request-meta";
+    linkLabel.textContent="Ссылка восстановления. Скопируй её и отправь участнику на указанную электронную почту. Пароль участник задаст самостоятельно.";
+    const linkField=document.createElement("textarea");linkField.readOnly=true;linkField.value=item.recovery_link;
+    linkField.setAttribute("aria-label","Ссылка восстановления пароля");
+    const copyLink=document.createElement("button");copyLink.type="button";copyLink.className="secondary";copyLink.textContent="Скопировать ссылку";
+    copyLink.addEventListener("click",async()=>{
+     try{await navigator.clipboard.writeText(item.recovery_link);status("Ссылка скопирована. Отправь её участнику по электронной почте.",false,"dashboardStatus");}
+     catch{linkField.focus();linkField.select();status("Автоматическое копирование недоступно. Скопируй выделенную ссылку вручную.",true,"dashboardStatus");}
+    });
+    card.append(linkLabel,linkField,copyLink);
+   }else{
+    const missing=document.createElement("p");missing.className="request-meta";
+    missing.textContent="Для этого запроса ссылка не была сохранена. Попроси участника отправить запрос восстановления повторно.";
+    card.append(missing);
+   }
+   actions.append(save);card.append(actions);
    $("passwordResetRequestsList").append(card);
   }
   $("passwordResetRequestsStatus").textContent="Запросов: "+data.length;
