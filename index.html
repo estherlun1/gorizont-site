@@ -58,6 +58,9 @@ button{font:inherit}
 .logo{display:flex;align-items:center;flex:none}.logo img{width:118px;height:auto}
 .menu-links{display:flex;gap:6px;flex-wrap:wrap}.menu-links a{padding:9px 11px;border-radius:11px;font-size:13px;font-weight:700;color:#31433d;transition:.2s}.menu-links a:hover{background:#e8f1e9;transform:translateY(-1px)}
 .menu-age{margin-left:auto;text-align:center;font-size:10px;font-weight:700;color:#53625d}.menu-age b{display:block;color:var(--orange);font-size:19px}
+.season-toggle{flex:none;border:1px solid rgba(36,76,59,.18);border-radius:999px;padding:10px 14px;background:#fffaf1;color:#244c3b;font:700 12px Inter,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(32,55,47,.08);transition:transform .2s,background .2s}
+.season-toggle:hover{transform:translateY(-2px);background:#edf5f1}
+html[data-season="winter"] .season-toggle{background:#e8f4ff;color:#28516d;border-color:#a8cbe0}
 
 /* tiny scroll cue */
 .scroll-cue{position:absolute;z-index:12;left:50%;bottom:18px;transform:translateX(-50%);font-size:11px;font-weight:700;color:rgba(31,53,47,.62);background:rgba(255,255,255,.64);backdrop-filter:blur(8px);padding:7px 12px;border-radius:999px;animation:float 2.2s ease-in-out infinite}
@@ -1942,6 +1945,7 @@ main {
       <span class="menu-account-sub">Мой профиль и горизонтики →</span>
     </button>
     <div class="menu-age"><span>возраст</span><b>0+</b></div>
+    <button class="season-toggle" id="seasonToggle" type="button" aria-pressed="false">❄ Зимнее оформление</button>
   </div>
 </nav>
 
