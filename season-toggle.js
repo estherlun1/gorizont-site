@@ -17,6 +17,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     "assets/camp-scene/camp-props.webp":"assets/winter/camp-props-winter.webp",
     "assets/camp-scene/forest-foreground.webp":"assets/winter/forest-foreground-winter.webp",
     "assets/mobile-hero.webp":"assets/winter/mobile-hero-winter.webp",
+    "assets/legends-mobile-bg.webp":"assets/winter/legends-mobile-bg-winter.webp",
     "assets/camp-scene/mobile-camp.webp":"assets/winter/mobile-camp-winter.webp",
     "assets/camp-fire-mobile.webp":"assets/winter/camp-fire-mobile-winter.webp",
     "assets/games-mobile-bg.webp":"assets/winter/games-mobile-bg-winter.webp",
@@ -47,8 +48,19 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     return null;
   }
 
+  function replaceSeasonPaths(value) {
+    if (!value) return value;
+    let result = value;
+    for (const [summer, winter] of Object.entries(winterAssets)) {
+      const from = currentSeason === "winter" ? summer : winter;
+      const to = currentSeason === "winter" ? winter : summer;
+      result = result.split(from).join(to);
+    }
+    return result;
+  }
+
   function applyImageSeason(img) {
-    const src = img.getAttribute("src") || "";
+    const src = img.getAttribute("src") || img.getAttribute("data-src") || "";
     const foundKey = assetKeyFromSrc(src);
     if (foundKey) img.dataset.seasonAssetKey = foundKey;
     const key = img.dataset.seasonAssetKey;
@@ -56,12 +68,59 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     const targetPath = currentSeason === "winter" ? winterAssets[key] : key;
     const targetUrl = new URL(targetPath, document.baseURI).href;
     if (img.src !== targetUrl) img.src = targetUrl;
+    for (const attr of ["data-src", "data-lazy-src"]) {
+      const value = img.getAttribute(attr);
+      if (value) img.setAttribute(attr, replaceSeasonPaths(value));
+    }
+    for (const attr of ["srcset", "data-srcset"]) {
+      const value = img.getAttribute(attr);
+      if (value) img.setAttribute(attr, replaceSeasonPaths(value));
+    }
+  }
+
+  function applySourceSeason(source) {
+    for (const attr of ["srcset", "data-srcset"]) {
+      const value = source.getAttribute(attr);
+      if (value) source.setAttribute(attr, replaceSeasonPaths(value));
+    }
+  }
+
+  function applyInlineBackground(element) {
+    if (!(element instanceof HTMLElement) || !element.style) return;
+    const value = element.style.backgroundImage;
+    if (!value) return;
+    const next = replaceSeasonPaths(value);
+    if (next !== value) element.style.backgroundImage = next;
+  }
+
+  function applyStylesheetSeason() {
+    const visit = rules => {
+      for (const rule of rules) {
+        if (rule.style && rule.style.backgroundImage) {
+          const value = rule.style.backgroundImage;
+          const next = replaceSeasonPaths(value);
+          if (next !== value) rule.style.backgroundImage = next;
+        }
+        if (rule.cssRules) {
+          try { visit(rule.cssRules); } catch (_) {}
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try { visit(sheet.cssRules); } catch (_) {
+        // Cross-origin stylesheets cannot be inspected; inline and same-origin
+        // stylesheets (including the mobile artwork rules) are handled above.
+      }
+    }
   }
 
   function applySeason(season) {
     currentSeason = season === "winter" ? "winter" : "summer";
     document.documentElement.dataset.season = currentSeason;
     document.querySelectorAll("img").forEach(applyImageSeason);
+    document.querySelectorAll("source").forEach(applySourceSeason);
+    document.querySelectorAll("[style]").forEach(applyInlineBackground);
+    applyStylesheetSeason();
     window.dispatchEvent(new Event("gorizont:season-change"));
   }
 
@@ -86,16 +145,24 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     // Also handle images inserted or changed by mobile-specific page scripts.
     const observer = new MutationObserver(records => {
       for (const record of records) {
-        if (record.type === "attributes" && record.target instanceof HTMLImageElement) {
-          applyImageSeason(record.target);
+        if (record.type === "attributes") {
+          if (record.target instanceof HTMLImageElement) applyImageSeason(record.target);
+          else if (record.target instanceof HTMLSourceElement) applySourceSeason(record.target);
+          else if (record.target instanceof HTMLElement) applyInlineBackground(record.target);
         }
         for (const node of record.addedNodes || []) {
           if (node instanceof HTMLImageElement) applyImageSeason(node);
-          else if (node.querySelectorAll) node.querySelectorAll("img").forEach(applyImageSeason);
+          else if (node instanceof HTMLSourceElement) applySourceSeason(node);
+          else if (node instanceof HTMLElement) {
+            applyInlineBackground(node);
+            node.querySelectorAll?.("img").forEach(applyImageSeason);
+            node.querySelectorAll?.("source").forEach(applySourceSeason);
+            node.querySelectorAll?.("[style]").forEach(applyInlineBackground);
+          }
         }
       }
     });
-    observer.observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:["src"] });
+    observer.observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:["src","srcset","data-src","data-srcset","style"] });
 
     supabase
       .channel("site-appearance-live")
