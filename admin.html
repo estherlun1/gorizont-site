@@ -164,7 +164,7 @@ function render(){
   const saveEmail=document.createElement("button");saveEmail.type="button";saveEmail.className="secondary";saveEmail.textContent=p.email?"Изменить почту":"Добавить почту";
   saveEmail.addEventListener("click",async()=>{
    const email=emailInput.value.trim().toLowerCase();
-   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return status("Укажи корректный адрес электронной почты.",true,"dashboardStatus");
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return status("Укажи корректный адрес электронной почты.",true,"dashboardStatus");
    if(!confirm("Сохранить почту "+email+" для участника "+p.username+"? Убедись, что адрес принадлежит этому участнику."))return;
    saveEmail.disabled=true;
    try{
