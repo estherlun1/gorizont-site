@@ -209,6 +209,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       .from("point_transactions")
       .select("amount, wallet_type, transaction_type, description, created_at")
       .eq("participant_id", participant.id)
+      .neq("wallet_type", "winter_test")
       .order("created_at", { ascending: false })
       .limit(10);
     if (error) {
