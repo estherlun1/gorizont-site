@@ -6,14 +6,16 @@
 <title>Игра «Собери рюкзак» — Горизонт</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="mascot.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mascot.css">
 <link rel="stylesheet" href="backpack.css">
 <style>
-body{background:#f8f6ef!important}.wrap{width:min(1500px,100%)!important;margin:0 auto!important;padding:18px clamp(12px,3vw,42px)!important;box-sizing:border-box}
+body{background:#f8f6ef url("assets/winter/games-background-winter.webp") center center/cover fixed!important}.wrap{width:min(1500px,100%)!important;margin:0 auto!important;padding:18px clamp(12px,3vw,42px)!important;box-sizing:border-box}
 .game-only-bar{display:flex;justify-content:space-between;gap:12px;margin:0 0 18px}
 .game-only-bar a{color:#0d5c57;text-decoration:none;font-weight:800;background:#fff;border:1px solid #c9ddd5;border-radius:999px;padding:10px 16px}
 .page-top{display:none!important}.game{margin-top:0!important}
  .personality-cheer{font-weight:800;color:#315f43;margin:8px 0 14px}
+@media(max-width:860px){body{background-attachment:scroll!important;background-position:center top!important}}
 </style><link rel="stylesheet" href="./assets/bear-paw-cursor.css">
 </head>
 <body>
@@ -58,7 +60,8 @@ body{background:#f8f6ef!important}.wrap{width:min(1500px,100%)!important;margin:
 <script src="nav.js"></script>
 <script src="personality-texts.js"></script>
 <script type="module" src="backpack.js"></script>
-\n
+
+
 <script>
 /* Pause decorative CSS animations in background tabs and distant sections. */
 (() => {
@@ -81,6 +84,7 @@ body{background:#f8f6ef!important}.wrap{width:min(1500px,100%)!important;margin:
 
 <script src="achievement-tracker.js?v=20261125-achievements-fixed"></script>
 <script type="module" src="./site-access-guard.js"></script>
- <script type="module" src="./notifications.js?v=20261204b"></script>
-\n<script src="./sound-player.js?v=20261204" defer></script>\n</body>
+
+<script src="./sound-player.js?v=20261204" defer></script>
+</body>
 </html>

@@ -2,7 +2,7 @@
 :root{--forest:#204b3b;--orange:#f15a24;--ink:#49301d}
 html,body{margin:0;min-height:100%;background:#183b2d}
 body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:inherit}
-.game-stage{position:relative;width:100%;max-width:1920px;margin:0 auto;aspect-ratio:1672/940;background:#e9d5a5 url("assets/find-difference/game-background.webp") center top/100% 100% no-repeat;overflow:hidden;isolation:isolate}
+.game-stage{position:relative;width:100%;max-width:1920px;margin:0 auto;aspect-ratio:1672/940;background:#e9d5a5 url("assets/winter/game-background-winter.webp") center top/100% 100% no-repeat;overflow:hidden;isolation:isolate}
 .game-heading{position:absolute;left:29.2%;top:11.5%;width:41.6%;height:11.2%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff1d2;text-shadow:0 2px 3px #6b2e08;pointer-events:none}
 .eyebrow{font-size:clamp(8px,.7vw,13px);font-weight:800;letter-spacing:.16em;margin:0 0 .25em}
 .game-heading h1{font-size:clamp(18px,2.1vw,40px);line-height:1.05;margin:0;font-weight:900}
@@ -33,7 +33,7 @@ body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:
   body{color:#244437}
   .game-stage{
     aspect-ratio:auto;min-height:100vh;padding:18px 14px 26px;
-    background:#eaf2e9;overflow:visible;
+    background:#eaf2e9 url("assets/winter/game-background-winter.webp") center top/cover no-repeat;overflow:visible;
   }
   .back-link{
     position:relative;display:inline-flex;align-items:center;top:auto;left:auto;
@@ -83,4 +83,24 @@ body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:
   .reset-button{background:#e87843;box-shadow:0 3px 0 #b94f28}
   .wood-button:hover{transform:none;color:#fff;text-shadow:none}
   .win-panel{position:fixed;left:5%;top:25%;width:90%;padding:20px}
+}
+/* Winter game skin: clear, high-contrast instructions and hint prices. */
+.game-heading .eyebrow{color:#fff4d7;text-shadow:0 2px 5px #193c31}
+.game-heading h1{color:#fff8e8;text-shadow:0 3px 8px #173a30,0 0 12px #173a30}
+.game-heading .instruction{font-size:clamp(13px,1.15vw,18px);font-weight:900;color:#fffdf1;text-shadow:0 2px 5px #173a30,0 0 8px #173a30}
+.status{font-weight:900;color:#fffdf1;text-shadow:0 2px 5px #173a30,0 0 8px #173a30}
+.hint-pricing-note{
+  position:absolute;left:50%;top:92%;transform:translateX(-50%);
+  z-index:6;width:min(900px,88%);margin:0!important;padding:11px 18px;
+  border:2px solid #e4bd78;border-radius:15px;
+  background:rgba(255,247,224,.96);color:#29483a!important;
+  box-shadow:0 4px 14px rgba(17,47,39,.28);
+  font:800 clamp(12px,.95vw,15px)/1.5 Arial,sans-serif!important;
+  text-align:center;
+}
+@media(max-width:700px){
+  .game-stage{background-image:url("assets/winter/game-background-winter.webp")!important;background-position:center top!important;background-size:cover!important}
+  .game-heading .instruction{font-size:14px;line-height:1.45;color:#fffdf2}
+  .status{padding:12px 14px;border:1px solid #d9bd8a;border-radius:13px;background:rgba(255,248,230,.94);color:#29483a;text-shadow:none;font-size:14px;font-weight:800}
+  .hint-pricing-note{position:relative;left:auto;top:auto;transform:none;width:100%;margin:12px auto 0!important;padding:12px 13px;font-size:13px!important}
 }

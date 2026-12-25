@@ -6,7 +6,7 @@
 <title>Стереокартинки — Горизонт</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f8f6ef;color:#183d3b;font-family:Arial,sans-serif}
+body{margin:0;background:#f8f6ef url("assets/winter/table-bg-winter.webp") center center/cover fixed;color:#183d3b;font-family:Arial,sans-serif}
 .wrap{max-width:1400px;margin:auto;padding:20px clamp(14px,4vw,54px) 60px}
 .top{display:flex;justify-content:space-between;gap:12px;margin-bottom:25px}
 .top a{color:#0d5c57;text-decoration:none;font-weight:800;background:white;border:1px solid #d5e1da;border-radius:999px;padding:11px 17px}
@@ -32,7 +32,7 @@ h1{color:#0d5c57;font-size:clamp(38px,5vw,66px);margin:0 0 12px;line-height:1}
 .viewer.open{display:flex}
 .viewer img{max-width:95vw;max-height:92vh;object-fit:contain}
 .close{position:fixed;right:20px;top:15px;color:white;font-size:32px;background:none;border:0;cursor:pointer}
-@media(max-width:700px){.grid{grid-template-columns:1fr}.image-button img{height:auto;max-height:70vh}.top{flex-wrap:wrap}.answers{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){body{background-attachment:scroll;background-position:center top}.grid{grid-template-columns:1fr}.image-button img{height:auto;max-height:70vh}.top{flex-wrap:wrap}.answers{grid-template-columns:1fr 1fr}}
 </style>
 <link rel="stylesheet" href="./assets/bear-paw-cursor.css">
 </head>
@@ -158,5 +158,6 @@ restoreProgress();
 })();
 </script>
 <script type="module" src="./site-access-guard.js"></script>
- <script type="module" src="./notifications.js?v=20261204b"></script>
-\n<script src="./sound-player.js?v=20261204" defer></script>\n</body></html>
+
+<script src="./sound-player.js?v=20261204" defer></script>
+</body></html>

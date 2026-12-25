@@ -10,14 +10,14 @@
 <style>
 :root{--album-ink:#203b35;--album-muted:#64756e;--album-green:#244f42;--album-orange:#e97848;--album-paper:#f6f3eb;--album-line:rgba(32,59,53,.13)}
 html{background:var(--album-paper)}
-body{min-height:100vh;background:linear-gradient(180deg,rgba(244,231,207,.76),rgba(225,226,198,.72)),url('./assets/photo_background.png') center top/cover fixed!important;color:var(--album-ink)}
+body{min-height:100vh;background:linear-gradient(180deg,rgba(244,231,207,.76),rgba(225,226,198,.72)),url('./assets/photo_background-winter.webp') center top/cover fixed!important;color:var(--album-ink)}
 .wrap{position:relative;z-index:1;width:min(1440px,100%)!important;margin:0 auto!important;padding:24px clamp(18px,4vw,56px) 64px!important;box-sizing:border-box}
 .wrap:before{content:none}
 .album-only-bar{display:flex;justify-content:flex-end;margin:0 0 18px}
 .album-only-bar a{display:inline-flex;align-items:center;gap:8px;color:var(--album-green);text-decoration:none;font-size:13px;font-weight:700;background:rgba(255,255,255,.82);border:1px solid var(--album-line);border-radius:999px;padding:10px 16px;transition:background .2s,transform .2s}
 .album-only-bar a:hover{background:#fff;transform:translateY(-1px)}
 .page-top{padding-top:0!important;margin-top:0!important}
-.album-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin:0 0 28px;padding:8px 0 24px;border:0;border-bottom:1px solid var(--album-line);border-radius:0;background:transparent;box-shadow:none;color:var(--album-ink);text-align:left}
+.album-heading{position:static!important;top:auto!important;z-index:auto!important;display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin:0 0 28px;padding:8px 0 24px;border:0;border-bottom:1px solid var(--album-line);border-radius:0;background:transparent;box-shadow:none;color:var(--album-ink);text-align:left}
 .album-heading h1{font:700 clamp(34px,5vw,58px)/1.04 Oswald,sans-serif;letter-spacing:-.025em;margin:0;color:var(--album-green);text-shadow:none}
 .album-heading p{margin:0 0 5px;color:var(--album-muted);font:500 13px/1.5 Inter,sans-serif;max-width:250px;text-align:right}
 .album-controls{padding:18px 20px;margin:0 0 18px;border:1px solid var(--album-line);border-radius:18px;background:rgba(249,239,218,.82);box-shadow:0 8px 24px rgba(73,61,39,.07)}
@@ -38,7 +38,7 @@ body{min-height:100vh;background:linear-gradient(180deg,rgba(244,231,207,.76),rg
 .g-item:hover img{transform:scale(1.025)!important}
 .g-item .cat{position:absolute;left:12px;top:12px;background:rgba(24,52,44,.82)!important;color:#fff!important;border:0!important;border-radius:5px!important;padding:6px 9px!important;font:600 9px Inter,sans-serif!important;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .g-item figcaption{padding:11px 14px 0!important;color:var(--album-ink)!important;font:600 13px/1.4 Inter,sans-serif!important;text-shadow:none!important}
-@media(max-width:700px){
+@media(max-width:700px){body{background-attachment:scroll!important;background-position:center top!important}
  .wrap{padding:16px 14px 44px!important}
  .album-heading{display:block;padding-bottom:18px;margin-bottom:18px}
  .album-heading p{max-width:none;text-align:left;margin-top:8px;font-size:12px}
@@ -157,7 +157,6 @@ body{min-height:100vh;background:linear-gradient(180deg,rgba(244,231,207,.76),rg
 </script>
 
 <script type="module" src="./site-access-guard.js"></script>
- <script type="module" src="./notifications.js?v=20261204b"></script>
 
 <script src="./sound-player.js?v=20261204" defer></script>
 </body>
