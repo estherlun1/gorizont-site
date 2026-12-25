@@ -135,3 +135,15 @@ body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:
     font-size:13px!important;
   }
 }
+
+/* Stabilize the heading and status alignment over the illustrated game board. */
+.game-heading{box-sizing:border-box;gap:0}
+.game-heading .eyebrow{line-height:1.2}
+.game-heading h1{display:block;width:100%;text-align:center;line-height:1.08;overflow-wrap:anywhere}
+.game-heading .instruction{display:block;width:100%;text-align:center;line-height:1.25}
+.status{display:block;line-height:1.35}
+@media(max-width:700px){
+ .game-heading{width:100%;margin:0 0 16px;padding:15px 12px;gap:2px}
+ .game-heading h1{font-size:clamp(21px,6vw,26px);line-height:1.12}
+ .game-heading .instruction{font-size:12px;line-height:1.35}
+}
