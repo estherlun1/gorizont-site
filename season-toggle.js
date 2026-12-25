@@ -130,13 +130,16 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     css.textContent = `
       html[data-season="winter"] .camp-flame-sprite{background-image:url("assets/winter/fire-sprite-winter.webp") !important}
       html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/board-bg-winter.webp") !important}
-      html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/board-bg-winter.webp") !important}
-      html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/board-bg-winter.webp") !important}
       html[data-season="summer"] .camp-flame-sprite{background-image:url("assets/camp-scene/fire-sprite.webp") !important}
       html[data-season="summer"] #legends .legends-board{background-image:url("assets/legends/board-bg.webp") !important}
+      @media(max-width:760px){
+        html[data-season="winter"] #legends .legends-board{background-image:url("assets/winter/legends-mobile-bg-winter.webp") !important}
+        html[data-season="summer"] #legends .legends-board{background-image:url("assets/legends-mobile-bg.webp") !important}
+      }
     `;
     document.head.appendChild(css);
 
+    applySeason(globalSeason);
     void loadSeason().catch(error => {
       console.error("Не удалось загрузить общее оформление сайта:", error);
       applySeason(globalSeason);
