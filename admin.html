@@ -71,7 +71,6 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <p id="siteSeasonStatus" class="muted" role="status">Загружаем текущее оформление…</p>
 </section>
 <div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Электронная почта</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
-<div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
 <section id="requestsPanel" class="panel hidden">
 <h1>Обращения</h1>
@@ -104,11 +103,10 @@ const KEY="sb_publishable_AAHg7Xgeq_KRm6PdropyMg_V6op0enJ";
 const supabase=createClient(URL,KEY,{auth:{persistSession:false,autoRefreshToken:true}});
 const $=id=>document.getElementById(id);
 let participants=[];
-let latestPassword="";
 const IDLE_LIMIT=10*60*1000;
 
 let idleTimer;
-function clearAdminView(){participants=[];latestPassword="";$("participants").replaceChildren();$("passwordResult").classList.add("hidden");$("temporaryPassword").textContent="";$("expiry").textContent="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("adminPassword").value="";}
+function clearAdminView(){participants=[];$("participants").replaceChildren();$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("adminPassword").value="";}
 async function endAdminSession(message="Сессия завершена. Войди снова."){clearTimeout(idleTimer);await supabase.auth.signOut();clearAdminView();status(message,false);}
 function armIdleTimeout(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{void endAdminSession("Выход выполнен из-за 10 минут бездействия.");},IDLE_LIMIT);}
 ["pointerdown","keydown","touchstart","scroll"].forEach(event=>window.addEventListener(event,armIdleTimeout,{passive:true}));
@@ -224,7 +222,7 @@ function render(){
   );
   wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
-  const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,emailCell,roleCell,balanceCell,state,action);body.append(tr);
+  action.append(wrap);tr.append(name,nick,login,emailCell,roleCell,balanceCell,state,action);body.append(tr);
  }
  if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=8;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
 }
@@ -382,30 +380,6 @@ async function loadPasswordResetRequests(){
 }
 $("passwordResetRequestsRefresh").addEventListener("click",loadPasswordResetRequests);
 
-async function reset(username,button,requestId=null){
- if(!confirm("Создать новый временный пароль для "+username+"? Старый пароль перестанет работать.")) return;
- button.disabled=true;button.textContent="Создаём...";
- $("passwordResult").classList.add("hidden");
- try{
-  const data=await call("admin-reset-participant-password",{username});
-  latestPassword=data.temporary_password;
-  $("temporaryPassword").textContent=latestPassword;
-  $("expiry").textContent="Действует до: "+new Date(data.expires_at).toLocaleString("ru-RU");
-  $("passwordResult").classList.remove("hidden");
-  status("Временный пароль создан. Не закрывай страницу, пока не скопируешь его.",false,"dashboardStatus");
-  if(requestId){
-   const {data:{user}}=await supabase.auth.getUser();
-   const {error:updateError}=await supabase.from("password_reset_requests").update({
-    status:"completed",updated_at:new Date().toISOString(),resolved_at:new Date().toISOString(),handled_by:user?.id||null,
-    admin_note:"Временный пароль выдан участнику."
-   }).eq("id",requestId);
-   if(updateError)throw updateError;
-   await loadPasswordResetRequests();
-  }
-  await load();
- }catch(e){status(e.message,true,"dashboardStatus");}
- finally{button.disabled=false;button.textContent="Сбросить пароль";}
-}
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();$("loginButton").disabled=true;status("Проверяем доступ...");
  try{
@@ -427,7 +401,6 @@ $("loginForm").addEventListener("submit",async e=>{
 });
 $("search").addEventListener("input",render);$("refresh").addEventListener("click",load);$("closeHistory").addEventListener("click",()=>$("historyPanel").classList.add("hidden"));
 $("logout").addEventListener("click",async()=>{await endAdminSession("Вы вышли из админ-панели.");});
-$("copyPassword").addEventListener("click",async()=>{if(!latestPassword)return;try{await navigator.clipboard.writeText(latestPassword);status("Пароль скопирован.",false,"dashboardStatus");}catch{status("Не удалось скопировать автоматически. Выдели пароль и скопируй вручную.",true,"dashboardStatus");}});
 </script>
 
 </body></html>
