@@ -6,6 +6,7 @@
   const scriptUrl = document.currentScript && document.currentScript.src ? document.currentScript.src : location.href;
   const assetUrl = file => new URL('./assets/' + file, scriptUrl).href;
   const tracks = [
+    {id:'horizont', name:'Гимн лагеря «Горизонт»', desc:'Официальный гимн лагеря', src:assetUrl('horizont.mp3')},
     {id:'night', name:'Ночной лес', desc:'Mysterious and Relaxing Nighttime Forest Soundscape', src:assetUrl('desifreemusic-mysterious-and-relaxing-nighttime-forest-soundscape-377061.mp3')},
     {id:'mist', name:'Лесной туман', desc:'Forest Mist Ambience', src:assetUrl('desifreemusic-forest-mist-ambience-dreamy-nature-pad-music-477513.mp3')},
     {id:'whispers', name:'Шёпот леса', desc:'Forest Whispers', src:assetUrl('natureseye-forest-whispers-16466.mp3')}
