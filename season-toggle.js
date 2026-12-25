@@ -43,12 +43,12 @@
   const reverseAssets = Object.fromEntries(Object.entries(winterAssets).map(([summer,winter])=>[winter,summer]));
   const preferenceKey = "gorizont-season-preference";
   let season = "winter";
-  const toPath = value => { try { return new URL(value, document.baseURI).pathname.replace(/^\//,""); } catch (_) { return value; } };
+  const toPath = value => { try { const pathname = new URL(value, document.baseURI).pathname; return pathname.startsWith("/") ? pathname.slice(1) : pathname; } catch (_) { return value; } };
   function getBaseAsset(value) {
-    const path=toPath(value).replace(/\\/+$/, "");
+    let path = toPath(value);
+    while (path.endsWith("/")) path = path.slice(0, -1);
     // GitHub Pages project sites add a repository prefix, e.g.
-    // /gorizont-site/assets/hero-cover.webp. Match by the asset suffix,
-    // not only by an exact root-relative path (the Yandex domain has no prefix).
+    // /gorizont-site/assets/hero-cover.webp. Match by the asset suffix.
     for (const asset of Object.keys(winterAssets)) {
       if (path === asset || path.endsWith("/" + asset)) return asset;
     }
@@ -86,7 +86,7 @@
         if (rule.style) {
           for (const prop of Array.from(rule.style)) {
             const value = rule.style.getPropertyValue(prop);
-            if (/url\\(/i.test(value)) {
+            if (value.toLowerCase().includes("url(")) {
               const changed = rewriteUrl(value);
               if (changed !== value) rule.style.setProperty(prop, changed, rule.style.getPropertyPriority(prop));
             }
