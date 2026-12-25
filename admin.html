@@ -58,16 +58,6 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 <h1>Участники лагеря · модерация</h1>
 <p class="muted">Поиск работает по настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
 <div class="toolbar"><input id="search" type="search" placeholder="Поиск: имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
-<section class="access-panel" aria-labelledby="accessHeading">
-<h2 id="accessHeading">Режим доступа к сайту</h2>
-<p class="muted">Переключение выполняется вручную. Администратор и создатель сохраняют полный доступ при любом режиме.</p>
-<div class="access-actions">
-<button id="modeWinter" type="button">Открыть сайт для зимнего теста</button>
-<button id="modeClosed" type="button" class="secondary">Завершить зимний тест</button>
-<button id="modeOpen" type="button" class="secondary">Открыть сайт для всех участников</button>
-</div>
-<p id="accessModeStatus" role="status">Загружаем текущий режим…</p>
-</section>
 <div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
@@ -104,7 +94,6 @@ const $=id=>document.getElementById(id);
 let participants=[];
 let latestPassword="";
 const IDLE_LIMIT=10*60*1000;
-const ACCESS_MODE_LABELS={open_all:"Сайт открыт для всех участников",winter_test:"Идёт зимний тест",closed_profile:"Зимний тест завершён: доступен только профиль"};
 
 let idleTimer;
 function clearAdminView(){participants=[];latestPassword="";$("participants").replaceChildren();$("passwordResult").classList.add("hidden");$("temporaryPassword").textContent="";$("expiry").textContent="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("adminPassword").value="";}
@@ -121,36 +110,6 @@ async function call(name,payload={}){
  if(!res.ok||data.error) throw new Error(data.error||"Не удалось выполнить запрос.");
  return data;
 }
-async function loadAccessMode(){
- try{
-  const data=await call("admin-manage-site-access");
-  const mode=data.mode||"open_all";
-  $("accessModeStatus").textContent="Текущий режим: "+(ACCESS_MODE_LABELS[mode]||mode);
-  $("modeWinter").classList.toggle("active",mode==="winter_test");
-  $("modeClosed").classList.toggle("active",mode==="closed_profile");
-  $("modeOpen").classList.toggle("active",mode==="open_all");
- }catch(e){$("accessModeStatus").textContent="Не удалось загрузить режим: "+e.message;}
-}
-async function setAccessMode(mode){
- const labels={winter_test:"Открыть сайт для зимнего теста",closed_profile:"Завершить зимний тест",open_all:"Открыть сайт для всех участников"};
- const explanations={
-  winter_test:"Все зарегистрированные участники получат роль «Зимний тест». Новые регистрации тоже будут автоматически получать эту роль. Начисления за тест пойдут в отдельный зимний кошелёк.",
-  closed_profile:"Участникам останется доступен только профиль. Игры, задания, магазин и регистрация будут закрыты.",
-  open_all:"Полный доступ вернётся всем участникам. Участники зимнего теста снова получат роль «Участник», а новые регистрации — обычную роль."
- };
- if(!confirm(labels[mode]+"?\n\n"+explanations[mode]))return;
- const buttons=[$("modeWinter"),$("modeClosed"),$("modeOpen")];buttons.forEach(b=>b.disabled=true);
- try{
-  const data=await call("admin-manage-site-access",{mode});
-  $("accessModeStatus").textContent="Режим изменён: "+(ACCESS_MODE_LABELS[data.mode]||data.mode)+". Обновлено профилей: "+Number(data.participants_updated||0)+".";
-  await loadAccessMode();
-  await load();
- }catch(e){status(e.message,true,"dashboardStatus");await loadAccessMode();}
- finally{buttons.forEach(b=>b.disabled=false);}
-}
-$("modeWinter").addEventListener("click",()=>setAccessMode("winter_test"));
-$("modeClosed").addEventListener("click",()=>setAccessMode("closed_profile"));
-$("modeOpen").addEventListener("click",()=>setAccessMode("open_all"));
 async function load(){
  status("Загружаем участников... ",false,"dashboardStatus");
  try{const data=await call("admin-list-participants");participants=data.participants||[];render();status("Участников: "+participants.length,false,"dashboardStatus");}
@@ -199,10 +158,10 @@ function render(){
     try{
      const result=await call(endpoint,{participant_id:p.id,amount,reason});
      if(kind==="fine"){
-      if(result.wallet_type==="winter_test")p.winter_test_balance=Number(p.winter_test_balance||0)-amount;else p.balance=Number(p.balance||0)-amount;
+      p.balance=Number(p.balance||0)-amount;
       status("Списано "+result.amount+" горизонтиков. Причина: "+reason,false,"dashboardStatus");
      }else{
-      if(result.wallet_type==="winter_test")p.winter_test_balance=Number(p.winter_test_balance||0)+amount;else p.balance=Number(p.balance||0)+amount;
+      p.balance=Number(p.balance||0)+amount;
       status("Начислено "+amount+" горизонтиков. Причина: "+reason,false,"dashboardStatus");
      }
      regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";
