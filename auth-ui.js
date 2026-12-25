@@ -170,7 +170,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       title.textContent = friendlyGame
         ? `Награда за игру «${friendlyGame}»`
         : (isTechnicalDailyReward ? "Награда за игру" : (rawDescription || titles[row.transaction_type] || "Операция с горизонтиками"));
-      if (row.wallet_type === "winter_test") title.textContent = "Зимний тест · " + title.textContent;
       const dateLabel = document.createElement("div");
       dateLabel.className = "auth-history-date";
       const date = new Date(row.created_at);
@@ -227,8 +226,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       pointsValue.textContent = "Не удалось загрузить баланс горизонтиков";
     } else {
       const regular = (allRows || []).filter(row => row.wallet_type !== "winter_test").reduce((sum, row) => sum + Number(row.amount || 0), 0);
-      const winter = (allRows || []).filter(row => row.wallet_type === "winter_test").reduce((sum, row) => sum + Number(row.amount || 0), 0);
-      pointsValue.textContent = `Доступно: ${regular} ${currencyWord(regular)} · Зимний тест: ${winter} ${currencyWord(winter)} (нельзя тратить)`;
+      pointsValue.textContent = `Доступно: ${regular} ${currencyWord(regular)}`;
     }
     renderPointsHistory(rows || []);
   }
