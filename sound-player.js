@@ -45,7 +45,7 @@
     #hspTrack{font-size:13px;font-weight:850;margin:11px 0 2px}
     #hspDesc{font-size:10px;color:#68776c}
     #hspControls{display:flex;align-items:center;gap:8px;margin-top:12px}
-    #hspTrackSelect{min-width:0;flex:1;padding:8px 10px;border:1px solid rgba(255,255,255,.8);border-radius:10px;background:rgba(255,255,255,.7);color:#315b49;font:600 11px inherit}
+    #hspTrackSelect{min-width:0;flex:1;padding:8px 10px;border:1px solid rgba(255,255,255,.8);border-radius:10px;background:rgba(255,255,255,.7);color:#315b49;font:600 11px Inter,sans-serif}
     #hspVolumeRow{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:12px;color:#315b49}#hspVolumeLabel{white-space:nowrap;font-weight:650}#hspVolumeIcon{width:16px;height:16px;flex:0 0 16px;opacity:.82}
     #hspVolumeRow input{min-width:0;flex:1;accent-color:#bd6b35;cursor:pointer}
     #hspVolumeValue{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
