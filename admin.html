@@ -70,7 +70,7 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 </div>
 <p id="siteSeasonStatus" class="muted" role="status">Загружаем текущее оформление…</p>
 </section>
-<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
+<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Электронная почта</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="passwordResult" class="hidden"><strong>Временный пароль создан</strong><p class="muted">Передай временный пароль участнику через безопасный канал связи. Он будет показан только сейчас.</p><div id="temporaryPassword" class="password"></div><p id="expiry" class="muted"></p><button id="copyPassword" type="button">Скопировать пароль</button></div>
 <div id="dashboardStatus" role="status"></div>
 <section id="requestsPanel" class="panel hidden">
@@ -152,12 +152,29 @@ async function load(){
 }
 function render(){
  const q=$("search").value.trim().toLowerCase();const body=$("participants");body.replaceChildren();
- const filtered=participants.filter(p=>[p.full_name,p.nickname,p.username].some(v=>String(v||"").toLowerCase().includes(q)));
+ const filtered=participants.filter(p=>[p.full_name,p.nickname,p.username,p.email].some(v=>String(v||"").toLowerCase().includes(q)));
  for(const p of filtered){
   const tr=document.createElement("tr");
   const name=document.createElement("td");name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");
   const nick=document.createElement("td");const nickInput=document.createElement("input");nickInput.value=p.nickname||"";nickInput.maxLength=30;nickInput.style.minWidth="140px";nickInput.setAttribute("aria-label","Изменить игровой ник");nickInput.placeholder="Игровой ник";nick.append(nickInput);
   const login=document.createElement("td");login.textContent=p.username;
+  const emailCell=document.createElement("td");
+  const emailWrap=document.createElement("div");emailWrap.style.cssText="display:grid;gap:7px;min-width:190px";
+  const emailInput=document.createElement("input");emailInput.type="email";emailInput.autocomplete="off";emailInput.maxLength=254;emailInput.value=p.email||"";emailInput.placeholder="Почта не указана";emailInput.setAttribute("aria-label","Электронная почта участника "+p.username);
+  const saveEmail=document.createElement("button");saveEmail.type="button";saveEmail.className="secondary";saveEmail.textContent=p.email?"Изменить почту":"Добавить почту";
+  saveEmail.addEventListener("click",async()=>{
+   const email=emailInput.value.trim().toLowerCase();
+   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return status("Укажи корректный адрес электронной почты.",true,"dashboardStatus");
+   if(!confirm("Сохранить почту "+email+" для участника "+p.username+"? Убедись, что адрес принадлежит этому участнику."))return;
+   saveEmail.disabled=true;
+   try{
+    const result=await call("admin-update-participant-email",{participant_id:p.id,email});
+    p.email=result.email;emailInput.value=result.email;saveEmail.textContent="Изменить почту";
+    status("Электронная почта участника сохранена. Теперь он сможет восстанавливать пароль через неё.",false,"dashboardStatus");
+   }catch(e){status(e.message,true,"dashboardStatus");}
+   finally{saveEmail.disabled=false;}
+  });
+  emailWrap.append(emailInput,saveEmail);emailCell.append(emailWrap);
   const roleCell=document.createElement("td");
   if(p.is_admin){
    const adminPill=document.createElement("span");adminPill.className="status-pill";adminPill.textContent=p.staff_role==="creator"?"Создатель":"Администратор";roleCell.append(adminPill);
@@ -207,9 +224,9 @@ function render(){
   );
   wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
-  const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,roleCell,balanceCell,state,action);body.append(tr);
+  const btn=document.createElement("button");btn.type="button";btn.textContent="Сбросить пароль";btn.addEventListener("click",()=>reset(p.username,btn));wrap.append(btn);action.append(wrap);tr.append(name,nick,login,emailCell,roleCell,balanceCell,state,action);body.append(tr);
  }
- if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=7;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
+ if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=8;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
 }
 async function showHistory(participant,button){
  button.disabled=true;
