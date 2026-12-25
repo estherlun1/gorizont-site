@@ -74,6 +74,19 @@
     const url=new URL(target,document.baseURI).href;
     if(img.src!==url) img.src=url;
   }
+  function applySpecialBackgrounds() {
+    const desktopAsset = season === "winter" ? "assets/winter/board-bg-winter.webp" : "assets/legends/board-bg.webp";
+    const mobileAsset = season === "winter" ? "assets/winter/legends-mobile-bg-winter.webp" : "assets/legends-mobile-bg.webp";
+    const fireAsset = season === "winter" ? "assets/winter/fire-sprite-winter.webp" : "assets/camp-scene/fire-sprite.webp";
+    let style = document.getElementById("gorizont-season-special-backgrounds");
+    if (!style) { style = document.createElement("style"); style.id = "gorizont-season-special-backgrounds"; document.head.appendChild(style); }
+    const desktopUrl = new URL(desktopAsset, document.baseURI).href;
+    const mobileUrl = new URL(mobileAsset, document.baseURI).href;
+    const fireUrl = new URL(fireAsset, document.baseURI).href;
+    style.textContent = '#legends .legends-board { background-image: url("' + desktopUrl + '") !important; } ' +
+      '@media (max-width: 700px) { #legends .legends-board { background-image: url("' + mobileUrl + '") !important; } } ' +
+      '.camp-flame-sprite { background-image: url("' + fireUrl + '") !important; }';
+  }
   function applyAll() {
     document.querySelectorAll("img").forEach(applyImg);
     document.querySelectorAll("[style]").forEach(el=>{
@@ -103,6 +116,7 @@
         // A browser may prevent access to a cross-origin stylesheet.
       }
     }
+    applySpecialBackgrounds();
   }
   function renderButton(){
     const button=document.getElementById("seasonPreference");
