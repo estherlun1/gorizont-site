@@ -128,15 +128,10 @@ function render(){
    const adminPill=document.createElement("span");adminPill.className="status-pill";adminPill.textContent=p.staff_role==="creator"?"Создатель":"Администратор";roleCell.append(adminPill);
   }else{
    const roleSelect=document.createElement("select");roleSelect.style.cssText="font:600 12px Inter;padding:8px 10px;border:1px solid #d8e0d7;border-radius:10px;background:white;color:#244c3b;min-width:130px";
-   roleSelect.innerHTML='<option value="participant">Участник</option><option value="winter_test">Зимний тест</option>';
-   roleSelect.value=p.access_role==="winter_test"?"winter_test":"participant";
-   roleSelect.setAttribute("aria-label","Роль участника");
-   roleSelect.addEventListener("change",async()=>{const next=roleSelect.value;if(!confirm("Изменить роль участника "+p.full_name+" на «"+(next==="winter_test"?"Зимний тест":"Участник")+"»?")){roleSelect.value=p.access_role==="winter_test"?"winter_test":"participant";return;}roleSelect.disabled=true;try{await call("admin-update-participant-role",{participant_id:p.id,access_role:next});p.access_role=next;status("Роль участника изменена.",false,"dashboardStatus");}catch(e){roleSelect.value=p.access_role==="winter_test"?"winter_test":"participant";status(e.message,true,"dashboardStatus");}finally{roleSelect.disabled=false;}});
-   roleCell.append(roleSelect);
+  const roleLabel=document.createElement("span");roleLabel.className="status-pill";roleLabel.textContent="Участник";roleCell.append(roleLabel);
   }
   const balanceCell=document.createElement("td");balanceCell.style.fontWeight="700";balanceCell.style.whiteSpace="nowrap";
   const regularBalance=document.createElement("div");regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";balanceCell.append(regularBalance);
-  const winterBalance=document.createElement("small");winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";winterBalance.style.cssText="display:block;color:#758078;font-size:10px;font-weight:500;margin-top:4px";balanceCell.append(winterBalance);
   const state=document.createElement("td");const pill=document.createElement("span");pill.className="status-pill"+(p.must_change_password?" warn":"");pill.textContent=p.must_change_password?"Ожидает смены пароля":"Обычный пароль";state.append(pill);
   const action=document.createElement("td");const wrap=document.createElement("div");wrap.className="row-actions";
   const saveNick=document.createElement("button");saveNick.type="button";saveNick.textContent="Сохранить ник";saveNick.addEventListener("click",async()=>{saveNick.disabled=true;try{const r=await call("admin-moderate-nickname",{participant_id:p.id,nickname:nickInput.value,reason:"Изменение ника администратором"});p.nickname=r.nickname;name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");status("Игровой ник изменён.",false,"dashboardStatus");}catch(e){status(e.message,true,"dashboardStatus");}finally{saveNick.disabled=false;}});wrap.append(saveNick);
@@ -165,7 +160,6 @@ function render(){
       status("Начислено "+amount+" горизонтиков. Причина: "+reason,false,"dashboardStatus");
      }
      regularBalance.textContent=Number(p.balance||0).toLocaleString("ru-RU")+" ⭐";
-     winterBalance.textContent="Зимний тест: "+Number(p.winter_test_balance||0).toLocaleString("ru-RU")+" ⭐";
      reasonInput.value="";
     }catch(e){status(e.message,true,"dashboardStatus");}
     finally{actionButton.disabled=false;}
@@ -191,13 +185,13 @@ async function showHistory(participant,button){
  $("historyStatus").textContent="";
  try{
   const data=await call("admin-list-point-transactions",{participant_id:participant.id});
-  $("historyBalance").textContent="Обычный баланс: "+Number(data.balance||0).toLocaleString("ru-RU")+" · Зимний тест (только просмотр): "+Number(data.winter_test_balance||0).toLocaleString("ru-RU")+" горизонтиков";
-  const rows=data.transactions||[];
+  $("historyBalance").textContent="Баланс: "+Number(data.balance||0).toLocaleString("ru-RU")+" горизонтиков";
+  const rows=(data.transactions||[]).filter(item=>item.wallet_type!=="winter_test");
   for(const item of rows){
    const tr=document.createElement("tr");
    const date=document.createElement("td");date.textContent=new Date(item.created_at).toLocaleString("ru-RU");
    const type=document.createElement("td");type.textContent=({achievement:"Достижение",game_reward:"Награда за игру",adjustment:"Ручная корректировка",hint_spend:"Подсказка",penalty:"Штраф",purchase:"Покупка"}[item.transaction_type]||item.transaction_type||"Операция");
-   const desc=document.createElement("td");desc.textContent=(item.wallet_type==="winter_test"?"[ЗИМНИЙ ТЕСТ · отдельно] ":"")+ (item.description||"—");
+   const desc=document.createElement("td");desc.textContent=item.description||"—";
    const amount=document.createElement("td");const n=Number(item.amount)||0;amount.textContent=(n>0?"+":"")+n+" горизонтиков";amount.style.fontWeight="700";amount.style.color=n<0?"#b4472f":"#315b43";
    tr.append(date,type,desc,amount);$("historyRows").append(tr);
   }
@@ -354,7 +348,7 @@ $("loginForm").addEventListener("submit",async e=>{
   const {data,error}=await supabase.auth.signInWithPassword({email:username+"@login.gorizont.invalid",password:$("adminPassword").value});
   if(error) throw new Error("Не удалось войти. Проверь пароль администратора.");
   await call("admin-list-participants");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await loadAccessMode();await load();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");armIdleTimeout();status("");await load();$("requestsPanel").classList.remove("hidden");$("passwordResetRequestsPanel").classList.remove("hidden");await loadAdminBugNotificationPreference();await loadRequests();await loadPasswordResetRequests();
  }catch(err){await supabase.auth.signOut();status(err.message,true);}
  finally{$("loginButton").disabled=false;}
 });
