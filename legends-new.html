@@ -8,8 +8,8 @@
 :root{--gold:#e8bd70;--ink:#422718;--paper:#f8e6bd}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;font-family:Georgia,"Times New Roman",serif;color:var(--ink)}
-body{background:#29190f}
-.scene{position:relative;min-height:100svh;overflow:hidden;background:#352116}
+body{background:#263b50 url("assets/winter/table-bg-winter.webp") center/cover fixed}
+.scene{position:relative;min-height:100svh;overflow:hidden;background:#263b50}
 .table-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
 .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(28,15,7,.08),rgba(28,15,7,.25))}
 .heading{position:absolute;z-index:2;top:8.5%;left:50%;transform:translateX(-50%);text-align:center;color:#ffe1a1;text-shadow:0 3px 7px #321708;white-space:nowrap}
@@ -57,7 +57,7 @@ body{background:#29190f}
 </head>
 <body>
 <main class="scene" id="scene">
- <img class="table-bg" src="assets/legends-reader/table-bg.webp" alt="">
+ <img class="table-bg" src="assets/winter/table-bg-winter.webp" alt="">
  <div class="shade"></div>
  <header class="heading"><small>Истории, которые остаются с нами</small><h1>Легенды Горизонта</h1></header>
  <section class="desk-stack" id="stack" aria-label="Стопка комиксов">
@@ -66,7 +66,7 @@ body{background:#29190f}
  </section>
  <button class="read-btn" id="read">Читать историю</button>
  <section class="reader" id="reader" aria-label="Читалка комиксов">
-  <img class="table-bg" src="assets/legends-reader/table-bg.webp" alt=""><div class="reader-top"><button class="back-btn" id="back">← К стопке историй</button><button class="close-btn" id="close">Закрыть ✕</button></div>
+  <img class="table-bg" src="assets/winter/table-bg-winter.webp" alt=""><div class="reader-top"><button class="back-btn" id="back">← К стопке историй</button><button class="close-btn" id="close">Закрыть ✕</button></div>
   <div class="reader-book"><div class="spread" id="spread">
    <img class="spread-img base" id="currentSpread" src="assets/legends-reader/comic-deer.webp" alt="Комикс">
    <div class="flip-page" id="flip"><div class="flip-front"><img id="flipFront" src="assets/legends-reader/comic-deer.webp" alt=""></div><div class="flip-back"><img id="flipBack" src="assets/legends-reader/comic-heart.webp" alt=""></div></div>
@@ -134,5 +134,6 @@ document.addEventListener('keydown',e=>{if(!$('reader').classList.contains('open
 </script>
 
 <script type="module" src="./site-access-guard.js"></script>
- <script type="module" src="./notifications.js?v=20261204b"></script>
-\n<script src="./sound-player.js?v=20261204" defer></script>\n</body></html>
+
+<script src="./sound-player.js?v=20261204" defer></script>
+</body></html>
