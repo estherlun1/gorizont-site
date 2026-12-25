@@ -3098,8 +3098,7 @@ render();
       <button class="auth-tab" id="authLoginTab" type="button" role="tab" aria-selected="false">У меня есть аккаунт</button>
     </div>
     <form class="auth-form" id="authRegisterForm">
-      <label>Имя и фамилия<input name="full_name" autocomplete="name" placeholder="Например, Маша Иванова" required maxlength="100"></label>
-      <label>Твой игровой ник<input name="nickname" autocomplete="nickname" placeholder="Как тебя будут видеть друзья?" required minlength="2" maxlength="30"></label><p class="auth-legal" style="margin:-6px 0 8px">Никнейм увидят другие участники. Используй доброжелательное имя без оскорблений, мата, угроз, личных данных и неприличных выражений. Его можно будет изменить в профиле.</p>
+      <label>Электронная почта<input name="email" type="email" autocomplete="email" placeholder="name@example.com" required maxlength="254"></label>
       <label>Логин<input name="username" autocomplete="username" placeholder="Латинские буквы и цифры" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]+"></label>
       <label>Пароль<input name="password" type="password" autocomplete="new-password" placeholder="Не менее 10 символов" required minlength="10"></label>
       <button class="auth-submit" type="submit">Создать аккаунт <span>→</span></button>
