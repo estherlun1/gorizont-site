@@ -32,8 +32,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     .gn-setting small{display:block;color:#819080;font-size:11px;margin-top:3px;line-height:1.4}
     .gn-setting input{width:19px;height:19px;accent-color:#315846;flex:0 0 auto}
     .gn-note{font-size:11px;line-height:1.5;color:#778477;margin:14px 0 0}
-    .gn-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0 4px;border:1px solid #dfe7dc;border-radius:14px;background:#f4f7f0}
-    .gn-push strong{display:block;font-size:13px}.gn-push small{display:block;color:#778477;font-size:11px;line-height:1.4;margin-top:4px}
     @media(max-width:600px){#gorizont-notify-launch{padding:9px 8px;font-size:12px}#gorizont-notify-dialog{padding:16px;border-radius:18px}}
   `;
   const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
@@ -91,52 +89,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if(error)throw error;
     preferences={...preferences,...patch};
   }
-  const VAPID_PUBLIC_KEY="BGByls8l4ilAjdfwrQ0csU-E_eZL6v_q0FOQQ7XDnZ1WShaP4xsELjra9yFx7AHu7AFMZ2kSKMB1XEQeL1vrJO0";
-  function urlBase64ToUint8Array(value){
-    const padding="=".repeat((4-value.length%4)%4);
-    const raw=atob((value+padding).replace(/-/g,"+").replace(/_/g,"/"));
-    return Uint8Array.from([...raw].map(ch=>ch.charCodeAt(0)));
-  }
-  async function enablePush(){
-    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
-      throw new Error("Этот браузер не поддерживает push-уведомления.");
-    }
-    if(Notification.permission==="denied")throw new Error("Разрешение на уведомления заблокировано в настройках браузера.");
-    const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
-    if(permission!=="granted")throw new Error("Браузер не разрешил отправлять уведомления.");
-    const swUrl=new URL("./sw.js",document.baseURI);
-    const registration=await navigator.serviceWorker.register(swUrl.href,{scope:new URL("./",document.baseURI).pathname,updateViaCache:"none"});
-    await navigator.serviceWorker.ready;
-    const activeRegistration=await navigator.serviceWorker.getRegistration(new URL("./",document.baseURI).href);
-    if(!activeRegistration?.active)throw new Error("Сервис-воркер ещё запускается. Подожди несколько секунд и попробуй снова.");
-    let subscription=await activeRegistration.pushManager.getSubscription();
-    if(!subscription){
-      subscription=await activeRegistration.pushManager.subscribe({
-        userVisibleOnly:true,
-        applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-      });
-    }
-    const json=subscription.toJSON();
-    const {error}=await supabase.from("push_subscriptions").upsert({
-      user_id:user.id,
-      endpoint:subscription.endpoint,
-      p256dh:json.keys?.p256dh,
-      auth:json.keys?.auth,
-      user_agent:navigator.userAgent,
-      updated_at:new Date().toISOString()
-    },{onConflict:"endpoint"});
-    if(error)throw error;
-    await savePreference("push_enabled",true);
-  }
-  async function disablePush(){
-    const registration=await navigator.serviceWorker.getRegistration("./");
-    const subscription=registration?await registration.pushManager.getSubscription():null;
-    if(subscription){
-      await supabase.from("push_subscriptions").delete().eq("endpoint",subscription.endpoint);
-      await subscription.unsubscribe();
-    }
-    await savePreference("push_enabled",false);
-  }
   async function showSettings(){
     view="settings";content.replaceChildren();
     const loading=document.createElement("div");loading.className="gn-empty";loading.textContent="Загружаем настройки…";content.appendChild(loading);
@@ -150,20 +102,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
         input.addEventListener("change",async()=>{input.disabled=true;try{await savePreference(key,input.checked);if(input.checked&&key!=="admin_bug_reports"){await savePreference("developer_replies",true);}}catch(e){input.checked=!input.checked;alert("Не удалось сохранить настройку: "+e.message);}finally{input.disabled=false;}});
         row.append(text,input);content.appendChild(row);
       });
-      const pushBox=document.createElement("div");pushBox.className="gn-push";
-      const pushText=document.createElement("span");pushText.innerHTML="<strong>Уведомления браузера</strong><small>Приходят, даже когда сайт закрыт</small>";
-      const pushButton=document.createElement("button");pushButton.type="button";pushButton.className="gn-btn"+(preferences.push_enabled?" secondary":"");
-      pushButton.textContent=preferences.push_enabled?"Выключить":"Включить";
-      pushButton.addEventListener("click",async()=>{
-        pushButton.disabled=true;
-        try{
-          if(preferences.push_enabled)await disablePush();else await enablePush();
-          await showSettings();
-        }catch(e){alert("Не удалось настроить push-уведомления: "+e.message);pushButton.disabled=false;}
-      });
-      pushBox.append(pushText,pushButton);content.appendChild(pushBox);
       const note=document.createElement("p");note.className="gn-note";
-      note.textContent="Настройки сохраняются в аккаунте и действуют на всех устройствах. Для iPhone сначала добавь сайт на экран «Домой», затем открой его оттуда и разреши уведомления.";
+      note.textContent="Настройки относятся к уведомлениям внутри сайта и сохраняются в аккаунте.";
       content.appendChild(note);
     }catch(e){content.textContent="Не удалось загрузить настройки. "+e.message;}
   }
