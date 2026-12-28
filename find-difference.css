@@ -1,0 +1,106 @@
+*{box-sizing:border-box}
+:root{--forest:#204b3b;--orange:#f15a24;--ink:#49301d}
+html,body{margin:0;min-height:100%;background:#183b2d}
+body{font-family:"Trebuchet MS",Arial,sans-serif;color:var(--ink)}button,a{font:inherit}
+.game-stage{position:relative;width:100%;max-width:1920px;margin:0 auto;aspect-ratio:1672/940;background:#e9d5a5 url("assets/winter/game-background-winter.webp") center top/100% 100% no-repeat;overflow:hidden;isolation:isolate}
+.game-heading{position:absolute;left:29.2%;top:11.5%;width:41.6%;height:11.2%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff1d2;text-shadow:0 2px 3px #6b2e08;pointer-events:none}
+.eyebrow{font-size:clamp(8px,.7vw,13px);font-weight:800;letter-spacing:.16em;margin:0 0 .25em}
+.game-heading h1{font-size:clamp(18px,2.1vw,40px);line-height:1.05;margin:0;font-weight:900}
+.instruction{font-size:clamp(8px,.75vw,14px);font-weight:700;margin:.35em 0 0;color:#fff0ce}
+.back-link{position:absolute;z-index:10;left:1.3%;top:1.3%;color:#fff8df;text-decoration:none;background:#204b3bdb;border:1px solid #f4d79c;padding:.55em .9em;border-radius:22px;font-size:clamp(10px,.8vw,15px);font-weight:800}
+.pictures{position:absolute;left:15.85%;top:26.9%;width:67.05%;height:40.3%;display:grid;grid-template-columns:1fr 1fr;gap:2.15%}
+.picture-wrap{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:clamp(8px,.9vw,17px);background:#fbe9c1}
+.picture-wrap img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.picture-label{position:absolute;left:1.3%;top:1.5%;z-index:3;width:clamp(20px,2vw,36px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fff0c9;border:2px solid #b77b39;font-weight:900;font-size:clamp(10px,.9vw,16px)}
+.hotspots{position:absolute;inset:0}
+.spot{position:absolute;transform:translate(-50%,-50%);width:calc(clamp(24px,3vw,54px) * var(--spot-scale, 1));aspect-ratio:1;border:3px solid transparent;border-radius:50%;background:transparent;cursor:pointer;padding:0;z-index:4}
+.spot:focus-visible{outline:3px solid #2459d3;outline-offset:2px}
+.spot.found{border-color:#258a4d;background:#43d36a55;box-shadow:0 0 0 3px #fff8}
+.spot.hint{z-index:8;border:4px solid #ff9f00;background:#ffe34dcc;box-shadow:0 0 0 5px #fff8,0 0 0 10px #ffb000aa,0 0 22px 10px #ffb000;animation:pulse .55s infinite alternate}
+@keyframes pulse{to{transform:translate(-50%,-50%) scale(1.17)}}
+.status{position:absolute;left:28%;top:68.2%;width:44%;margin:0;text-align:center;font-weight:800;font-size:clamp(9px,.9vw,16px);color:#fff3d5;text-shadow:0 1px 3px #4b2b11;min-height:1.4em}
+.bottom-controls{position:absolute;left:21.1%;top:78.8%;width:57.9%;height:9.4%;display:grid;grid-template-columns:1fr .84fr 1fr;gap:3.5%;align-items:center}
+.wood-counter,.wood-button{height:58%;min-width:0;display:flex;align-items:center;justify-content:center;transform:translateY(2.2vh);border:0;background:transparent;color:#fff0cf;font-weight:900;text-shadow:0 2px 3px #54290e,0 0 5px #54290e}
+.wood-counter{gap:.4em;font-size:clamp(9px,.9vw,16px);letter-spacing:.04em;pointer-events:none}.wood-counter strong{color:#fff;font-size:1.4em}
+.wood-button{cursor:pointer;font-size:clamp(10px,1vw,18px);padding:0 8px;border-radius:999px;transition:color .15s ease,text-shadow .15s ease}
+.wood-button:hover{color:#fff8d7;text-shadow:0 2px 5px #301504,0 0 8px #301504;transform:translateY(calc(2.2vh - 1px))}
+.wood-button:focus-visible{outline:2px dashed #fff0cf;outline-offset:-8px}
+.win-panel{position:absolute;z-index:20;left:25%;top:34%;width:50%;padding:clamp(14px,2vw,30px);border:3px solid #d49b48;border-radius:20px;background:#fff0c9f5;box-shadow:0 12px 40px #19372988;text-align:center}
+.win-panel h2{margin:0 0 .5em;color:#204b3b;font-size:clamp(18px,2vw,34px)}.win-panel p{font-size:clamp(12px,1.1vw,20px)}
+.play-again{background:var(--orange);color:white;border:0;border-radius:24px;padding:.8em 1.4em;font-weight:900;cursor:pointer}[hidden]{display:none!important}
+@media(max-width:700px){
+  html,body{background:#eaf2e9}
+  body{color:#244437}
+  .game-stage{
+    aspect-ratio:auto;min-height:100vh;padding:18px 14px 26px;
+    background:#eaf2e9 url("assets/winter/game-background-winter.webp") center top/cover no-repeat;overflow:visible;
+  }
+  .back-link{
+    position:relative;display:inline-flex;align-items:center;top:auto;left:auto;
+    margin:0 0 12px;padding:9px 14px;border:0;border-radius:999px;
+    background:#285b49;color:#fff;font-size:13px;box-shadow:0 2px 6px #173b2c22;
+  }
+  .game-heading{
+    position:relative;left:auto;top:auto;width:100%;height:auto;min-height:0;
+    margin:0 0 16px;padding:15px 12px;border-radius:16px;
+    background:#285b49;color:#fff;text-shadow:none;
+  }
+  .eyebrow{font-size:10px;color:#d9eadc}
+  .game-heading h1{font-size:24px;line-height:1.12}
+  .instruction{font-size:12px;color:#f1f7ed;margin-top:7px}
+  .pictures{
+    position:relative;left:auto;top:auto;width:100%;height:auto;
+    display:grid;grid-template-columns:1fr;gap:14px;
+  }
+  .picture-wrap{
+    aspect-ratio:1000/688;border:3px solid #c5d8c5;border-radius:14px;
+    background:#fff;box-shadow:0 3px 12px #24443718;
+  }
+  .picture-label{
+    left:9px;top:9px;width:30px;font-size:14px;
+    background:#fff8e8;border:2px solid #b98a4b;color:#49301d;
+  }
+  .spot{width:calc(46px * var(--spot-scale, 1));border-width:3px}
+  .status{
+    position:relative;left:auto;top:auto;width:100%;margin:16px auto 10px;
+    color:#315747;text-shadow:none;font-size:13px;line-height:1.4;min-height:0;
+  }
+  .bottom-controls{
+    position:relative;left:auto;top:auto;width:100%;height:auto;
+    display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;
+  }
+  .wood-counter{
+    grid-column:1/-1;min-height:42px;padding:8px 14px;
+    border-radius:14px;background:#d6e7d7;color:#285b49;
+    text-shadow:none;font-size:14px;transform:none;
+  }
+  .wood-counter strong{color:#173f31}
+  .wood-button{
+    min-height:46px;padding:10px;border-radius:14px;
+    background:#285b49;color:#fff;font-size:14px;
+    text-shadow:none;transform:none;box-shadow:0 3px 0 #183e31;
+  }
+  .reset-button{background:#e87843;box-shadow:0 3px 0 #b94f28}
+  .wood-button:hover{transform:none;color:#fff;text-shadow:none}
+  .win-panel{position:fixed;left:5%;top:25%;width:90%;padding:20px}
+}
+/* Winter game skin: clear, high-contrast instructions and hint prices. */
+.game-heading .eyebrow{color:#fff4d7;text-shadow:0 2px 5px #193c31}
+.game-heading h1{color:#fff8e8;text-shadow:0 3px 8px #173a30,0 0 12px #173a30}
+.game-heading .instruction{font-size:clamp(13px,1.15vw,18px);font-weight:900;color:#fffdf1;text-shadow:0 2px 5px #173a30,0 0 8px #173a30}
+.status{font-weight:900;color:#fffdf1;text-shadow:0 2px 5px #173a30,0 0 8px #173a30}
+.hint-pricing-note{
+  position:absolute;left:50%;top:92%;transform:translateX(-50%);
+  z-index:6;width:min(900px,88%);margin:0!important;padding:11px 18px;
+  border:2px solid #e4bd78;border-radius:15px;
+  background:rgba(255,247,224,.96);color:#29483a!important;
+  box-shadow:0 4px 14px rgba(17,47,39,.28);
+  font:800 clamp(12px,.95vw,15px)/1.5 Arial,sans-serif!important;
+  text-align:center;
+}
+@media(max-width:700px){
+  .game-stage{background-image:url("assets/winter/game-background-winter.webp")!important;background-position:center top!important;background-size:cover!important}
+  .game-heading .instruction{font-size:14px;line-height:1.45;color:#fffdf2}
+  .status{padding:12px 14px;border:1px solid #d9bd8a;border-radius:13px;background:rgba(255,248,230,.94);color:#29483a;text-shadow:none;font-size:14px;font-weight:800}
+  .hint-pricing-note{position:relative;left:auto;top:auto;transform:none;width:100%;margin:12px auto 0!important;padding:12px 13px;font-size:13px!important}
+}

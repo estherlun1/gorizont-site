@@ -1,0 +1,19 @@
+# Local environment and credentials — never commit these files
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*service-account*.json
+service-account*.json
+credentials*.json
+/secrets/
+/private/
+
+# Local tools and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

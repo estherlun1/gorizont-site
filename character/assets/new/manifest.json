@@ -1,0 +1,2423 @@
+{
+  "asset_count": 302,
+  "conversion": "WEBP lossless; original pixel dimensions and alpha preserved",
+  "assets": [
+    {
+      "source": "Волк голова для толстовок.png",
+      "target": "characters/wolf/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "волк голова для футболок.png",
+      "target": "characters/wolf/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Волк.webp",
+      "target": "characters/wolf/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "голова для толстовки для мишки.png",
+      "target": "characters/bear/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Даня голова для толстовок.png",
+      "target": "characters/danya/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "даня голова для футболок.png",
+      "target": "characters/danya/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Даня.png",
+      "target": "characters/danya/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка волка.webp",
+      "target": "characters/wolf/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка дани.webp",
+      "target": "characters/danya/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка кати.webp",
+      "target": "characters/katya/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка кошки.webp",
+      "target": "characters/cat/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка ксюши.webp",
+      "target": "characters/ksyusha/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка милы.webp",
+      "target": "characters/mila/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка миши.webp",
+      "target": "characters/misha/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка мишки.webp",
+      "target": "characters/bear/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка насти.png",
+      "target": "characters/nastya/icon_png_variant.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка насти.webp",
+      "target": "characters/nastya/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка розы.webp",
+      "target": "characters/roza/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "иконка саши.webp",
+      "target": "characters/sasha/icon.webp",
+      "width": 512,
+      "height": 512,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "катя голова для платья2.png",
+      "target": "characters/katya/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "катя голова для платья3.png",
+      "target": "characters/katya/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "катя голова для футболок.png",
+      "target": "characters/katya/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Катя головва для толстовок.png",
+      "target": "characters/katya/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Катя тело для платья1,2,3.png",
+      "target": "characters/katya/body/dress_01_to_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "катя тело для платья4.png",
+      "target": "characters/katya/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Катя.png",
+      "target": "characters/katya/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "кошка голова для платья2.png",
+      "target": "characters/cat/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "кошка голова для платья3.png",
+      "target": "characters/cat/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Кошка голова для толстовок.png",
+      "target": "characters/cat/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "кошка голова для футболок.png",
+      "target": "characters/cat/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "кошка тело для платья1,2,3.png",
+      "target": "characters/cat/body/dress_01_to_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "кошка тело для платья4.png",
+      "target": "characters/cat/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Кошка.webp",
+      "target": "characters/cat/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша  голова для футболок.png",
+      "target": "characters/ksyusha/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша голова для платья1.png",
+      "target": "characters/ksyusha/heads/dress_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша голова для платья2.png",
+      "target": "characters/ksyusha/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша голова для платья3.png",
+      "target": "characters/ksyusha/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша голова для платья4.png",
+      "target": "characters/ksyusha/heads/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша голова для толстовок.png",
+      "target": "characters/ksyusha/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Ксюша тело для платья1,2,3.png",
+      "target": "characters/ksyusha/body/dress_01_to_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "ксюша тело для платья4.png",
+      "target": "characters/ksyusha/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Ксюша.png",
+      "target": "characters/ksyusha/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила голова для платья2.png",
+      "target": "characters/mila/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила голова для платья3.png",
+      "target": "characters/mila/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила голова для толстовки.png",
+      "target": "characters/mila/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила голова для футболок.png",
+      "target": "characters/mila/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила тело для платья1,2,3.png",
+      "target": "characters/mila/body/dress_01_to_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мила тело для платья4.png",
+      "target": "characters/mila/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Мила.webp",
+      "target": "characters/mila/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "миша голова для толстовок.png",
+      "target": "characters/misha/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "миша голова для футболок.png",
+      "target": "characters/misha/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Миша.webp",
+      "target": "characters/misha/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "мишка голова для футболок.png",
+      "target": "characters/bear/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Мишка.webp",
+      "target": "characters/bear/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "настя голова для платья2.png",
+      "target": "characters/nastya/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "настя голова для платья3.png",
+      "target": "characters/nastya/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Настя голова для толстовок.png",
+      "target": "characters/nastya/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "настя голова для футболок.png",
+      "target": "characters/nastya/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Настя тело для платья1,2,3.png",
+      "target": "characters/nastya/body/dress_01_to_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "настя тело для платья4.png",
+      "target": "characters/nastya/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Настя.png",
+      "target": "characters/nastya/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Волка после надетых штанов.png",
+      "target": "characters/wolf/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ волка после штанов+обуви.png",
+      "target": "characters/wolf/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Дани после надетых штанов.png",
+      "target": "characters/danya/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Дани после штанов+обуви.png",
+      "target": "characters/danya/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Кати после надетых штанов.png",
+      "target": "characters/katya/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ кати после штанов+обуви.png",
+      "target": "characters/katya/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Кошки после надетых штанов.png",
+      "target": "characters/cat/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ кошки после штанов+обуви.png",
+      "target": "characters/cat/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Ксюши после надетых штанов.png",
+      "target": "characters/ksyusha/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ ксюши после штанов+обуви.png",
+      "target": "characters/ksyusha/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Милы после надетых штанов.png",
+      "target": "characters/mila/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ милы после штанов+обуви.png",
+      "target": "characters/mila/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Миши после надетых штанов.png",
+      "target": "characters/misha/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ миши после штанов+обуви.png",
+      "target": "characters/misha/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Мишки после надетых штанов.png",
+      "target": "characters/bear/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ мишки после штанов+обуви.png",
+      "target": "characters/bear/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Насти после надетых штанов.png",
+      "target": "characters/nastya/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ насти после штанов+обуви.png",
+      "target": "characters/nastya/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Пети после надетых штанов.png",
+      "target": "characters/petya/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ пети после штанов+обуви.png",
+      "target": "characters/petya/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Розы после надетых штанов.png",
+      "target": "characters/roza/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "низ розы после штанов+обуви.png",
+      "target": "characters/roza/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Саши после надетых штанов.png",
+      "target": "characters/sasha/body/lower_after_pants.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Низ Саши после штанов+обуви.png",
+      "target": "characters/sasha/body/lower_after_pants_and_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь1.png",
+      "target": "clothing/shoes/shoes_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь10.png",
+      "target": "clothing/shoes/shoes_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь11.png",
+      "target": "clothing/shoes/shoes_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь12.png",
+      "target": "clothing/shoes/shoes_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь13.png",
+      "target": "clothing/shoes/shoes_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь14.png",
+      "target": "clothing/shoes/shoes_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь15.png",
+      "target": "clothing/shoes/shoes_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь16.png",
+      "target": "clothing/shoes/shoes_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь17.png",
+      "target": "clothing/shoes/shoes_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь18.png",
+      "target": "clothing/shoes/shoes_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь19.png",
+      "target": "clothing/shoes/shoes_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь2.png",
+      "target": "clothing/shoes/shoes_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь20.png",
+      "target": "clothing/shoes/shoes_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь21.png",
+      "target": "clothing/shoes/shoes_21.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь22.png",
+      "target": "clothing/shoes/shoes_22.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь23.png",
+      "target": "clothing/shoes/shoes_23.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь24.png",
+      "target": "clothing/shoes/shoes_24.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь3.png",
+      "target": "clothing/shoes/shoes_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь4.png",
+      "target": "clothing/shoes/shoes_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь5.png",
+      "target": "clothing/shoes/shoes_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь6.png",
+      "target": "clothing/shoes/shoes_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь7.png",
+      "target": "clothing/shoes/shoes_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь8.png",
+      "target": "clothing/shoes/shoes_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "обувь9.png",
+      "target": "clothing/shoes/shoes_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "петя  голова для футболок.png",
+      "target": "characters/petya/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "петя голова для толстовок.png",
+      "target": "characters/petya/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Петя.webp",
+      "target": "characters/petya/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье 2 для кати ксюши и насти.png",
+      "target": "clothing/dresses/dress_02_katya_ksyusha_nastya.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье 2 для милы розы и кошки.png",
+      "target": "clothing/dresses/dress_02_mila_roza_cat.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье1 для кати ксюши и насти.png",
+      "target": "clothing/dresses/dress_01_katya_ksyusha_nastya.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье1 для милы розы и кошки.png",
+      "target": "clothing/dresses/dress_01_mila_roza_cat.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье3 для кати ксюши и насти.png",
+      "target": "clothing/dresses/dress_03_katya_ksyusha_nastya.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье3 для милы розы и кошки.png",
+      "target": "clothing/dresses/dress_03_mila_roza_cat.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье4 для кати ксюши и насти.png",
+      "target": "clothing/dresses/dress_04_katya_ksyusha_nastya.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "платье4 для милы розы и кошки.png",
+      "target": "clothing/dresses/dress_04_mila_roza_cat.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза голова для платья2.png",
+      "target": "characters/roza/heads/dress_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза голова для платья3.png",
+      "target": "characters/roza/heads/dress_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза голова для толстовки.png",
+      "target": "characters/roza/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза голова для футболок.png",
+      "target": "characters/roza/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза тело для платья1.png",
+      "target": "characters/roza/body/dress_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "роза тело для платья4.png",
+      "target": "characters/roza/body/dress_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Роза.webp",
+      "target": "characters/roza/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Саша голова для толстовок.png",
+      "target": "characters/sasha/heads/hoodie.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "саша голова для футболок.png",
+      "target": "characters/sasha/heads/tshirt.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "Саша.png",
+      "target": "characters/sasha/base.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело кати после платья1+обувь.png",
+      "target": "characters/katya/body/dress_01_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело кати после платья2+обувь.png",
+      "target": "characters/katya/body/dress_02_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело кати после платья3+обувь.png",
+      "target": "characters/katya/body/dress_03_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело кати после платья4+обувь.png",
+      "target": "characters/katya/body/dress_04_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело кошки после платья+обувь.png",
+      "target": "characters/cat/body/dress_shared_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело ксюши после платьев+обуви.png",
+      "target": "characters/ksyusha/body/dress_shared_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело милы после платья+обувь.png",
+      "target": "characters/mila/body/dress_shared_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело насти после платье+обуви.png",
+      "target": "characters/nastya/body/dress_shared_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "тело розы после платья+обувь.png",
+      "target": "characters/roza/body/dress_shared_after_shoes.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка1 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка1.png",
+      "target": "clothing/hoodies/hoodie_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка10 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка10.png",
+      "target": "clothing/hoodies/hoodie_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка11 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка11.png",
+      "target": "clothing/hoodies/hoodie_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка12 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка12.png",
+      "target": "clothing/hoodies/hoodie_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка13 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка13.png",
+      "target": "clothing/hoodies/hoodie_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка14 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка14.png",
+      "target": "clothing/hoodies/hoodie_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка15 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка15.png",
+      "target": "clothing/hoodies/hoodie_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка16 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка16.png",
+      "target": "clothing/hoodies/hoodie_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка17 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка17.png",
+      "target": "clothing/hoodies/hoodie_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка18 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка18.png",
+      "target": "clothing/hoodies/hoodie_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка19 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка19.png",
+      "target": "clothing/hoodies/hoodie_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка2 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка2.png",
+      "target": "clothing/hoodies/hoodie_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка20 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка20.png",
+      "target": "clothing/hoodies/hoodie_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка21 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_21.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка21.png",
+      "target": "clothing/hoodies/hoodie_21.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка22 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_22.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка22.png",
+      "target": "clothing/hoodies/hoodie_22.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка23 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_23.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка23.png",
+      "target": "clothing/hoodies/hoodie_23.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка24 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_24.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка24.png",
+      "target": "clothing/hoodies/hoodie_24.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка25 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_25.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка25.png",
+      "target": "clothing/hoodies/hoodie_25.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка26 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_26.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка26.png",
+      "target": "clothing/hoodies/hoodie_26.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка27 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_27.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка27.png",
+      "target": "clothing/hoodies/hoodie_27.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка28 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_28.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка28.png",
+      "target": "clothing/hoodies/hoodie_28.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка29 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_29.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка29.png",
+      "target": "clothing/hoodies/hoodie_29.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка3 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка3.png",
+      "target": "clothing/hoodies/hoodie_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка30 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_30.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка30.png",
+      "target": "clothing/hoodies/hoodie_30.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка4 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка4.png",
+      "target": "clothing/hoodies/hoodie_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка5 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка5.png",
+      "target": "clothing/hoodies/hoodie_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка6 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка6.png",
+      "target": "clothing/hoodies/hoodie_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка7 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка7.png",
+      "target": "clothing/hoodies/hoodie_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка8 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка8.png",
+      "target": "clothing/hoodies/hoodie_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка9 для мишки.png",
+      "target": "clothing/hoodies/bear_hoodie_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "толстовка9.png",
+      "target": "clothing/hoodies/hoodie_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка1.png",
+      "target": "clothing/tshirts/tshirt_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка10.png",
+      "target": "clothing/tshirts/tshirt_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка11.png",
+      "target": "clothing/tshirts/tshirt_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка12.png",
+      "target": "clothing/tshirts/tshirt_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка13.png",
+      "target": "clothing/tshirts/tshirt_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка14.png",
+      "target": "clothing/tshirts/tshirt_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка15.png",
+      "target": "clothing/tshirts/tshirt_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка16.png",
+      "target": "clothing/tshirts/tshirt_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка17.png",
+      "target": "clothing/tshirts/tshirt_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка18.png",
+      "target": "clothing/tshirts/tshirt_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка19.png",
+      "target": "clothing/tshirts/tshirt_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка2.png",
+      "target": "clothing/tshirts/tshirt_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка20.png",
+      "target": "clothing/tshirts/tshirt_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка21.png",
+      "target": "clothing/tshirts/tshirt_21.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка22.png",
+      "target": "clothing/tshirts/tshirt_22.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка23.png",
+      "target": "clothing/tshirts/tshirt_23.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка24.png",
+      "target": "clothing/tshirts/tshirt_24.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка25.png",
+      "target": "clothing/tshirts/tshirt_25.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка26.png",
+      "target": "clothing/tshirts/tshirt_26.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка27.png",
+      "target": "clothing/tshirts/tshirt_27.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка28.png",
+      "target": "clothing/tshirts/tshirt_28.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка29.png",
+      "target": "clothing/tshirts/tshirt_29.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка3.png",
+      "target": "clothing/tshirts/tshirt_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка30.png",
+      "target": "clothing/tshirts/tshirt_30.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка31.png",
+      "target": "clothing/tshirts/tshirt_31.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка32.png",
+      "target": "clothing/tshirts/tshirt_32.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка33.png",
+      "target": "clothing/tshirts/tshirt_33.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка34.png",
+      "target": "clothing/tshirts/tshirt_34.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка35.png",
+      "target": "clothing/tshirts/tshirt_35.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка36.png",
+      "target": "clothing/tshirts/tshirt_36.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка37.png",
+      "target": "clothing/tshirts/tshirt_37.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка38.png",
+      "target": "clothing/tshirts/tshirt_38.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка39.png",
+      "target": "clothing/tshirts/tshirt_39.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка4.png",
+      "target": "clothing/tshirts/tshirt_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка40.png",
+      "target": "clothing/tshirts/tshirt_40.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка41.png",
+      "target": "clothing/tshirts/tshirt_41.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка42.png",
+      "target": "clothing/tshirts/tshirt_42.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка43.png",
+      "target": "clothing/tshirts/tshirt_43.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка44.png",
+      "target": "clothing/tshirts/tshirt_44.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка45.png",
+      "target": "clothing/tshirts/tshirt_45.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка46.png",
+      "target": "clothing/tshirts/tshirt_46.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка47.png",
+      "target": "clothing/tshirts/tshirt_47.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка48.png",
+      "target": "clothing/tshirts/tshirt_48.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка49.png",
+      "target": "clothing/tshirts/tshirt_49.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка5.png",
+      "target": "clothing/tshirts/tshirt_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка50.png",
+      "target": "clothing/tshirts/tshirt_50.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка51.png",
+      "target": "clothing/tshirts/tshirt_51.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка52.png",
+      "target": "clothing/tshirts/tshirt_52.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка53.png",
+      "target": "clothing/tshirts/tshirt_53.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка6.png",
+      "target": "clothing/tshirts/tshirt_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка7.png",
+      "target": "clothing/tshirts/tshirt_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка8.png",
+      "target": "clothing/tshirts/tshirt_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "футболка9.png",
+      "target": "clothing/tshirts/tshirt_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны1.png",
+      "target": "clothing/pants/pants_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны10.png",
+      "target": "clothing/pants/pants_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны11.png",
+      "target": "clothing/pants/pants_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны12.png",
+      "target": "clothing/pants/pants_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны13.png",
+      "target": "clothing/pants/pants_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны14.png",
+      "target": "clothing/pants/pants_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны15.png",
+      "target": "clothing/pants/pants_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны16.png",
+      "target": "clothing/pants/pants_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны17.png",
+      "target": "clothing/pants/pants_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны18.png",
+      "target": "clothing/pants/pants_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны19.png",
+      "target": "clothing/pants/pants_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны2.png",
+      "target": "clothing/pants/pants_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны20.png",
+      "target": "clothing/pants/pants_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны21.png",
+      "target": "clothing/pants/pants_21.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны22.png",
+      "target": "clothing/pants/pants_22.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны23.png",
+      "target": "clothing/pants/pants_23.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны24.png",
+      "target": "clothing/pants/pants_24.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны25.png",
+      "target": "clothing/pants/pants_25.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны26.png",
+      "target": "clothing/pants/pants_26.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны27.png",
+      "target": "clothing/pants/pants_27.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны28.png",
+      "target": "clothing/pants/pants_28.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны29.png",
+      "target": "clothing/pants/pants_29.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны3.png",
+      "target": "clothing/pants/pants_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны30.png",
+      "target": "clothing/pants/pants_30.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны4.png",
+      "target": "clothing/pants/pants_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны5.png",
+      "target": "clothing/pants/pants_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны6.png",
+      "target": "clothing/pants/pants_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны7.png",
+      "target": "clothing/pants/pants_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны8.png",
+      "target": "clothing/pants/pants_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "штаны9.png",
+      "target": "clothing/pants/pants_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка1.png",
+      "target": "clothing/skirts/skirt_01.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка10.png",
+      "target": "clothing/skirts/skirt_10.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка11.png",
+      "target": "clothing/skirts/skirt_11.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка12.png",
+      "target": "clothing/skirts/skirt_12.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка13.png",
+      "target": "clothing/skirts/skirt_13.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка14.png",
+      "target": "clothing/skirts/skirt_14.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка15.png",
+      "target": "clothing/skirts/skirt_15.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка16.png",
+      "target": "clothing/skirts/skirt_16.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка17.png",
+      "target": "clothing/skirts/skirt_17.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка18.png",
+      "target": "clothing/skirts/skirt_18.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка19.png",
+      "target": "clothing/skirts/skirt_19.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка2.png",
+      "target": "clothing/skirts/skirt_02.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка20.png",
+      "target": "clothing/skirts/skirt_20.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка3.png",
+      "target": "clothing/skirts/skirt_03.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка4.png",
+      "target": "clothing/skirts/skirt_04.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка5.png",
+      "target": "clothing/skirts/skirt_05.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка6.png",
+      "target": "clothing/skirts/skirt_06.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка7.png",
+      "target": "clothing/skirts/skirt_07.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка8.png",
+      "target": "clothing/skirts/skirt_08.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    },
+    {
+      "source": "юбка9.png",
+      "target": "clothing/skirts/skirt_09.webp",
+      "width": 302,
+      "height": 706,
+      "format": "WEBP",
+      "alpha": true
+    }
+  ],
+  "destination": "character/assets/new/"
+}
