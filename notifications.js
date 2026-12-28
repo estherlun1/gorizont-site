@@ -119,6 +119,16 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
   session().then(async s=>{
     if(!s){launch.remove();overlay.remove();style.remove();return;}
     user={id:s.user.id,isAdmin:false};
+    if("serviceWorker" in navigator){
+      try{
+        const registration=await navigator.serviceWorker.getRegistration(new URL("./",document.baseURI).href);
+        if(registration){
+          const subscription=await registration.pushManager?.getSubscription();
+          if(subscription)await subscription.unsubscribe();
+          await registration.unregister();
+        }
+      }catch(error){console.warn("Legacy browser push cleanup failed:",error);}
+    }
     const {data:staff}=await supabase.from("staff_profiles").select("role,is_active").eq("user_id",user.id).maybeSingle();
     user.isAdmin=!!staff?.is_active&&staff.role==="admin";
     const menuLinks=document.querySelector("#menu .menu-links");
