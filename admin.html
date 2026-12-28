@@ -42,6 +42,40 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 .access-actions button.active{outline:3px solid #f3b08d;outline-offset:2px}
 #accessModeStatus{font-size:13px;color:#52675b;margin:8px 0 0}
 
+
+/* Адаптивная карточная раскладка участников: все действия доступны без горизонтальной прокрутки. */
+@media(max-width:1100px){
+  #dashboard>.table-wrap{overflow:visible}
+  #dashboard>.table-wrap>table{display:block;width:100%;min-width:0;border-collapse:separate}
+  #dashboard>.table-wrap>table thead{display:none}
+  #dashboard>.table-wrap>table tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  #dashboard>.table-wrap>table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;background:#fff;border:1px solid #e6e8df;border-radius:16px;min-width:0}
+  #dashboard>.table-wrap>table tbody td{display:grid;align-content:start;gap:6px;min-width:0;padding:4px 2px;border:0;overflow-wrap:anywhere}
+  #dashboard>.table-wrap>table tbody td:before{font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#718077}
+  #dashboard>.table-wrap>table tbody td:nth-child(1):before{content:"Участник"}
+  #dashboard>.table-wrap>table tbody td:nth-child(2):before{content:"Игровой ник"}
+  #dashboard>.table-wrap>table tbody td:nth-child(3):before{content:"Логин"}
+  #dashboard>.table-wrap>table tbody td:nth-child(4):before{content:"Электронная почта"}
+  #dashboard>.table-wrap>table tbody td:nth-child(5):before{content:"Роль"}
+  #dashboard>.table-wrap>table tbody td:nth-child(6):before{content:"Баланс"}
+  #dashboard>.table-wrap>table tbody td:nth-child(7):before{content:"Статус пароля"}
+  #dashboard>.table-wrap>table tbody td:nth-child(8){grid-column:1/-1;min-width:0}
+  #dashboard>.table-wrap>table tbody td:nth-child(8):before{content:"Действия"}
+  #participants td:last-child{min-width:0}
+  .point-actions{min-width:0;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .point-action{min-width:0}
+  .point-action-controls{grid-template-columns:58px minmax(0,1fr)}
+  .point-action-controls button{grid-column:1/-1;width:100%}
+}
+@media(max-width:620px){
+  #dashboard>.table-wrap>table tbody{grid-template-columns:minmax(0,1fr)}
+  #dashboard>.table-wrap>table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .point-actions{grid-template-columns:minmax(0,1fr)}
+  .toolbar{align-items:stretch}
+  .toolbar button{flex:1 1 100%}
+  .toolbar input{width:100%;max-width:none}
+}
+
 </style>
 </head>
 <body>
