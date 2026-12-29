@@ -15,7 +15,7 @@
     "assets/map/map.webp":"assets/winter/map-winter.webp",
     "assets/map/mobile-stationary.webp":"assets/winter/mobile-stationary-winter.webp",
     "assets/map/mobile-tent.webp":"assets/winter/mobile-tent-winter.webp",
-    "assets/counselors/bg.webp":"assets/winter/photo_background-winter.webp",
+    "assets/counselors/bg.webp":"assets/winter/bg-winter.webp",
     "assets/counselors/anya.webp":"assets/winter/anya-winter.webp",
     "assets/counselors/matvey.webp":"assets/winter/matvey-winter.webp",
     "assets/counselors/polina.webp":"assets/winter/polina-winter.webp",
