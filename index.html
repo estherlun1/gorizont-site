@@ -1925,7 +1925,7 @@ main {
 <style id="ipad-hero-adaptation-v3">
 /* iPad portrait: reuse the same vertical illustration as the phone layout,
    but contain it at its natural ratio so the title and signpost are not cropped. */
-@media (min-width: 700px) and (max-width: 1400px) and (orientation: portrait) and (any-pointer: coarse) {
+@media (min-width: 700px) and (max-width: 1400px) and (orientation: portrait) {
   .hero {
     height: 100svh !important;
     min-height: 0 !important;
@@ -2011,10 +2011,10 @@ main {
 /* iPad landscape: show the complete horizontal artwork at its natural 3:1
    ratio. Keep the hero full-screen and use the surrounding gradient as fill,
    with the separate character/grass layers aligned to the artwork itself. */
-@media (min-width: 1000px) and (max-width: 1600px) and (orientation: landscape) and (any-pointer: coarse) {
+@media (min-width: 1000px) and (max-width: 1600px) and (min-height: 800px) and (orientation: landscape) {
   .hero {
-    --hero-art-height: calc(100vw / 3);
-    --hero-art-offset: calc((100svh - var(--hero-art-height)) / 2);
+    --hero-art-height: 33.333333vw;
+    --hero-art-offset: calc(50svh - 16.666667vw);
     height: 100svh !important;
     min-height: 0 !important;
     max-height: none !important;
