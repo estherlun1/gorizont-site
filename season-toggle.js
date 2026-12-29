@@ -84,7 +84,7 @@
     const mobileUrl = new URL(mobileAsset, document.baseURI).href;
     const fireUrl = new URL(fireAsset, document.baseURI).href;
     style.textContent = '#legends .legends-board { background-image: url("' + desktopUrl + '") !important; } ' +
-      '@media (max-width: 700px) { #legends .legends-board { background-image: url("' + mobileUrl + '") !important; } } ' +
+      '@media (max-width: 700px), (min-width: 700px) and (max-width: 1400px) and (orientation: portrait) { #legends .legends-board { background-image: url("' + mobileUrl + '") !important; } } ' +
       '.camp-flame-sprite { background-image: url("' + fireUrl + '") !important; }';
   }
   function applyAll() {
