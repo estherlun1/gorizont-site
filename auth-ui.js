@@ -532,13 +532,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     if (menuAccountTab) {
       menuAccountTab.hidden = false;
       menuAccountTab.textContent = signedIn
-        ? `Привет, ${participant.full_name || "друг"}!`
+        ? `Привет, ${participant.username || "друг"}!`
         : "Войти в аккаунт";
     }
     if (menuAccount) {
       menuAccount.hidden = !signedIn;
       if (menuAccountGreeting) {
-        const firstName = (participant.full_name || "друг").trim().split(/\\s+/)[0];
+        const firstName = (participant.username || "друг").trim().split(/\\s+/)[0];
         menuAccountGreeting.textContent = `Привет, ${firstName}!`;
       }
     }
@@ -552,7 +552,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       : "Создай аккаунт, собирай горизонтики за игры и меняй их на лагерные подарки.";
     if (title) title.textContent = signedIn ? "Твой профиль" : "Добро пожаловать в Горизонт!";
     if (signedIn) {
-      profileName.textContent = participant.full_name || "Участник Горизонта";
+      profileName.textContent = participant.username ? `Привет, ${participant.username}!` : "Твой профиль";
       if (profileUID) profileUID.textContent = participant.uid ? `UID: ${participant.uid}` : "UID загружается…";
       const personalityNames = {explorer:"Исследователь",creator:"Творец",energizer:"Энерджайзер",social:"Душа компании",guardian:"Хранитель",inventor:"Изобретатель",positive:"Позитивный",dreamy:"Мечтательный",sociable:"Общительный",calm:"Спокойный",shy:"Застенчивый",cheerful:"Весёлый",thoughtful:"Задумчивый",mischievous:"Озорной",determined:"Решительный",curious:"Любопытный"};
       const heroPersonality = participant.avatar_config?.personality;
