@@ -2731,6 +2731,10 @@ main {
     const toggleMapPage=()=>applyMapPage(activeMapPage==='stationary'?'tent':'stationary');
     if(mapPrev) mapPrev.addEventListener('click',toggleMapPage);
     if(mapNext) mapNext.addEventListener('click',toggleMapPage);
+    const mapPortraitQuery=window.matchMedia('(max-width: 600px), (min-width: 700px) and (max-width: 1400px) and (orientation: portrait)');
+    const refreshMapForOrientation=()=>applyMapPage(activeMapPage);
+    if(mapPortraitQuery.addEventListener) mapPortraitQuery.addEventListener('change',refreshMapForOrientation);
+    else if(mapPortraitQuery.addListener) mapPortraitQuery.addListener(refreshMapForOrientation);
     // На телефоне переключаем карту свайпом влево/вправо.
     let mapSwipeStart=null;
     mapStage.addEventListener('pointerdown',e=>{
@@ -3157,6 +3161,10 @@ render();
   }, {passive:true});
   frame.addEventListener('pointercancel', () => { scheduleTouchStart = null; }, {passive:true});
   show(0);
+  const dayPortraitQuery=window.matchMedia('(max-width: 700px), (min-width: 700px) and (max-width: 1400px) and (orientation: portrait)');
+  const refreshDayForOrientation=()=>show(current);
+  if(dayPortraitQuery.addEventListener) dayPortraitQuery.addEventListener('change',refreshDayForOrientation);
+  else if(dayPortraitQuery.addListener) dayPortraitQuery.addListener(refreshDayForOrientation);
 })();
 </script>
 
