@@ -1922,6 +1922,134 @@ main {
 @media(prefers-reduced-motion:reduce){.game-preview-action{transition:none}}
 </style>
 
+<style id="ipad-hero-adaptation-v2">
+/* iPad portrait: use the portrait artwork prepared for narrow screens.
+   This avoids cropping the wide 3:1 desktop cover on a tall tablet viewport. */
+@media (min-width: 601px) and (max-width: 1100px) and (orientation: portrait) {
+  .hero {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: 375 / 812;
+  }
+  .scene { position: absolute; inset: 0; perspective: none; }
+  .scene > .bg,
+  .scene > .characters,
+  .scene > .grass { display: none !important; }
+  .mobile-hero-art {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    z-index: 1;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .depth-glow { z-index: 2; }
+  .hero-actions {
+    position: absolute;
+    z-index: 20;
+    top: 46.8%;
+    left: 50%;
+    width: 100%;
+    max-width: 100%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    white-space: normal;
+  }
+  .hero-btn {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 15px;
+    border-radius: 999px;
+    font-size: clamp(13px, 1.8vw, 17px);
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+  }
+  .hero-btn.light { width: 58%; max-width: 390px; }
+  .hero-btn.primary { width: 48%; max-width: 320px; }
+  .hero-btn .arrow { font-size: 17px; margin-left: 4px; }
+  .sign-hotspot {
+    right: 0.5%;
+    width: 24%;
+    height: 5.5%;
+    z-index: 22;
+  }
+  .sign1 { top: 38%; }
+  .sign2 { top: 44.2%; }
+  .sign3 { top: 50.3%; }
+  .sign4 { top: 56.4%; }
+  .scroll-cue { display: none; }
+}
+
+/* iPad landscape: keep the complete wide artwork visible instead of scaling
+   the 3:1 cover to the full height and cutting off its title/signpost. */
+@media (min-width: 700px) and (max-width: 1100px) and (orientation: landscape) {
+  .hero {
+    height: 100svh;
+    min-height: 560px;
+    max-height: 900px;
+  }
+  .scene { position: absolute; inset: 0; }
+  .scene > .bg {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+  }
+  .scene > .characters {
+    width: clamp(420px, 46vw, 620px);
+    max-width: 62%;
+    left: -2vw;
+    bottom: 3vh;
+  }
+  .scene > .grass {
+    width: 112%;
+    max-width: none;
+    left: -6%;
+    bottom: -7vh;
+  }
+  .hero-actions {
+    top: 39%;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    width: min(88%, 620px);
+    white-space: normal;
+  }
+  .hero-btn {
+    min-height: 40px;
+    padding: 9px 14px;
+    font-size: clamp(12px, 1.35vw, 15px);
+  }
+  .sign-hotspot {
+    right: 0.8%;
+    width: 15%;
+    height: 5.2%;
+  }
+  .sign1 { top: 56%; }
+  .sign2 { top: 61.5%; }
+  .sign3 { top: 67%; }
+  .sign4 { top: 72.5%; }
+}
+</style>
+
 </head>
 <body>
 <div id="celebrationLayer" aria-hidden="true"></div>
