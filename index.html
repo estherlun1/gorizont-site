@@ -2011,7 +2011,7 @@ main {
 /* iPad landscape: show the complete horizontal artwork at its natural 3:1
    ratio. Keep the hero full-screen and use the surrounding gradient as fill,
    with the separate character/grass layers aligned to the artwork itself. */
-@media (min-width: 1000px) and (max-width: 1600px) and (min-height: 800px) and (orientation: landscape) {
+@media (min-width: 1000px) and (max-width: 1600px) and (min-height: 800px) and (orientation: landscape) and (min-aspect-ratio: 5 / 4) and (max-aspect-ratio: 3 / 2) {
   .hero {
     --hero-art-height: 33.333333vw;
     --hero-art-offset: calc(50svh - 16.666667vw);
