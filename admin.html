@@ -20,7 +20,7 @@ button:disabled{opacity:.55;cursor:wait}.secondary{background:#e7eee7;color:var(
 form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{display:none!important}
 #status{min-height:22px;color:#47734f;font-size:14px;margin-top:12px}#status.error{color:#a33d2b}
 .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}.toolbar input{max-width:360px}
-.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:640px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #e6e8df;font-size:14px}th{font-size:12px;text-transform:uppercase;color:#68766e;letter-spacing:.04em}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #e6e8df;font-size:14px}th{font-size:12px;text-transform:uppercase;color:#68766e;letter-spacing:.04em}
 .row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row-actions button{padding:9px 13px;font-size:12px}
 .point-actions{display:grid;gap:10px;min-width:280px}
 .point-action{display:grid;gap:5px;padding:9px 10px;border:1px solid #e5e9df;border-radius:12px;background:#fff}
@@ -52,15 +52,16 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
   #dashboard>.table-wrap>table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;background:#fff;border:1px solid #e6e8df;border-radius:16px;min-width:0}
   #dashboard>.table-wrap>table tbody td{display:grid;align-content:start;gap:6px;min-width:0;padding:4px 2px;border:0;overflow-wrap:anywhere}
   #dashboard>.table-wrap>table tbody td:before{font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#718077}
-  #dashboard>.table-wrap>table tbody td:nth-child(1):before{content:"Участник"}
-  #dashboard>.table-wrap>table tbody td:nth-child(2):before{content:"Игровой ник"}
-  #dashboard>.table-wrap>table tbody td:nth-child(3):before{content:"Логин"}
-  #dashboard>.table-wrap>table tbody td:nth-child(4):before{content:"Электронная почта"}
-  #dashboard>.table-wrap>table tbody td:nth-child(5):before{content:"Роль"}
-  #dashboard>.table-wrap>table tbody td:nth-child(6):before{content:"Баланс"}
-  #dashboard>.table-wrap>table tbody td:nth-child(7):before{content:"Статус пароля"}
-  #dashboard>.table-wrap>table tbody td:nth-child(8){grid-column:1/-1;min-width:0}
-  #dashboard>.table-wrap>table tbody td:nth-child(8):before{content:"Действия"}
+  #dashboard>.table-wrap>table tbody td:nth-child(1):before{content:"UID"}
+  #dashboard>.table-wrap>table tbody td:nth-child(2):before{content:"Участник"}
+  #dashboard>.table-wrap>table tbody td:nth-child(3):before{content:"Игровой ник"}
+  #dashboard>.table-wrap>table tbody td:nth-child(4):before{content:"Логин"}
+  #dashboard>.table-wrap>table tbody td:nth-child(5):before{content:"Электронная почта"}
+  #dashboard>.table-wrap>table tbody td:nth-child(6):before{content:"Роль"}
+  #dashboard>.table-wrap>table tbody td:nth-child(7):before{content:"Баланс"}
+  #dashboard>.table-wrap>table tbody td:nth-child(8):before{content:"Статус пароля"}
+  #dashboard>.table-wrap>table tbody td:nth-child(9){grid-column:1/-1;min-width:0}
+  #dashboard>.table-wrap>table tbody td:nth-child(9):before{content:"Действия"}
   #participants td:last-child{min-width:0}
   .point-actions{min-width:0;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
   .point-action{min-width:0}
@@ -91,8 +92,8 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 </section>
 <section id="dashboard" class="panel hidden">
 <h1>Участники лагеря · модерация</h1>
-<p class="muted">Поиск работает по настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
-<div class="toolbar"><input id="search" type="search" placeholder="Поиск: имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
+<p class="muted">Поиск работает по UID, настоящему имени, игровому нику и логину. Игровой ник виден другим участникам; логин используется для входа. Здесь можно менять роль участника, начислять и списывать горизонтики, смотреть историю операций и сбрасывать пароль.</p>
+<div class="toolbar"><input id="search" type="search" placeholder="Поиск: UID, имя, игровой ник или логин"><button id="refresh" class="secondary" type="button">Обновить список</button><button id="logout" class="secondary" type="button">Выйти</button></div>
 <section id="appearancePanel" class="access-panel" aria-labelledby="appearanceHeading">
 <h2 id="appearanceHeading">Оформление сайта</h2>
 <p class="muted">Единое оформление для всех посетителей. Изменение применяется на всём сайте и автоматически обновляется у открытых посетителей страниц.</p>
@@ -105,7 +106,7 @@ form{display:grid;gap:12px;max-width:420px}.field{display:grid;gap:6px}.hidden{d
 </div>
 <p id="siteSeasonStatus" class="muted" role="status">Загружаем текущее оформление…</p>
 </section>
-<div class="table-wrap"><table><thead><tr><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Электронная почта</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
+<div class="table-wrap"><table><thead><tr><th>UID</th><th>Участник</th><th>Игровой ник</th><th>Логин</th><th>Электронная почта</th><th>Роль</th><th>Баланс</th><th>Статус пароля</th><th>Действие</th></tr></thead><tbody id="participants"></tbody></table></div><section id="historyPanel" class="panel hidden" style="margin-top:22px;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="historyTitle">История горизонтиков</h2><p id="historyBalance" class="muted"></p></div><button id="closeHistory" class="secondary" type="button">Закрыть</button></div><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Операция</th><th>Причина</th><th>Сумма</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyStatus" class="muted"></p></section>
 <div id="dashboardStatus" role="status"></div>
 <section id="requestsPanel" class="panel hidden">
 <h1>Обращения</h1>
@@ -185,9 +186,10 @@ async function load(){
 }
 function render(){
  const q=$("search").value.trim().toLowerCase();const body=$("participants");body.replaceChildren();
- const filtered=participants.filter(p=>[p.full_name,p.nickname,p.username,p.email].some(v=>String(v||"").toLowerCase().includes(q)));
+ const filtered=participants.filter(p=>[p.uid,p.full_name,p.nickname,p.username,p.email].some(v=>String(v||"").toLowerCase().includes(q)));
  for(const p of filtered){
   const tr=document.createElement("tr");
+  const uidCell=document.createElement("td");uidCell.textContent=p.uid==null?"—":String(p.uid);uidCell.style.cssText="font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;color:#315846";
   const name=document.createElement("td");name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");
   const nick=document.createElement("td");const nickInput=document.createElement("input");nickInput.value=p.nickname||"";nickInput.maxLength=30;nickInput.style.minWidth="140px";nickInput.setAttribute("aria-label","Изменить игровой ник");nickInput.placeholder="Игровой ник";nick.append(nickInput);
   const login=document.createElement("td");login.textContent=p.username;
@@ -257,14 +259,14 @@ function render(){
   );
   wrap.append(pointsActions);
   const history=document.createElement("button");history.type="button";history.textContent="История";history.className="secondary";history.addEventListener("click",()=>showHistory(p,history));wrap.append(history);
-  action.append(wrap);tr.append(name,nick,login,emailCell,roleCell,balanceCell,state,action);body.append(tr);
+  action.append(wrap);tr.append(uidCell,name,nick,login,emailCell,roleCell,balanceCell,state,action);body.append(tr);
  }
- if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=8;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
+ if(!filtered.length){const tr=document.createElement("tr");const td=document.createElement("td");td.colSpan=9;td.textContent="Ничего не найдено.";tr.append(td);body.append(tr);}
 }
 async function showHistory(participant,button){
  button.disabled=true;
  $("historyPanel").classList.remove("hidden");
- $("historyTitle").textContent="История горизонтиков · "+participant.full_name;
+ $("historyTitle").textContent="История горизонтиков · "+participant.full_name+" · UID "+(participant.uid??"—");
  $("historyBalance").textContent="Загружаем баланс...";
  $("historyRows").replaceChildren();
  $("historyStatus").textContent="";
