@@ -709,7 +709,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       username: String(form.get("username") || "").trim().toLowerCase(),
       password: String(form.get("password") || ""),
     };
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email)) return setStatus("Укажи корректную электронную почту.", true);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) return setStatus("Укажи корректную электронную почту.", true);
     if (payload.password.length < 10 || payload.password.length > 72) return setStatus("Пароль должен содержать от 10 до 72 символов.", true);
     setBusy(true); setStatus("Создаём аккаунт...");
     try {
