@@ -1922,28 +1922,42 @@ main {
 @media(prefers-reduced-motion:reduce){.game-preview-action{transition:none}}
 </style>
 
-<style id="ipad-hero-adaptation-v2">
-/* iPad portrait: use the portrait artwork prepared for narrow screens.
-   This avoids cropping the wide 3:1 desktop cover on a tall tablet viewport. */
-@media (min-width: 601px) and (max-width: 1100px) and (orientation: portrait) {
+<style id="ipad-hero-adaptation-v3">
+/* iPad portrait: reuse the same vertical illustration as the phone layout,
+   but contain it at its natural ratio so the title and signpost are not cropped. */
+@media (min-width: 700px) and (max-width: 1400px) and (orientation: portrait) and (any-pointer: coarse) {
   .hero {
-    height: auto;
-    min-height: 0;
-    max-height: none;
-    aspect-ratio: 375 / 812;
+    height: 100svh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
   }
-  .scene { position: absolute; inset: 0; perspective: none; }
-  .scene > .bg,
-  .scene > .characters,
-  .scene > .grass { display: none !important; }
-  .mobile-hero-art {
-    display: block;
+  .scene {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center;
+    perspective: none;
+    overflow: hidden;
+    background: linear-gradient(180deg, #5db6e4 0%, #9bd6ed 55%, #e5f1ee 100%);
+  }
+  .scene > .bg,
+  .scene > .characters,
+  .scene > .grass {
+    display: none !important;
+  }
+  .mobile-hero-art {
+    display: block !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+    object-position: center !important;
+    transform: translateX(-50%) !important;
     z-index: 1;
     pointer-events: none;
     user-select: none;
@@ -1951,16 +1965,16 @@ main {
   }
   .depth-glow { z-index: 2; }
   .hero-actions {
-    position: absolute;
+    position: absolute !important;
     z-index: 20;
-    top: 46.8%;
-    left: 50%;
+    top: 46.8% !important;
+    left: 50% !important;
     width: 100%;
     max-width: 100%;
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    flex-wrap: nowrap;
+    transform: translateX(-50%) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
     justify-content: center;
     align-items: center;
     gap: 10px;
@@ -1977,12 +1991,13 @@ main {
     text-align: center;
     white-space: normal;
   }
-  .hero-btn.light { width: 58%; max-width: 390px; }
-  .hero-btn.primary { width: 48%; max-width: 320px; }
+  .hero-btn.light { width: min(58vw, 370px); max-width: 370px; }
+  .hero-btn.primary { width: min(48vw, 305px); max-width: 305px; }
   .hero-btn .arrow { font-size: 17px; margin-left: 4px; }
   .sign-hotspot {
-    right: 0.5%;
-    width: 24%;
+    left: calc(50% + 12.9svh);
+    right: auto;
+    width: clamp(72px, 10.2svh, 140px);
     height: 5.5%;
     z-index: 22;
   }
@@ -1990,63 +2005,92 @@ main {
   .sign2 { top: 44.2%; }
   .sign3 { top: 50.3%; }
   .sign4 { top: 56.4%; }
-  .scroll-cue { display: none; }
+  .scroll-cue { display: none !important; }
 }
 
-/* iPad landscape: keep the complete wide artwork visible instead of scaling
-   the 3:1 cover to the full height and cutting off its title/signpost. */
-@media (min-width: 700px) and (max-width: 1100px) and (orientation: landscape) {
+/* iPad landscape: show the complete horizontal artwork at its natural 3:1
+   ratio. Keep the hero full-screen and use the surrounding gradient as fill,
+   with the separate character/grass layers aligned to the artwork itself. */
+@media (min-width: 1000px) and (max-width: 1600px) and (orientation: landscape) and (any-pointer: coarse) {
   .hero {
-    height: 100svh;
-    min-height: 560px;
-    max-height: 900px;
+    --hero-art-height: calc(100vw / 3);
+    --hero-art-offset: calc((100svh - var(--hero-art-height)) / 2);
+    height: 100svh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+    background: #75c4e8;
   }
-  .scene { position: absolute; inset: 0; }
-  .scene > .bg {
+  .scene {
+    position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    object-position: center;
+    background: linear-gradient(180deg, #64b9e5 0%, #a4d8e9 52%, #dcebdc 100%);
+  }
+  html[data-season="winter"] .hero .scene {
+    background: linear-gradient(180deg, #5aafe0 0%, #9acde5 52%, #e7f2f4 100%);
+  }
+  html[data-season="summer"] .hero .scene {
+    background: linear-gradient(180deg, #5dbce8 0%, #a4dced 52%, #e4efcc 100%);
+  }
+  .scene > .bg {
+    inset: auto 0 auto 0 !important;
+    top: 50% !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain !important;
+    object-position: center !important;
+    transform: translate3d(0, -50%, 0) !important;
+    transition: none !important;
+  }
+  .scene.ready > .bg {
+    transform: translate3d(0, -50%, 0) !important;
   }
   .scene > .characters {
-    width: clamp(420px, 46vw, 620px);
-    max-width: 62%;
-    left: -2vw;
-    bottom: 3vh;
+    width: clamp(440px, 46vw, 650px) !important;
+    max-width: 58% !important;
+    left: -2vw !important;
+    bottom: var(--hero-art-offset) !important;
   }
   .scene > .grass {
-    width: 112%;
-    max-width: none;
-    left: -6%;
-    bottom: -7vh;
+    width: 100% !important;
+    max-width: none !important;
+    left: 0 !important;
+    bottom: calc(var(--hero-art-offset) - 1.2vw) !important;
   }
   .hero-actions {
-    top: 39%;
-    left: 50%;
-    transform: translateX(-50%);
+    top: calc(var(--hero-art-offset) + 7.17vw) !important;
+    left: 50% !important;
+    width: min(90%, 650px);
+    transform: translateX(-50%) !important;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 9px;
-    width: min(88%, 620px);
+    gap: 10px;
     white-space: normal;
   }
   .hero-btn {
     min-height: 40px;
-    padding: 9px 14px;
-    font-size: clamp(12px, 1.35vw, 15px);
+    padding: 9px 15px;
+    font-size: clamp(12px, 1.1vw, 15px);
   }
   .sign-hotspot {
-    right: 0.8%;
-    width: 15%;
-    height: 5.2%;
+    right: 5.2% !important;
+    width: 13.5% !important;
+    height: 2.4vw !important;
   }
-  .sign1 { top: 56%; }
-  .sign2 { top: 61.5%; }
-  .sign3 { top: 67%; }
-  .sign4 { top: 72.5%; }
+  .sign1 { top: calc(var(--hero-art-offset) + 11.33vw) !important; }
+  .sign2 { top: calc(var(--hero-art-offset) + 13.67vw) !important; }
+  .sign3 { top: calc(var(--hero-art-offset) + 16.33vw) !important; }
+  .sign4 { top: calc(var(--hero-art-offset) + 19vw) !important; }
+  .scroll-cue {
+    bottom: calc(var(--hero-art-offset) + 12px) !important;
+  }
 }
 </style>
 
