@@ -1922,6 +1922,56 @@ main {
 @media(prefers-reduced-motion:reduce){.game-preview-action{transition:none}}
 </style>
 
+<style id="ipad-landscape-hero-fix">
+/* iPad and other touch tablets in landscape: keep the first-screen composition
+   proportional to the shorter 4:3 viewport instead of using desktop sizing. */
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 700px) and (max-width: 1500px) {
+  .hero {
+    height: 100svh;
+    min-height: 560px;
+    max-height: 920px;
+  }
+  .scene {
+    inset: 0;
+  }
+  .scene > .bg {
+    inset: -1%;
+    width: 102%;
+    height: 102%;
+    object-fit: cover;
+    object-position: center center;
+  }
+  .scene > .characters {
+    width: clamp(520px, 64vw, 850px);
+    left: -6vw;
+    bottom: 2vh;
+  }
+  .scene > .grass {
+    width: 115%;
+    left: -7.5%;
+    bottom: -8vh;
+    max-width: none;
+  }
+  .hero-actions {
+    top: 20%;
+    left: 50%;
+    gap: 10px;
+    transform: translateX(-50%);
+    white-space: normal;
+  }
+  .hero-btn {
+    min-height: 42px;
+    padding: 10px 16px;
+    font-size: clamp(12px, 1.3vw, 15px);
+  }
+  .sign-hotspot {
+    right: 2.5%;
+    width: 16.5%;
+    height: 6.5%;
+  }
+}
+</style>
+
 </head>
 <body>
 <div id="celebrationLayer" aria-hidden="true"></div>
