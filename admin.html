@@ -190,7 +190,7 @@ function render(){
  for(const p of filtered){
   const tr=document.createElement("tr");
   const uidCell=document.createElement("td");uidCell.textContent=p.uid==null?"—":String(p.uid);uidCell.style.cssText="font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;color:#315846";
-  const name=document.createElement("td");name.textContent=p.full_name+(p.nickname?" · "+p.nickname:"");
+  const name=document.createElement("td");name.textContent=(p.full_name|| (p.uid!=null?"UID "+p.uid:(p.username||"Участник")))+(p.nickname?" · "+p.nickname:"");
   const nick=document.createElement("td");const nickInput=document.createElement("input");nickInput.value=p.nickname||"";nickInput.maxLength=30;nickInput.style.minWidth="140px";nickInput.setAttribute("aria-label","Изменить игровой ник");nickInput.placeholder="Игровой ник";nick.append(nickInput);
   const login=document.createElement("td");login.textContent=p.username;
   const emailCell=document.createElement("td");
