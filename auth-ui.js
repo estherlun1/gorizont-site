@@ -21,7 +21,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
   const title = document.getElementById("authTitle");
   const profile = document.getElementById("authProfile");
   const profileName = document.getElementById("authProfileName");
-  const profileNick = document.getElementById("authProfileNick");
+  const profileUID = document.getElementById("authProfileUID");
   const profileAvatar = document.getElementById("authProfileAvatar");
   const heroCard = document.getElementById("authHeroCard");
   const heroPrimary = document.getElementById("authHeroPrimary");
@@ -358,9 +358,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
         data.results.forEach(person=>addFriendRow(out,person,{label:"Добавить",done:"Заявка отправлена",run:async()=>{await socialRequest({action:"friend_send",participant_id:person.id});}}));
       } catch(e) { out.textContent=e.message; }
     });
-    const nicknameForm=document.getElementById("gorizont-nickname-form");
-    nicknameForm?.addEventListener("submit",async event=>{event.preventDefault();const input=document.getElementById("gorizont-nickname-input"),out=document.getElementById("gorizont-nickname-status"),button=nicknameForm.querySelector("button");button.disabled=true;out.textContent="Проверяем ник…";try{const result=await socialRequest({action:"nickname_change",nickname:input.value});participant={...participant,nickname:result.nickname};localStorage.setItem("gorizont-participant",JSON.stringify(participant));profileNick.textContent="Игровой ник: "+result.nickname+" · Логин: "+(participant.username||"—");if(mainOpener)mainOpener.firstChild.textContent="Мой профиль · "+result.nickname;if(menuAccountTab)menuAccountTab.textContent="Привет, "+result.nickname+"!";input.value=result.nickname;out.textContent="Ник успешно изменён.";}catch(e){out.textContent=e.message;}finally{button.disabled=false;}});
-    const nicknameInput=document.getElementById("gorizont-nickname-input");if(nicknameInput)nicknameInput.value=participant.nickname||"";
     loadAchievements();loadFriends();
   }
 
@@ -528,20 +525,20 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       const arrow = mainOpener.querySelector(".arrow");
       mainOpener.classList.toggle("is-authenticated", signedIn);
       mainOpener.firstChild.textContent = signedIn
-        ? `Мой профиль · ${participant.nickname || participant.username}`
+        ? "Мой профиль"
         : "войти в лагерь ";
       if (arrow) arrow.textContent = signedIn ? " ↗" : "→";
     }
     if (menuAccountTab) {
       menuAccountTab.hidden = false;
       menuAccountTab.textContent = signedIn
-        ? `Привет, ${participant.nickname || participant.full_name || "друг"}!`
+        ? `Привет, ${participant.full_name || "друг"}!`
         : "Войти в аккаунт";
     }
     if (menuAccount) {
       menuAccount.hidden = !signedIn;
       if (menuAccountGreeting) {
-        const firstName = (participant.full_name || participant.nickname || "друг").trim().split(/\\s+/)[0];
+        const firstName = (participant.full_name || "друг").trim().split(/\\s+/)[0];
         menuAccountGreeting.textContent = `Привет, ${firstName}!`;
       }
     }
@@ -555,8 +552,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
       : "Создай аккаунт, собирай горизонтики за игры и меняй их на лагерные подарки.";
     if (title) title.textContent = signedIn ? "Твой профиль" : "Добро пожаловать в Горизонт!";
     if (signedIn) {
-      profileName.textContent = participant.full_name || participant.nickname || "Участник Горизонта";
-      profileNick.textContent = `Игровой ник: ${participant.nickname || "—"} · Логин: ${participant.username || "—"}`;
+      profileName.textContent = participant.full_name || "Участник Горизонта";
+      if (profileUID) profileUID.textContent = participant.uid ? `UID: ${participant.uid}` : "UID загружается…";
       const personalityNames = {explorer:"Исследователь",creator:"Творец",energizer:"Энерджайзер",social:"Душа компании",guardian:"Хранитель",inventor:"Изобретатель",positive:"Позитивный",dreamy:"Мечтательный",sociable:"Общительный",calm:"Спокойный",shy:"Застенчивый",cheerful:"Весёлый",thoughtful:"Задумчивый",mischievous:"Озорной",determined:"Решительный",curious:"Любопытный"};
       const heroPersonality = participant.avatar_config?.personality;
       if(heroCard){
@@ -687,7 +684,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     let participantData = data.participant;
     const { data: freshParticipant, error: profileError } = await supabase
       .from("participants")
-      .select("id, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
+      .select("id, uid, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
       .eq("id", data.participant.id)
       .maybeSingle();
     if (!profileError && freshParticipant) participantData = { ...data.participant, ...freshParticipant };
@@ -866,7 +863,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     try {
       const { data: freshParticipant, error: profileError } = await supabase
         .from("participants")
-        .select("id, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
+        .select("id, uid, full_name, nickname, username, email, public_code, avatar_url, avatar_config")
         .eq("id", data.session.user.id)
         .maybeSingle();
       if (!profileError && freshParticipant) {
