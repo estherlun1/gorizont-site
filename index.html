@@ -1595,7 +1595,7 @@ main {
 
 .auth-profile-kicker { margin: 0 0 6px; color: #a56b37; font-size: 10px; font-weight: 800; letter-spacing: .13em; }
 .auth-profile h3 { margin: 0 0 4px; color: #34483e; font-size: 25px; }
-.auth-profile-nick { margin: 0 0 18px; color: #80664a; font-size: 13px; }
+.auth-profile-uid { margin: 0 0 18px; color: #80664a; font-size: 13px; }
 .auth-points-preview { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 13px 15px; border: 1px solid #e4c99f; border-radius: 15px; background: rgba(255,255,255,.55); text-align: left; }
 .auth-points-preview > span:first-child { font-size: 27px; }
 .auth-points-preview strong, .auth-points-preview small { display: block; }
@@ -1819,7 +1819,7 @@ main {
 .profile-identity-main{min-width:0;flex:1}
 .profile-identity-main .auth-profile-kicker{margin:0 0 4px}
 .profile-identity-main h3{font-size:clamp(21px,4vw,28px);line-height:1.12;overflow-wrap:anywhere}
-.profile-identity-main .auth-profile-nick{margin:4px 0 8px;font-size:12px}
+.profile-identity-main .auth-profile-uid{margin:4px 0 8px;font-size:12px}
 .profile-identity-main .auth-hero-card{margin:0 0 7px;padding:8px 10px}
 .profile-identity-main .auth-hero-card strong{font-size:13px}
 .profile-identity-main .auth-hero-card span{font-size:11px}
@@ -3537,7 +3537,7 @@ render();
         <div class="profile-identity-main">
           <p class="auth-profile-kicker">ТВОЙ ГЕРОЙ</p>
           <h3 id="authProfileName">Привет!</h3>
-          <p class="auth-profile-nick" id="authProfileNick"></p>
+          <p class="auth-profile-uid" id="authProfileUID"></p>
           <div class="auth-hero-card" id="authHeroCard">
             <strong id="authHeroPrimary">Характер ещё не выбран</strong>
             <span id="authHeroSecondary">Выбери черты своего героя</span>
@@ -3546,17 +3546,6 @@ render();
           <a class="auth-avatar-edit" href="character/index.html">Изменить персонажа и характер →</a>
         </div>
       </div>
-
-      <details class="profile-edit-details" id="profileNicknameDetails">
-        <summary>Изменить игровой ник</summary>
-        <section id="gorizont-nickname-editor">
-          <form id="gorizont-nickname-form">
-            <input id="gorizont-nickname-input" minlength="2" maxlength="30" required aria-label="Новый игровой ник" placeholder="Новый игровой ник">
-            <button type="submit">Сохранить</button>
-          </form>
-          <small id="gorizont-nickname-status">Ник должен быть корректным и доброжелательным.</small>
-        </section>
-      </details>
 
       <nav class="profile-section-tabs" role="tablist" aria-label="Разделы профиля">
         <button type="button" class="profile-section-tab" data-profile-tab="achievements" role="tab" aria-selected="false">🏅 <span>Достижения</span></button>
