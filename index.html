@@ -1922,51 +1922,44 @@ main {
 @media(prefers-reduced-motion:reduce){.game-preview-action{transition:none}}
 </style>
 
-<style id="ipad-hero-adaptation-v3">
-/* iPad portrait: reuse the same vertical illustration as the phone layout,
-   but contain it at its natural ratio so the title and signpost are not cropped. */
+<style id="tablet-portrait-assets-and-hero-v4">
+/* iPad portrait: use the same portrait artwork as phones across the visual sections.
+   Each section follows its artwork's natural 375:812 proportions, so it fills the
+   available width instead of being letterboxed inside a fixed-height viewport. */
 @media (min-width: 700px) and (max-width: 1400px) and (orientation: portrait) {
+  /* First screen — the portrait image determines the section height. */
   .hero {
-    height: 100svh !important;
+    width: 100%;
+    height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
-    aspect-ratio: auto !important;
+    aspect-ratio: 375 / 812 !important;
   }
-  .scene {
+  .hero .scene {
     position: absolute;
     inset: 0;
     perspective: none;
-    overflow: hidden;
-    background: linear-gradient(180deg, #5db6e4 0%, #9bd6ed 55%, #e5f1ee 100%);
+    background: transparent;
   }
-  .scene > .bg,
-  .scene > .characters,
-  .scene > .grass {
-    display: none !important;
-  }
-  .mobile-hero-art {
+  .hero .scene > .bg,
+  .hero .scene > .characters,
+  .hero .scene > .grass { display: none !important; }
+  .hero .mobile-hero-art {
     display: block !important;
     position: absolute !important;
-    top: 0 !important;
-    left: 50% !important;
-    right: auto !important;
-    bottom: auto !important;
-    width: auto !important;
+    inset: 0 !important;
+    width: 100% !important;
     height: 100% !important;
-    max-width: 100% !important;
-    max-height: 100% !important;
-    object-fit: contain !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: fill !important;
     object-position: center !important;
-    transform: translateX(-50%) !important;
     z-index: 1;
     pointer-events: none;
     user-select: none;
     -webkit-user-drag: none;
   }
-  .depth-glow { z-index: 2; }
-  .hero-actions {
-    position: absolute !important;
-    z-index: 20;
+  .hero .hero-actions {
     top: 46.8% !important;
     left: 50% !important;
     width: 100%;
@@ -1979,8 +1972,9 @@ main {
     align-items: center;
     gap: 10px;
     white-space: normal;
+    z-index: 20;
   }
-  .hero-btn {
+  .hero .hero-btn {
     flex: 0 0 auto;
     min-width: 0;
     min-height: 42px;
@@ -1991,106 +1985,296 @@ main {
     text-align: center;
     white-space: normal;
   }
-  .hero-btn.light { width: min(58vw, 370px); max-width: 370px; }
-  .hero-btn.primary { width: min(48vw, 305px); max-width: 305px; }
-  .hero-btn .arrow { font-size: 17px; margin-left: 4px; }
-  .sign-hotspot {
-    left: calc(50% + 12.9svh);
-    right: auto;
-    width: clamp(72px, 10.2svh, 140px);
+  .hero .hero-btn.light { width: 58%; max-width: 390px; }
+  .hero .hero-btn.primary { width: 48%; max-width: 320px; }
+  .hero .hero-btn .arrow { font-size: 17px; margin-left: 4px; }
+  .hero .sign-hotspot {
+    right: 0.5%;
+    width: 22%;
     height: 5.5%;
     z-index: 22;
   }
-  .sign1 { top: 38%; }
-  .sign2 { top: 44.2%; }
-  .sign3 { top: 50.3%; }
-  .sign4 { top: 56.4%; }
-  .scroll-cue { display: none !important; }
-}
+  .hero .sign1 { top: 38%; }
+  .hero .sign2 { top: 44.2%; }
+  .hero .sign3 { top: 50.3%; }
+  .hero .sign4 { top: 56.4%; }
+  .hero .scroll-cue { display: none !important; }
 
-/* iPad landscape: show the complete horizontal artwork at its natural 3:1
-   ratio. Keep the hero full-screen and use the surrounding gradient as fill,
-   with the separate character/grass layers aligned to the artwork itself. */
-@media (min-width: 1000px) and (max-width: 1600px) and (min-height: 800px) and (orientation: landscape) and (min-aspect-ratio: 5 / 4) and (max-aspect-ratio: 3 / 2) {
-  .hero {
-    --hero-art-height: 33.333333vw;
-    --hero-art-offset: calc(50svh - 16.666667vw);
-    height: 100svh !important;
+  /* Camp world — portrait artwork instead of the wide layered scene. */
+  .camp-world {
+    width: 100%;
+    height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
-    aspect-ratio: auto !important;
-    background: #75c4e8;
+    aspect-ratio: 375 / 812 !important;
   }
-  .scene {
+  .camp-scene { position: absolute; inset: 0; perspective: none; }
+  .camp-scene > .camp-layer { display: none !important; }
+  .camp-scene > .mobile-camp-art {
+    display: block !important;
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, #64b9e5 0%, #a4d8e9 52%, #dcebdc 100%);
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    object-position: center;
+    z-index: 1;
+    pointer-events: none;
   }
-  html[data-season="winter"] .hero .scene {
-    background: linear-gradient(180deg, #5aafe0 0%, #9acde5 52%, #e7f2f4 100%);
+  .camp-scene .camp-hotspot {
+    left: 3.5%;
+    right: auto;
+    width: 20%;
+    height: 4.1%;
+    border-radius: 8px;
+    z-index: 60;
   }
-  html[data-season="summer"] .hero .scene {
-    background: linear-gradient(180deg, #5dbce8 0%, #a4dced 52%, #e4efcc 100%);
-  }
-  .scene > .bg {
-    inset: auto 0 auto 0 !important;
-    top: 50% !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: auto !important;
-    width: 100% !important;
+  .camp-scene .camp-hotspot-forest { top: 18.5%; }
+  .camp-scene .camp-hotspot-friends { top: 25.5%; }
+  .camp-scene .camp-hotspot-fire { top: 32.5%; }
+  .camp-scene .camp-hotspot-games { top: 39.5%; }
+
+  /* Interactive map — one complete vertical map per swipe/tap. */
+  .horizon-map { padding: 0 !important; overflow: visible; }
+  .map-stage {
+    width: 100vw !important;
+    max-width: 100vw !important;
     height: auto !important;
+    aspect-ratio: 375 / 812 !important;
+    overflow: hidden !important;
+    touch-action: pan-y;
+    position: relative;
+  }
+  .map-bg { display: none !important; }
+  .map-mobile-bg {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: fill !important;
+    object-position: center;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .map-stage.map-page-stationary .map-mobile-stationary,
+  .map-stage.map-page-tent .map-mobile-tent { display: block !important; }
+  .map-stage.map-page-stationary .map-mobile-tent,
+  .map-stage.map-page-tent .map-mobile-stationary { display: none !important; }
+  .map-mobile-arrow {
+    display: grid !important;
+    place-items: center;
+    position: absolute;
+    z-index: 34;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 58px;
+    padding: 0 0 5px;
+    border: 2px solid rgba(111,67,35,.85);
+    border-radius: 14px;
+    background: rgba(255,235,196,.88);
+    color: #704321;
+    font: 700 38px/1 Georgia,serif;
+    box-shadow: 0 3px 0 rgba(95,54,28,.45),0 4px 12px rgba(20,35,20,.25);
+    cursor: pointer;
+  }
+  .map-mobile-arrow-prev { left: 10px; }
+  .map-mobile-arrow-next { right: 10px; }
+  .map-hit { width: 38px; height: 48px; z-index: 12; transform: translate(-50%,-100%) scale(.9); }
+  .map-hit::before { width: 29px; height: 29px; border-width: 2px; }
+  .map-hit::after { top: 8px; width: 7px; height: 7px; }
+
+  /* Counselors — use the vertical campfire illustration and its touch targets. */
+  .counselors-section {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: 375 / 812 !important;
+  }
+  .counselors-stage { position: absolute; inset: 0; }
+  .counselors-stage .counselors-layer { display: none !important; }
+  .counselors-mobile-scene {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill !important;
+    object-position: center;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .counselors-mobile-hotspots {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .counselor-hotspot {
+    position: absolute;
+    display: block;
+    z-index: 11;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 40%;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  .counselor-hotspot[data-person="maxim"] { left: 3%; top: 25%; width: 29%; height: 35%; }
+  .counselor-hotspot[data-person="anya"] { left: 31%; top: 20%; width: 25%; height: 36%; }
+  .counselor-hotspot[data-person="lera"] { left: 55%; top: 20%; width: 22%; height: 36%; }
+  .counselor-hotspot[data-person="ilya"] { left: 76%; top: 25%; width: 22%; height: 34%; }
+  .counselors-hint { bottom: 14px; font-size: 13px; max-width: 90%; text-align: center; }
+
+  /* Legends — phone artwork, not the wide board. */
+  #legends { width: 100vw; margin: 0 0 0 calc(50% - 50vw); padding: 0; overflow: hidden; }
+  #legends .legends-board {
+    width: 100%;
+    aspect-ratio: 375 / 812 !important;
+    background-size: 100% 100% !important;
+  }
+  #legends .legend-polaroid { width: 62%; max-width: none; max-height: 80%; top: 54%; }
+  #legends .legend-arrow { top: auto; bottom: 5.5%; width: 19%; height: 11%; z-index: 25; }
+  #legends .legend-arrow img { opacity: 0; }
+  #legends .legend-arrow.left { left: 20%; right: auto; }
+  #legends .legend-arrow.right { right: 20%; left: auto; }
+
+  /* Games — vertical illustrated board and a single card per swipe. */
+  .games-section { width: 100%; overflow: hidden; background: #167eb2; }
+  .games-scene {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 375 / 812 !important;
+    overflow: hidden;
+    position: relative;
+  }
+  .games-scene > .games-background,
+  .games-scene > .games-board,
+  .games-scene > .games-foreground { display: none !important; }
+  .games-mobile-background {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    object-position: center;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .games-viewport {
+    left: 8%;
+    right: 8%;
+    top: 22.5%;
+    height: 52%;
+    z-index: 3;
+    overflow: hidden;
+    display: block;
+    touch-action: pan-y;
+    cursor: grab;
+  }
+  .games-track { width: 100%; height: 100%; gap: 0; align-items: stretch; transition: transform .34s cubic-bezier(.2,.75,.2,1); }
+  .game-preview {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    padding: 8px 7px 9px;
+    border: 0;
+    border-radius: 14px;
+    background: rgba(255,239,202,.42);
+    box-shadow: none;
+    justify-content: flex-start;
+  }
+  .game-preview:hover,.game-preview:focus-visible { transform: none; border-color: transparent; box-shadow: none; }
+  .game-preview-visual { flex: 0 0 38%; width: 100%; border: 2px solid #c58b4b; border-radius: 12px; }
+  .game-preview-title { margin: 12px 2px 7px; font-size: clamp(20px,3vw,30px); line-height: 1.12; }
+  .game-preview-description { margin: 0 auto 12px; max-width: 95%; font: 500 clamp(13px,1.8vw,18px)/1.35 Inter,sans-serif; -webkit-line-clamp: 3; }
+  .game-preview-action { min-height: 42px; padding: 10px 20px; font-size: 16px; border-radius: 999px; align-self: center; min-width: 64%; }
+  .games-arrow-hit { z-index: 8; top: 47%; width: 10%; height: 9%; border-radius: 50%; background: rgba(111,65,31,.16); border: 1px solid rgba(105,60,28,.35); }
+  .games-arrow-hit:before { display: grid; place-items: center; width: 100%; height: 100%; color: #613719; font: 700 30px/1 Inter,sans-serif; }
+  .games-arrow-hit.prev:before { content: "‹"; }
+  .games-arrow-hit.next:before { content: "›"; }
+  .games-arrow-hit.prev { left: 1.5%; }
+  .games-arrow-hit.next { right: 1.5%; }
+  .games-pagination { z-index: 9; bottom: 7.5%; left: 50%; gap: 8px; padding: 7px 12px; background: rgba(255,239,202,.88); }
+  .games-dot { width: 9px; height: 9px; }
+  .games-section-note { display: none; }
+
+  /* A day at camp — switch to the vertical 375x812 schedule scenes. */
+  .day-horizon { width: 100vw; margin-left: calc(50% - 50vw); overflow: hidden; }
+  .day-horizon-frame {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 375 / 812 !important;
+    overflow: hidden;
+  }
+  .day-horizon-image { object-fit: fill !important; object-position: center; transform: none !important; }
+  .day-horizon-frame:hover .day-horizon-image { transform: none !important; }
+  .day-sign-hotspots,.day-sign-modal-shade,.day-sign-modal { display: none !important; }
+  .day-horizon-arrow { top: 73.5% !important; width: 14% !important; height: 10% !important; font-size: 0 !important; background: transparent; }
+  .day-horizon-prev { left: 1.5% !important; }
+  .day-horizon-next { right: 1.5% !important; }
+  .day-horizon-dots { top: 94.5% !important; width: 56% !important; height: 5% !important; gap: 8px !important; }
+  .day-horizon-dots button { width: 13px !important; height: 13px !important; min-width: 13px !important; min-height: 13px !important; background: rgba(111,62,27,.28); }
+  .day-horizon-dots button[aria-current="step"] { background: #fff4d9; box-shadow: 0 0 0 2px #8c542c,0 1px 4px rgba(0,0,0,.25); }
+}
+
+/* iPad landscape: the horizontal artwork controls the first block's height.
+   Its complete 3:1 image scales down to the viewport width; no full-height
+   container remains behind it, so there are no empty blue bands above/below. */
+@media (min-width: 1000px) and (max-width: 1600px) and (min-height: 800px)
+  and (orientation: landscape) and (min-aspect-ratio: 5 / 4) and (max-aspect-ratio: 3 / 2) {
+  .hero {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: 3 / 1 !important;
+  }
+  .hero .scene { position: absolute; inset: 0; perspective: none; }
+  .hero .scene > .bg {
+    display: block !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
     max-width: none !important;
     max-height: none !important;
-    object-fit: contain !important;
+    object-fit: fill !important;
     object-position: center !important;
-    transform: translate3d(0, -50%, 0) !important;
+    transform: none !important;
     transition: none !important;
   }
-  .scene.ready > .bg {
-    transform: translate3d(0, -50%, 0) !important;
-  }
-  .scene > .characters {
-    width: clamp(440px, 46vw, 650px) !important;
+  .hero .scene.ready > .bg { transform: none !important; }
+  .hero .scene > .characters {
+    display: block !important;
+    width: clamp(360px, 34vw, 520px) !important;
     max-width: 58% !important;
+    height: auto !important;
     left: -2vw !important;
-    bottom: var(--hero-art-offset) !important;
+    bottom: 0 !important;
   }
-  .scene > .grass {
+  .hero .scene > .grass {
+    display: block !important;
     width: 100% !important;
+    height: 42% !important;
     max-width: none !important;
     left: 0 !important;
-    bottom: calc(var(--hero-art-offset) - 1.2vw) !important;
+    bottom: -4% !important;
+    object-fit: fill !important;
   }
-  .hero-actions {
-    top: calc(var(--hero-art-offset) + 7.17vw) !important;
-    left: 50% !important;
-    width: min(90%, 650px);
-    transform: translateX(-50%) !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    white-space: normal;
-  }
-  .hero-btn {
-    min-height: 40px;
-    padding: 9px 15px;
-    font-size: clamp(12px, 1.1vw, 15px);
-  }
-  .sign-hotspot {
-    right: 5.2% !important;
-    width: 13.5% !important;
-    height: 2.4vw !important;
-  }
-  .sign1 { top: calc(var(--hero-art-offset) + 11.33vw) !important; }
-  .sign2 { top: calc(var(--hero-art-offset) + 13.67vw) !important; }
-  .sign3 { top: calc(var(--hero-art-offset) + 16.33vw) !important; }
-  .sign4 { top: calc(var(--hero-art-offset) + 19vw) !important; }
-  .scroll-cue {
-    bottom: calc(var(--hero-art-offset) + 12px) !important;
-  }
+  .hero .mobile-hero-art { display: none !important; }
+  .hero .hero-actions { top: 21.5% !important; }
+  .hero .sign-hotspot { right: 5.2% !important; width: 13.5% !important; height: 7% !important; }
+  .hero .sign1 { top: 34% !important; }
+  .hero .sign2 { top: 41% !important; }
+  .hero .sign3 { top: 49% !important; }
+  .hero .sign4 { top: 57% !important; }
 }
 </style>
 
@@ -2501,7 +2685,7 @@ main {
       stationary:[[9,34],[18,47],[30,72],[48,29],[61,63],[78,47],[84,77],[28,87]],
       tent:[]
     };
-    const isMobileMap=()=>window.matchMedia('(max-width: 600px)').matches;
+    const isMobileMap=()=>window.matchMedia('(max-width: 600px), (min-width: 700px) and (max-width: 1400px) and (orientation: portrait)').matches;
     const shuffled=safeZonesDesktop.slice().sort(()=>Math.random()-0.5);
     let found=0;
     const chosen=huntFiles.slice(0,8);
@@ -2930,7 +3114,7 @@ render();
   function show(index) {
     current = (index + scenes.length) % scenes.length;
     const scene = scenes[current];
-    const mobileView = window.matchMedia('(max-width: 700px)').matches;
+    const mobileView = window.matchMedia('(max-width: 700px), (min-width: 700px) and (max-width: 1400px) and (orientation: portrait)').matches;
     const imageSrc = mobileView ? scene.mobileSrc : scene.src;
     image.classList.add('is-changing');
     const preload = new Image();
@@ -3060,7 +3244,7 @@ render();
  if(!scene||!viewport||!track||!prev||!next||!pagination)return;
  const cards=Array.from(track.querySelectorAll('.game-preview'));
  let index=0,toastTimer;
- function visibleCount(){return window.matchMedia('(max-width: 850px)').matches?2:3}
+ function visibleCount(){return window.matchMedia('(min-width: 700px) and (max-width: 1400px) and (orientation: portrait)').matches?1:(window.matchMedia('(max-width: 850px)').matches?2:3)}
  function maxIndex(){return Math.max(0,cards.length-visibleCount())}
  function stepWidth(){if(cards.length>1)return cards[1].offsetLeft-cards[0].offsetLeft;return cards[0]?.getBoundingClientRect().width||0}
  function render(){
